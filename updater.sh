@@ -8,6 +8,10 @@ previous="$STATE/previous"
 bad="$STATE/rejected"
 child=""
 sleep_pid=""
+status(){
+ # All arguments are fixed state labels or validated version tags.
+ printf '{"state":"%s","version":"%s","time":"%s"}\n' "$1" "${2:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/status.tmp" && mv "$STATE/status.tmp" "$STATE/status.json" || true
+}
 stop_child() {
  if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; child=""; fi
 }
@@ -29,16 +33,18 @@ if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
 if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
+status starting
 start "$current"
 if ! healthy; then stop_child; if [ -x "$previous" ]; then cp "$previous" "$current";else cp "$bundled" "$current";fi;start "$current";healthy || { stop_child;exit 1; };fi
 check_update(){
  arch=$(uname -m)
  case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) return 0;; esac
- meta=$(curl -fsS --connect-timeout 10 --max-time 30 https://api.github.com/repos/popowk/HomeHub/releases/latest) || return 0
+ status checking
+ meta=$(curl -fsS --connect-timeout 10 --max-time 30 https://api.github.com/repos/popowk/HomeHub/releases/latest) || { status metadata_failed; return 0; }
  tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name') || return 0
  n=$(version_number "$tag"); old=$(version_number "$("$current" --version)")
  [ -n "$n" ] || return 0
- [ "$n" -gt "${old:-0}" ] || return 0
+ [ "$n" -gt "${old:-0}" ] || { status no_update "$tag"; return 0; }
  [ "$(cat "$bad" 2>/dev/null || true)" != "$tag" ] || return 0
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
  asset="homehub-linux-$arch"
@@ -53,15 +59,19 @@ check_update(){
   mv "$tmp/$asset" "$current"
   start "$current"
   if healthy; then
+   status updated "$tag"
    echo "HomeHub updated to $tag"
   else
    echo "HomeHub update $tag failed; restoring previous binary" >&2
+   status rolled_back "$tag"
    printf '%s\n' "$tag" > "$bad"
    stop_child
    cp "$previous" "$current"
    start "$current"
    healthy || { stop_child;exit 1; }
   fi
+ else
+  status download_failed "$tag"
  fi
  rm -rf "$tmp"
 }

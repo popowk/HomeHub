@@ -1,0 +1,191 @@
+package main
+
+import (
+ "archive/zip"
+ "bytes"
+ "context"
+ "crypto/tls"
+ "crypto/x509"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "net/url"
+ "os"
+ "path/filepath"
+ "runtime"
+ "strconv"
+ "strings"
+ "sync"
+ "time"
+)
+
+const diagLimit = 256 << 10
+var diagMu sync.Mutex
+var startedAt = time.Now().UTC()
+type Event struct {
+ Time string `json:"time"`
+ Kind string `json:"kind"`
+ Service string `json:"service,omitempty"`
+ Status int `json:"status,omitempty"`
+ Duration int64 `json:"duration_ms,omitempty"`
+ Detail string `json:"detail,omitempty"`
+}
+func (a *App) event(kind,id string,status int,duration time.Duration,detail string) {
+ if a.file=="" {return}
+ e:=Event{time.Now().UTC().Format(time.RFC3339Nano),kind,id,status,duration.Milliseconds(),detail}
+ b,err:=json.Marshal(e);if err!=nil{return}
+ diagMu.Lock();defer diagMu.Unlock()
+ path:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ if st,err:=os.Stat(path);err==nil&&st.Size()+int64(len(b))+1>diagLimit {
+  if err=os.Rename(path,path+".1");err!=nil{return}
+ }
+ f,err:=os.OpenFile(path,os.O_CREATE|os.O_APPEND|os.O_WRONLY,0600);if err!=nil{return}
+ defer f.Close();_,_=f.Write(append(b,'\n'))
+}
+func (a *App) recentEvents() []Event {
+ diagMu.Lock();defer diagMu.Unlock()
+ out:=[]Event{}
+ if a.file=="" {return out}
+ base:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ for _,p:=range []string{base+".1",base}{
+  f,e:=os.Open(p);if e!=nil{continue}
+  b,_:=io.ReadAll(io.LimitReader(f,diagLimit));f.Close()
+  for _,line:=range bytes.Split(b,[]byte{'\n'}) {
+   var e Event
+   if json.Unmarshal(line,&e)==nil&&e.Kind!="" {out=append(out,e)}
+  }
+ }
+ if len(out)>500 {out=out[len(out)-500:]}
+ return out
+}
+func errorClass(e error) string {
+ if e==nil{return ""}
+ if errors.Is(e,context.DeadlineExceeded){return "timeout"}
+ var cert x509.UnknownAuthorityError;var host x509.HostnameError;var invalid x509.CertificateInvalidError;var verify *tls.CertificateVerificationError
+ if errors.As(e,&cert)||errors.As(e,&host)||errors.As(e,&invalid)||errors.As(e,&verify){return "tls_certificate"}
+ var dns *net.DNSError;if errors.As(e,&dns){return "dns"}
+ var ne net.Error;if errors.As(e,&ne)&&ne.Timeout(){return "timeout"}
+ // Inspect locally, never export the raw error, which may include a URL or credentials.
+ s:=strings.ToLower(e.Error())
+ switch{case strings.Contains(s,"connection refused"):return "connection_refused"
+ case strings.Contains(s,"no route to host")||strings.Contains(s,"network is unreachable"):return "unreachable"
+ case strings.Contains(s,"external redirect denied"):return "external_redirect"
+ case strings.Contains(s,"tls")||strings.Contains(s,"certificate"):return "tls"
+ case strings.Contains(s,"eof")||strings.Contains(s,"reset by peer"):return "connection_closed"}
+ return "upstream_error"
+}
+type Probe struct {
+ Service string `json:"service"`
+ Status int `json:"status,omitempty"`
+ DurationMS int64 `json:"duration_ms"`
+ Error string `json:"error,omitempty"`
+ FrameOptions string `json:"frame_options"`
+ CSPFrameAncestors bool `json:"csp_frame_ancestors"`
+ Redirect string `json:"redirect,omitempty"`
+ AuthChallenge bool `json:"auth_challenge"`
+}
+func inspectHeaders(p *Probe,h http.Header,target *url.URL){
+ switch strings.ToUpper(strings.TrimSpace(h.Get("X-Frame-Options"))){case "DENY":p.FrameOptions="deny";case "SAMEORIGIN":p.FrameOptions="sameorigin";case "":p.FrameOptions="absent";default:p.FrameOptions="other"}
+ for _,v:=range h.Values("Content-Security-Policy"){if strings.Contains(strings.ToLower(v),"frame-ancestors"){p.CSPFrameAncestors=true}}
+ p.AuthChallenge=h.Get("WWW-Authenticate")!=""
+ if loc:=h.Get("Location");loc!=""{
+  u,e:=url.Parse(loc)
+  if e!=nil{p.Redirect="invalid"}else if u.Host=="" {p.Redirect="relative"}else if strings.EqualFold(u.Host,target.Host){p.Redirect="same_host"}else{p.Redirect="other_host"}
+ }
+}
+func (a *App) probe(w http.ResponseWriter,r *http.Request){
+ if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ r.Body=http.MaxBytesReader(w,r.Body,4096)
+ var req struct{ID string `json:"id"`}
+ if json.NewDecoder(r.Body).Decode(&req)!=nil||!idRE.MatchString(req.ID){http.Error(w,"Invalid service",400);return}
+ a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==req.ID{s=v;break}};a.mu.RUnlock()
+ if s.ID==""{http.NotFound(w,r);return}
+ // No cookies, auth, credentials or redirect following; only a configured target.
+ ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
+ request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{http.Error(w,"Invalid target",400);return}
+ request.Header.Set("User-Agent","HomeHub-Diagnostic")
+ tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:4*time.Second}).DialContext,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
+ defer tr.CloseIdleConnections()
+ client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+ start:=time.Now();resp,e:=client.Do(request)
+ p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
+ if e!=nil{p.Error=errorClass(e)}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL)}
+ detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
+ a.event("probe",s.ID,p.Status,time.Since(start),detail)
+ w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
+}
+func (a *App) diagnosticReport() map[string]any{
+ a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ safe:=[]map[string]any{}
+ for _,s:=range ss{
+  u,e:=url.Parse(s.URL);if e!=nil{continue}
+  port:=u.Port();if port==""{if u.Scheme=="https"{port="443"}else{port="80"}}
+  family:="ipv4";if strings.Contains(u.Hostname(),":"){family="ipv6"}
+  safe=append(safe,map[string]any{"id":s.ID,"mode":s.Mode,"scheme":u.Scheme,"port":port,"address_family":family,"address":"redacted"})
+ }
+ var m runtime.MemStats;runtime.ReadMemStats(&m)
+ interval,e:=strconv.Atoi(os.Getenv("HOMEHUB_UPDATE_INTERVAL"));if e!=nil{interval=1800};if interval<300{interval=300}
+ update:=map[string]any{"auto_update":os.Getenv("HOMEHUB_AUTO_UPDATE")==""||os.Getenv("HOMEHUB_AUTO_UPDATE")=="1","interval_seconds":interval,"previous_binary":false}
+ if a.file!=""{
+  d:=filepath.Join(filepath.Dir(a.file),"update")
+  if _,e:=os.Stat(filepath.Join(d,"previous"));e==nil{update["previous_binary"]=true}
+  if b,e:=os.ReadFile(filepath.Join(d,"rejected"));e==nil{tag:=strings.TrimSpace(string(b));if validRelease(tag){update["rejected_version"]=tag}}
+  if b,e:=os.ReadFile(filepath.Join(d,"status.json"));e==nil&&len(b)<4096{
+   var st struct{State string;Version string;Time string}
+   if json.Unmarshal(b,&st)==nil{
+    switch st.State{case "checking","no_update","download_failed","metadata_failed","updated","rolled_back","starting","disabled":
+     update["last_state"]=st.State
+     if validRelease(st.Version){update["last_version"]=st.Version}
+     if t,e:=time.Parse(time.RFC3339,st.Time);e==nil{update["last_time"]=t.UTC().Format(time.RFC3339)}
+    }
+   }
+  }
+ }
+ return map[string]any{"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
+}
+func validRelease(s string)bool{
+ if !strings.HasPrefix(s,"v0.1.")||len(s)>20{return false}
+ n,e:=strconv.Atoi(strings.TrimPrefix(s,"v0.1."));return e==nil&&n>0
+}
+func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
+ if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if r.Header.Get("Sec-Fetch-Site")=="cross-site"{http.Error(w,"Forbidden",403);return}
+ report:=a.diagnosticReport();events:=a.recentEvents()
+ if r.URL.Path=="/api/diagnostics"{
+  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events});return
+ }
+ var buf bytes.Buffer
+ zw:=zip.NewWriter(&buf)
+ write:=func(name string,v any)error{f,e:=zw.Create(name);if e!=nil{return e};enc:=json.NewEncoder(f);enc.SetIndent("","  ");return enc.Encode(v)}
+ if e:=write("report.json",report);e!=nil{http.Error(w,"Export failed",500);return}
+ if e:=write("events.json",events);e!=nil{http.Error(w,"Export failed",500);return}
+ if e:=zw.Close();e!=nil{http.Error(w,"Export failed",500);return}
+ w.Header().Set("Content-Type","application/zip")
+ w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=homehub-diagnostics-%s.zip",time.Now().UTC().Format("20060102-150405")))
+ _,_=w.Write(buf.Bytes())
+}
+func (a *App) checkRelease(w http.ResponseWriter,r *http.Request){
+ if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second);defer cancel()
+ req,_:=http.NewRequestWithContext(ctx,"GET","https://api.github.com/repos/popowk/HomeHub/releases/latest",nil)
+ req.Header.Set("Accept","application/vnd.github+json")
+ req.Header.Set("User-Agent","HomeHub")
+ client:=&http.Client{Timeout:10*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+ start:=time.Now();resp,e:=client.Do(req);status:=0
+ result:=map[string]any{"current":version,"available":false}
+ if e!=nil{result["error"]=errorClass(e)}else{
+  defer resp.Body.Close();status=resp.StatusCode
+  var release struct{Tag string `json:"tag_name"`;Draft bool `json:"draft"`;Prerelease bool `json:"prerelease"`}
+  if status!=200||json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&release)!=nil||release.Draft||release.Prerelease||!validRelease(release.Tag){result["error"]="release_unavailable"}else{
+   result["latest"]=release.Tag
+   next,_:=strconv.Atoi(strings.TrimPrefix(release.Tag,"v0.1."));old,_:=strconv.Atoi(strings.TrimPrefix(version,"v0.1."))
+   result["available"]=next>old
+  }
+ }
+ detail:="ok";if v,ok:=result["error"].(string);ok{detail=v}
+ a.event("release_check","",status,time.Since(start),detail)
+ w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(result)
+}

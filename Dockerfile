@@ -1,7 +1,7 @@
 FROM golang:1.23-alpine AS build
 ARG VERSION=dev
 WORKDIR /src
-COPY go.mod main.go main_test.go index.html ./
+COPY go.mod *.go index.html ./
 RUN go test ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /homehub .
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates curl jq && addgroup -S -g 10001 hub && adduser -S -D -H -u 10001 -G hub hub && mkdir -p /data && chown 10001:10001 /data

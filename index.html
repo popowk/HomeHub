@@ -3,18 +3,21 @@
 <style>
 :root{color-scheme:light dark;--bg:#f3f5f9;--panel:#fff;--ink:#17253a;--muted:#6a7788;--line:#dce3ec;--accent:#2865d7} @media(prefers-color-scheme:dark){:root{--bg:#111827;--panel:#1e293b;--ink:#e5edf8;--muted:#9aaac0;--line:#34435b;--accent:#83abff}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui;height:100dvh;display:flex;flex-direction:column}header,nav,.bar{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}header strong{font-size:20px}.grow{flex:1}button,a.action{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:9px 12px;cursor:pointer;text-decoration:none;white-space:nowrap;font:inherit}button.active{background:var(--accent);color:var(--bg);border-color:var(--accent)}nav{overflow:auto}.bar{font-size:13px;color:var(--muted)}main{flex:1;min-height:0;position:relative}iframe{width:100%;height:100%;border:0;background:var(--panel)}iframe[hidden]{display:none}.overview{padding:24px;max-width:1000px;margin:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.tile{padding:20px;text-align:left;white-space:normal}.tile small{display:block;color:var(--muted);overflow-wrap:anywhere;margin-top:8px}dialog{width:min(800px,95vw);border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px}textarea{width:100%;min-height:250px;font:13px monospace}dialog p{line-height:1.5;color:var(--muted)}#message{color:var(--accent)}@media(max-width:600px){header,nav,.bar{padding:8px}.bar{flex-wrap:wrap}header small{display:none}}
+.diagpre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);padding:12px;border-radius:8px;max-height:40vh;overflow:auto;font:12px monospace} .diagactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center} header{flex-wrap:wrap} [hidden]{display:none!important}
 </style></head><body>
-<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="settings">服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
-<nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a></div>
+<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="diagnostics">诊断与更新</button><button id="settings">服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
+<nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a></div>
 <main id="workspace"><section id="overview" class="overview"><h2>家庭服务</h2><p>点击顶部标签切换，原页面状态会保留。</p><div class="cards" id="cards"></div></section></main>
 <dialog id="editor"><h2>服务设置</h2><p>direct：内网直连；prefix：上游支持 /p/ID/ 路径；strip：去除路径前缀后转发（仅兼容应用）。代理服务与 HomeHub 同源，仅启用自己完全信任的服务；不支持的网页请独立打开或使用 VPN。URL 仅允许私网 IP。</p><textarea id="config" spellcheck="false"></textarea><p id="message"></p><button id="save">保存</button> <button id="cancel">取消</button></dialog>
+<dialog id="diag"><h2>诊断与更新</h2><p>可导出 ZIP 反馈。诊断只包含服务 ID、代理模式、状态码、响应耗时、错误类型和应用运行信息，不包含密码、Cookie、请求正文、内网 IP 或完整地址。服务 ID 仍可能识别设备，请分享前检查。</p><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="checkUpdate">检查新版本</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><pre id="diagData" class="diagpre"></pre></dialog>
+<dialog id="probeDialog"><h2>服务连接测试</h2><p>由 HomeHub 后端向已配置地址发送一次不带认证的 GET 请求，不跟随跳转。仅用于判断网络及嵌入策略，不代表实际登录可用。</p><pre class="diagpre" id="probeResult"></pre><button id="probeClose">关闭</button></dialog>
 <script>
 const $=s=>document.getElementById(s);let services=[],active='',frames=new Map();
 function address(s){return s.mode==='direct'?s.url:'/p/'+s.id+'/'}
 function select(id){active=id;const s=services.find(x=>x.id===id);$('overview').hidden=!!s;
  for(const [k,f] of frames)f.hidden=k!==id;
  if(s&&!frames.has(id)){const f=document.createElement('iframe');f.title=s.name;f.src=address(s);f.referrerPolicy='no-referrer';if(s.mode==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');$('workspace').append(f);frames.set(id,f)}
- $('address').textContent=s?s.name+' · '+address(s):'统一管理中心';$('external').hidden=!s;if(s)$('external').href=address(s);$('reload').disabled=!s;
+ $('address').textContent=s?s.name+' · '+address(s):'统一管理中心';$('external').hidden=!s;if(s)$('external').href=address(s);$('reload').disabled=!s;$('probe').disabled=!s;
  for(const b of $('tabs').children)b.classList.toggle('active',b.dataset.id===id)}
 function button(s){const b=document.createElement('button');b.textContent=s.name;b.dataset.id=s.id;b.onclick=()=>select(s.id);return b}
 function render(){for(const f of frames.values())f.remove();frames.clear();$('tabs').replaceChildren(button({id:'',name:'总览'}));$('cards').replaceChildren();for(const s of services){$('tabs').append(button(s));const b=button(s);b.className='tile';const small=document.createElement('small');small.textContent=s.url+' · '+s.mode;b.append(small);$('cards').append(b)}select('')}
@@ -23,5 +26,12 @@ $('settings').onclick=()=>{$('config').value=JSON.stringify(services,null,2);$('
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{try{const v=JSON.parse($('config').value);const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
+async function fetchJSON(path,options){const r=await fetch(path,options);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+async function refreshDiag(){try{const d=await fetchJSON('/api/diagnostics');$('diagData').textContent=JSON.stringify({运行状态:d.report,最近事件:d.events.slice(-40).reverse()},null,2)}catch(e){$('diagData').textContent=e.message}}
+$('diagnostics').onclick=()=>{$('diag').showModal();$('updateResult').textContent='自动更新按配置定期执行；检查新版本不会强制重启。';refreshDiag()};
+$('diagClose').onclick=()=>$('diag').close();$('diagRefresh').onclick=refreshDiag;
+$('checkUpdate').onclick=async()=>{const b=$('checkUpdate');b.disabled=true;$('updateResult').textContent='正在检查…';try{const d=await fetchJSON('/api/update/check',{method:'POST'});$('updateResult').textContent=d.error?'检查失败：'+d.error:d.available?'发现新版 '+d.latest+'；自动更新开启时由更新器定期安装。':'已是最新版本 '+d.latest;await refreshDiag()}catch(e){$('updateResult').textContent=e.message}finally{b.disabled=false}};
+$('probe').onclick=async()=>{if(!active)return;const id=active;$('probeResult').textContent='正在测试…';$('probeDialog').showModal();try{const d=await fetchJSON('/api/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});$('probeResult').textContent=JSON.stringify(d,null,2)}catch(e){$('probeResult').textContent=e.message}};
+$('probeClose').onclick=()=>$('probeDialog').close();
 load().catch(e=>{$('address').textContent=e.message});
 </script></body></html>

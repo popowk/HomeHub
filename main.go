@@ -103,10 +103,11 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  r.Body=http.MaxBytesReader(w,r.Body,8192);if r.ParseForm()!=nil{http.Error(w,"Bad request",400);return}
  a.attempts.Lock()
  if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
- if a.failures>=10 {a.attempts.Unlock();http.Error(w,"Too many attempts; retry in one minute",429);return}
+ if a.failures>=10 {a.attempts.Unlock();a.event("login_limited","",429,0,"rate_limit");http.Error(w,"Too many attempts; retry in one minute",429);return}
  h:=sha256.Sum256([]byte(r.PostForm.Get("password")))
- if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();http.Error(w,"Wrong password",401);return}
+ if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_credentials");http.Error(w,"Wrong password",401);return}
  a.failures=0;a.attempts.Unlock()
+ a.event("login_success","",200,0,"")
  nonce:=make([]byte,24);if _,e:=rand.Read(nonce);e!=nil{http.Error(w,"Unavailable",503);return}
  expiry:=time.Now().Add(12*time.Hour).UTC().Format(time.RFC3339)
  s:=expiry+"."+base64.RawURLEncoding.EncodeToString(nonce)
@@ -121,6 +122,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
  target,_:=url.Parse(s.URL)
  base:="/p/"+s.ID
+ start:=time.Now()
  rp:=&httputil.ReverseProxy{
   Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,ResponseHeaderTimeout:90*time.Second,IdleConnTimeout:90*time.Second},
   FlushInterval:-1,
@@ -136,6 +138,9 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    pr.Out.Header.Set("X-Forwarded-Prefix",base)
   },
   ModifyResponse:func(resp *http.Response)error{
+   probe:=Probe{};inspectHeaders(&probe,resp.Header,target)
+   detail:="frame="+probe.FrameOptions;if probe.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if probe.Redirect!=""{detail+=";redirect="+probe.Redirect};if probe.AuthChallenge{detail+=";auth_challenge"}
+   a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
    resp.Header.Set("Cache-Control","no-store")
@@ -150,7 +155,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    for _,c:=range cs{if c.Name==cookieName{continue};c.Domain="";c.Path=base+"/";c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
    return nil
   },
-  ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){log.Printf("proxy %s: %v",s.ID,e);http.Error(w,"Upstream unavailable or incompatible",502)},
+  ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
  }
  // No connection pooling across dynamically configured targets.
  defer rp.Transport.(*http.Transport).CloseIdleConnections()
@@ -171,6 +176,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
+ case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
+ case "/api/probe":a.probe(w,r)
+ case "/api/update/check":a.checkRelease(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
   if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version});return}
@@ -179,7 +187,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
   if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
   if e:=a.save(ss);e!=nil{http.Error(w,e.Error(),400);return}
-  fmt.Fprintln(w,"{}")
+  a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
@@ -198,6 +206,7 @@ func main(){
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
+ a.event("app_started","",200,0,"")
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
 }
