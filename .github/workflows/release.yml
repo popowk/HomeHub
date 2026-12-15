@@ -20,7 +20,7 @@ jobs:
           go-version: '1.23.x'
           cache: false
       - run: go test -race ./... && go vet ./...
-      - run: sh -n container-entrypoint.sh && sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh && sh -n scripts/soak-test.sh && bash -n scripts/mirror-dockerhub.sh
+      - run: bash -n scripts/publish-release.sh && sh -n container-entrypoint.sh && sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh && sh -n scripts/soak-test.sh && bash -n scripts/mirror-dockerhub.sh
       - name: Check frontend and maintenance scripts
         run: |
           node tests/frontend-check.cjs
@@ -59,6 +59,8 @@ jobs:
           docker exec --user 10001:10001 homehub-permissions sh -c 'test -w /data && test -w /data/permission-fixture && grep -q "^Uid:[[:space:]]*10001" /proc/1/status'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:18099' -c /tmp/homehub-permissions-cookie -d 'password=1' http://127.0.0.1:18099/login)" = 303
           curl -fsS -b /tmp/homehub-permissions-cookie http://127.0.0.1:18099/api/config >/dev/null
+      - name: Short isolated soak test
+        run: sh scripts/soak-test.sh smoke homehub-test
       - name: Native browser login regression (Chromium Firefox WebKit)
         run: |
           npm install --no-save --no-package-lock playwright@1.52.0
@@ -75,6 +77,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
     permissions:
       contents: write
       packages: write
@@ -84,7 +88,33 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
+      - name: Check release ordering and existing publication
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.1.${GITHUB_RUN_NUMBER}
+          # This repository already has a stable release; fail closed if
+          # GitHub cannot return its current latest version.
+          current=$(gh api repos/popowk/HomeHub/releases/latest --jq .tag_name)
+          [[ "$current" =~ ^v0\.1\.([0-9]+)$ ]]
+          n="${BASH_REMATCH[1]}"
+          if (( n > GITHUB_RUN_NUMBER )); then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping obsolete release $tag (latest is $current)."
+          elif (( n == GITHUB_RUN_NUMBER )); then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Release already published; verify and repair mirror tags without rebuilding."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Compile release assets
+        if: steps.plan.outputs.build == 'true'
         run: |
           mkdir -p dist
           VERSION=v0.1.${GITHUB_RUN_NUMBER}
@@ -93,6 +123,7 @@ jobs:
           done
           (cd dist && sha256sum homehub-linux-* > SHA256SUMS)
       - name: Preserve compiled assets for release recovery
+        if: steps.plan.outputs.build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: homehub-v0.1.${{ github.run_number }}-binaries
@@ -100,6 +131,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: docker/setup-qemu-action@v3
+        if: steps.plan.outputs.build == 'true'
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -107,6 +139,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
+        if: steps.plan.outputs.build == 'true'
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -114,35 +147,31 @@ jobs:
           build-args: VERSION=v0.1.${{ github.run_number }}
           tags: |
             ghcr.io/popowk/homehub:v0.1.${{ github.run_number }}
-      - name: Publish release assets
+      - name: Publish verified release assets
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish-release.sh
+      - name: Promote verified image to latest
+        if: steps.plan.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           tag=v0.1.${GITHUB_RUN_NUMBER}
-          retry() {
-            for delay in 0 5 15 30; do
-              sleep "$delay"
-              if "$@"; then return 0; fi
-            done
-            return 1
-          }
-          ensure_draft() {
-            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$tag" --generate-notes
-          }
-          retry ensure_draft
-          retry gh release upload "$tag" dist/homehub-linux-amd64 dist/homehub-linux-arm64 dist/SHA256SUMS --clobber
-          retry gh release edit "$tag" --draft=false --latest
-          gh release view "$tag" --json isDraft,assets --jq '(.isDraft == false) and ([.assets[].name] | contains(["homehub-linux-amd64","homehub-linux-arm64","SHA256SUMS"]))' | grep -qx true
-      - name: Promote verified image to latest
-        run: |
-          docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest ghcr.io/popowk/homehub:v0.1.${GITHUB_RUN_NUMBER}
+          test "$(gh api repos/popowk/HomeHub/releases/latest --jq .tag_name)" = "$tag"
+          gh release view "$tag" --json isDraft,isPrerelease,assets --jq '(.isDraft == false and .isPrerelease == false) and ([.assets[].name] | contains(["homehub-linux-amd64","homehub-linux-arm64","SHA256SUMS"]))' | grep -qx true
+          docker buildx imagetools inspect --raw "ghcr.io/popowk/homehub:$tag" > /tmp/homehub-manifest.json
+          jq -e '([.manifests[] | select(.platform.os=="linux") | .platform.architecture] | contains(["amd64","arm64"]))' /tmp/homehub-manifest.json >/dev/null
+          docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest "ghcr.io/popowk/homehub:$tag"
       - name: Prune old stable releases
+        if: steps.plan.outputs.publish == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: sh scripts/prune-releases.sh apply
       - name: Plan or prune old tagged GHCR images
+        if: steps.plan.outputs.publish == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_PACKAGE_TOKEN || secrets.GITHUB_TOKEN }}
@@ -154,8 +183,8 @@ jobs:
 
   dockerhub:
     name: Mirror verified release to Docker Hub
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.release.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

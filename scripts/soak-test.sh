@@ -25,14 +25,17 @@ login(){
  test "$(curl -sS --max-time 10 -c "$tmp/cookie" -o /dev/null -w '%{http_code}' \
  -H "Origin: $url" -d 'password=soak-test-only' "$url/login")" = 303
 }
-# Refresh the session every hour; old cookies expire naturally.
+# Refresh the session every hour; revoke the previous session first.
 login
 # Avoid polling actual private hosts: this is an isolated test instance.
 curl -fsS --max-time 10 -b "$tmp/cookie" -H "Origin: $url" -H 'Content-Type: application/json' -d '[]' "$url/api/config" >/dev/null
 start=$(date +%s);last_login=$start;count=0
 while [ "$(($(date +%s)-start))" -lt "$duration" ];do
  now=$(date +%s)
- if [ "$((now-last_login))" -ge 3600 ];then login;last_login=$now;fi
+ if [ "$((now-last_login))" -ge 3600 ];then
+  test "$(curl -sS --max-time 10 -b "$tmp/cookie" -o /dev/null -w '%{http_code}' -X POST -H "Origin: $url" "$url/logout")" = 303
+  login;last_login=$now
+ fi
  curl -fsS --max-time 5 "$url/healthz" >/dev/null
  curl -fsS --max-time 5 -b "$tmp/cookie" "$url/api/config" >/dev/null
  resource=$(curl -fsS --max-time 5 -b "$tmp/cookie" "$url/api/resources")
