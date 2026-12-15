@@ -16,12 +16,21 @@ services:
       HOMEHUB_UPDATE_MIRROR: "${HOMEHUB_UPDATE_MIRROR:-}"
       HOMEHUB_DISABLE_SHARED_PROXY: "${HOMEHUB_DISABLE_SHARED_PROXY:-0}"
       HOMEHUB_METRICS_TARGETS: "${HOMEHUB_METRICS_TARGETS:-}"
+      HOMEHUB_PERSIST_SESSIONS: "${HOMEHUB_PERSIST_SESSIONS:-1}"
       HOMEHUB_AUTO_UPDATE: "${HOMEHUB_AUTO_UPDATE:-1}"
       HOMEHUB_UPDATE_INTERVAL: "1800"
     volumes:
       - homehub_data:/data
+    # Root only during dedicated /data initialization; runtime drops to UID/GID 10001.
+    user: "0:0"
     cap_drop:
       - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m

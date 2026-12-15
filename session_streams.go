@@ -17,10 +17,11 @@ type sessionStream struct {
 func (a *App) cancelSessionLocked(id string){
  if s:=a.sessionStreams[id];s!=nil{s.cancel();delete(a.sessionStreams,id)}
 }
-func (a *App) revokeAllSessions(){
+func (a *App) revokeAllSessions()error{
  a.authMu.Lock();defer a.authMu.Unlock()
  for id:=range a.sessionStreams{a.cancelSessionLocked(id)}
  a.sessions=make(map[string]time.Time)
+ return a.persistRevocationLocked()
 }
 // Bind each proxied request to the current server-side session, while retaining
 // its original request context. Logout/expiry cancels the upstream request,

@@ -6,11 +6,11 @@
 
 默认镜像 `ghcr.io/popowk/homehub:latest`（GHCR 包须允许目标设备拉取）。Docker Hub 同步成功后也可使用 `docker.io/<Docker Hub命名空间>/homehub:latest`。Compose 可设置 HOMEHUB_IMAGE 选择镜像来源，持久化 /data 不变。
 
-Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（任意非空密码，无长度和复杂度要求；公网建议使用强密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。非 root UID/GID 10001；宿主目录需要其写权限。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
+Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（任意非空密码，无长度和复杂度要求；公网建议使用强密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。应用以非 root UID/GID 10001 运行；新版 Compose 允许启动时以 root 初始化专用 /data 目录权限，随后立即降权。旧容器非 root 方式仍可使用。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
 
 公网必须使用 HTTPS，设置 HOMEHUB_ORIGIN=https://你的域名；反代保持 Host、支持 WebSocket，禁止直接暴露 8098。仅可信内网初测允许 HOMEHUB_INSECURE_HTTP=1 且 HOMEHUB_ORIGIN=http://实际IP:8098。公网不要使用 HTTP 测试模式。
 
-每 30 分钟检查固定 GitHub Releases 最新稳定版本，下载对应架构二进制及 SHA256SUMS，校验版本和哈希，保留前版并在启动健康检查失败时回滚。更新重启应用，登录会话需要重新登录，配置不受影响。不访问 Docker Socket，不更新基础镜像或 supervisor 本身；系统依赖安全更新仍需重新拉取镜像。SHA256 校验不是独立代码签名。备份 /data，特别是 services.json；不要把密码提交到 Git。
+每 30 分钟检查固定 GitHub Releases 最新稳定版本，下载对应架构二进制及 SHA256SUMS，校验版本和哈希，保留前版并在启动健康检查失败时回滚。新版兼容 supervisor 可保留尚未过期的 HomeHub 登录会话，旧容器仍需重新登录；配置不受影响。不访问 Docker Socket，不更新基础镜像或 supervisor 本身；系统依赖安全更新仍需重新拉取镜像。SHA256 校验不是独立代码签名。备份 /data，特别是 services.json；不要把密码提交到 Git。
 
 ## 服务设置
 
@@ -132,3 +132,13 @@ GHCR 清理脚本默认 dry-run，仅输出候选。成功发布后自动检查�
 main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/arm64 版本镜像，推送 GHCR；GitHub Release 验证成功并提升 GHCR latest 后，独立 Docker Hub 同步任务将完整多架构镜像按摘要复制到 Docker Hub，不重复构建。校验源/目标 manifest 摘要一致后，只有当前正式 Release 才同步 latest；历史任务重跑只同步版本标签。Docker Hub 同步失败不会撤销已成功的 GHCR 发布，但任务会显示失败；缺少凭据时明确提示未发布，不虚报成功。
 
 一次性配置：在 Docker Hub 创建公开 `homehub` 仓库（或已有目标仓库），创建具有 Read & Write 权限的访问令牌。在 GitHub 仓库 Settings → Secrets and variables → Actions → Secrets 添加 `DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`（也支持 `DOCKERHUB_ACCESS_TOKEN`）；可选 Actions variable `DOCKERHUB_NAMESPACE` 指定有写入权限的组织命名空间，默认账户名。也支持用户名作为同名 Actions variable。不要把 token 填入源码或聊天。配置后可重新运行 Docker Hub 同步 job，或手动触发 release workflow。Docker Hub 镜像实际地址由授权账号/命名空间确定。常规热更新仍使用官方 GitHub Releases，不会因镜像来源切换而改变程序自动更新机制。CI 记录本地测试镜像未压缩大小，后续用于体积比较。
+
+## 爱快 4.0 安装及登录修复
+
+模板 `compose.ikuai4.yaml` 和 `.env.ikuai4.example`：填写实际专用数据目录 HOMEHUB_HOST_DATA、非空密码，默认 `8098:8080`，可信局域网 HTTP 模式，HOMEHUB_ORIGIN 留空时使用浏览器请求 Host 和端口，或明确填 `http://192.168.2.1:8098`（按实际 IP/端口）。不依赖爱快特定绝对目录。只适用于受控 LAN，禁止直接映射公网；公网部署改用通用 compose、HTTPS、正确 Origin。模板为标准 Compose 配置，尚需爱快4.0实机确认其支持的字段和挂载路径。
+
+新版 Compose 启动时以 root 初始化专用 /data 的普通文件和目录（不跟随符号链接、不跨挂载点），然后用 su-exec 降为 UID/GID 10001；仅添加必要初始化 capability，不使用 privileged。不要将系统根目录、其他应用数据或共享目录挂到 /data。默认镜像 USER 仍为10001，兼容已有全 capability drop 容器；非 root 模式无法修复宿主机 root 所有目录，会给出中文错误。只读或不支持 chown 的文件系统需手动配置权限。
+
+有效登录访问 /login 自动303到首页。中文失败提示区分密码错误、验证码错误、Origin/Referer 校验、会话过期、登录限流和存储错误。明确 Origin 不匹配、null 或跨站请求仍拒绝；缺少 Origin 时仅允许完全同源 Referer 或可信浏览器 Sec-Fetch-Site: same-origin。HTTP 模式仅显式开启，不自动信任 X-Forwarded-Proto。诊断事件只记录 cookie_missing/expired/signature、session_revoked_or_missing、origin_mismatch/missing、referer_mismatch 等固定分类，同类最多30秒记录一次，不记录 Cookie、密码、Origin/Referer 原文或 IP。
+
+新版 supervisor 默认启用12小时会话持久化，原过期时间不延长；会话根密钥和有效 ID 保存在仅 UID 10001 可读写的 `/data/session-state.json`，不进诊断包。正常重启和兼容版本热更新保留有效会话，注销、改密、认证配置变化及过期仍使会话失效。回滚到不支持持久化的二进制前删除会话文件，避免再次升级恢复旧会话。首次需要刷新含新版 entrypoint/supervisor 的容器镜像，旧容器仅热更新程序不会启用持久化。手动降级旧镜像前须停止容器并删除会话状态文件，勿混用同一数据卷的多个实例。若存储故障，登录拒绝，注销尝试删除会话文件并提示失败；修复权限/磁盘后重启前应由宿主机清除旧状态文件。可设 HOMEHUB_PERSIST_SESSIONS=0 关闭该功能，切换前清除旧会话文件。

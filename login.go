@@ -1,0 +1,116 @@
+package main
+
+import(
+ "crypto/hmac"
+ "crypto/rand"
+ "encoding/base64"
+ "html"
+ "io"
+ "net/http"
+ "net/url"
+ "strings"
+ "time"
+)
+
+func(a *App) cookieFailure(r *http.Request)string{
+ c,e:=r.Cookie(cookieName);if e!=nil{return "cookie_missing"}
+ if len(c.Value)>512{return "cookie_malformed"}
+ p:=strings.Split(c.Value,".");if len(p)!=3{return "cookie_malformed"}
+ t,e:=time.Parse(time.RFC3339,p[0]);if e!=nil{return "cookie_malformed"}
+ if !t.After(time.Now()){return "cookie_expired"}
+ if !hmac.Equal([]byte(a.sign(p[0]+"."+p[1])),[]byte(p[2])){return "cookie_signature"}
+ a.authMu.Lock();defer a.authMu.Unlock()
+ expiry,ok:=a.sessions[p[1]]
+ if !ok||!expiry.Equal(t)||!expiry.After(time.Now()){return "session_revoked_or_missing"}
+ return ""
+}
+func(a *App) authenticated(r *http.Request)bool{return a.cookieFailure(r)==""}
+func normalizedOrigin(raw string,referer bool)string{
+ u,e:=url.Parse(raw)
+ if e!=nil||u.User!=nil||u.Hostname()==""||(u.Scheme!="http"&&u.Scheme!="https")||u.Opaque!=""{return ""}
+ if !referer&&(u.Path!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""){return ""}
+ host:=strings.ToLower(u.Host)
+ if u.Scheme=="http"&&u.Port()=="80"{host=strings.TrimSuffix(host,":80")}
+ if u.Scheme=="https"&&u.Port()=="443"{host=strings.TrimSuffix(host,":443")}
+ return u.Scheme+"://"+host
+}
+func(a *App) expectedOrigin(r *http.Request)string{
+ if a.origin!=""{return normalizedOrigin(a.origin,false)}
+ scheme:="http";if a.secure{scheme="https"}
+ return normalizedOrigin(scheme+"://"+r.Host,false)
+}
+func(a *App) originFailure(r *http.Request)string{
+ site:=r.Header.Get("Sec-Fetch-Site")
+ if site=="cross-site"{return "cross_site"}
+ safe:=r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"
+ expected:=a.expectedOrigin(r)
+ if raw:=r.Header.Get("Origin");raw!=""{
+  if expected==""||normalizedOrigin(raw,false)!=expected{return "origin_mismatch"}
+  return ""
+ }
+ if safe{return ""}
+ if site=="same-site"{return "cross_origin_same_site"}
+ if raw:=r.Header.Get("Referer");raw!=""{
+  if expected!=""&&normalizedOrigin(raw,true)==expected{return ""}
+  return "referer_mismatch"
+ }
+ // Modern browsers may omit Origin/Referer on same-origin requests.
+ // Never accept unspecified or cross-origin fetch metadata for mutations.
+ if site=="same-origin"&&expected!=""{return ""}
+ return "origin_missing"
+}
+func(a *App) sameOrigin(r *http.Request)bool{return a.originFailure(r)==""}
+func(a *App) authDiagnostic(kind,reason string,status int){
+ // A bounded set of fixed categories; avoid filling disk on repeated bad cookies.
+ k:=kind+":"+reason
+ a.authDiagMu.Lock()
+ if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
+ if time.Since(a.authDiag[k])<30*time.Second{a.authDiagMu.Unlock();return}
+ a.authDiag[k]=time.Now();a.authDiagMu.Unlock()
+ a.event(kind,"",status,0,reason)
+}
+func(a *App) loginPage(w http.ResponseWriter,status int,message string){
+ w.Header().Set("Content-Type","text/html; charset=utf-8")
+ w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+ w.Header().Set("Referrer-Policy","same-origin")
+ w.Header().Set("X-Frame-Options","DENY")
+ otpField:="";if len(a.totpSecret)>0{otpField="<label>动态验证码</label><input name=otp inputmode=numeric pattern=\"[0-9]{6}\" maxlength=6 required autocomplete=one-time-code>"}
+ errorText:="";if message!=""{errorText="<p role=alert style='color:#ffb6a7;margin:0'>"+html.EscapeString(message)+"</p>"}
+ w.WriteHeader(status)
+ io.WriteString(w,"<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>HomeHub 登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:16px;padding:28px;background:#202c40;border-radius:16px;width:min(320px,80vw)}input,button{padding:12px;border-radius:8px;font:inherit}h1{margin:0}</style><form method=post action=/login><h1>HomeHub</h1>"+errorText+"<label>管理密码</label><input type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button></form></html>")
+}
+func(a *App) login(w http.ResponseWriter,r *http.Request){
+ if r.Method=="GET"{
+  if a.authenticated(r){http.Redirect(w,r,"/",303);return}
+  message:=""
+  if reason:=a.cookieFailure(r);reason!="cookie_missing"{a.authDiagnostic("cookie_rejected",reason,401);message="登录已过期或会话已失效，请重新登录。"}
+  if r.URL.Query().Get("reason")=="session"{message="登录已过期或会话已失效，请重新登录。"}
+  a.loginPage(w,200,message);return
+ }
+ if r.Method!="POST"{w.Header().Set("Allow","GET, POST");a.loginPage(w,405,"不支持此请求方式。");return}
+ if reason:=a.originFailure(r);reason!=""{
+  a.authDiagnostic("origin_rejected",reason,403)
+  a.loginPage(w,403,"登录请求来源校验失败。请使用正确的访问地址；局域网 HTTP 请核对 HTTP 模式、端口及 HOMEHUB_ORIGIN。");return
+ }
+ r.Body=http.MaxBytesReader(w,r.Body,8192)
+ if r.ParseForm()!=nil{a.loginPage(w,400,"登录表单无效或内容过长，请重新输入。");return}
+ if r.PostForm.Get("password")==""{a.loginPage(w,400,"请输入管理密码。");return}
+ a.attempts.Lock();defer a.attempts.Unlock()
+ if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
+ if a.failures>=10{a.event("login_limited","",429,0,"rate_limit");w.Header().Set("Retry-After","60");a.loginPage(w,429,"登录失败次数过多，请一分钟后重试。");return}
+ if !a.verifyPassword(r.PostForm.Get("password")){a.failures++;a.event("login_failed","",401,0,"invalid_credentials");a.loginPage(w,401,"管理密码错误，请重新输入。");return}
+ if len(a.totpSecret)>0&&!a.consumeTOTP(r.PostForm.Get("otp"),time.Now()){a.failures++;a.event("login_failed","",401,0,"invalid_totp");a.loginPage(w,401,"动态验证码错误、已过期或已使用，请核对时间后重试。");return}
+ nonce:=make([]byte,24)
+ if _,e:=rand.Read(nonce);e!=nil{a.loginPage(w,503,"暂时无法创建登录会话，请稍后重试。");return}
+ until:=time.Now().Add(12*time.Hour).UTC().Truncate(time.Second)
+ sid:=base64.RawURLEncoding.EncodeToString(nonce)
+ if e:=a.createSession(sid,until);e!=nil{
+  if e==errSessionLimit{a.loginPage(w,429,"登录设备过多，请注销其他会话或等待过期。")}else{a.event("session_store_error","",503,0,"write_failed");a.loginPage(w,503,"无法保存登录会话，请检查挂载目录权限及可用空间。")}
+  return
+ }
+ a.failures=0
+ a.event("login_success","",200,0,"")
+ s:=until.Format(time.RFC3339)+"."+sid
+ http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode,MaxAge:43200,Expires:until})
+ http.Redirect(w,r,"/",303)
+}

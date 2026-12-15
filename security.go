@@ -41,7 +41,7 @@ func (a *App) consumeTOTP(code string,now time.Time)bool{
  step:=now.Unix()/30
  for _,n:=range []int64{step,step-1,step+1}{
   if n>a.lastTOTPStep&&hmac.Equal([]byte(totpCode(a.totpSecret,n)),[]byte(code)){
-   a.lastTOTPStep=n;return true
+   a.lastTOTPStep=n;return a.saveSessionsLocked()==nil
   }
  }
  return false
@@ -49,24 +49,19 @@ func (a *App) consumeTOTP(code string,now time.Time)bool{
 func (a *App) pruneSessions(now time.Time){
  for id,until:=range a.sessions{if !until.After(now){a.cancelSessionLocked(id);delete(a.sessions,id)}}
 }
-func (a *App) addSession(id string,until time.Time)bool{
- a.authMu.Lock();defer a.authMu.Unlock()
- if a.sessions==nil{a.sessions=make(map[string]time.Time)}
- a.pruneSessions(time.Now())
- if len(a.sessions)>=maxSessions{return false}
- a.cancelSessionLocked(id);a.sessions[id]=until;return true
-}
-func (a *App) revokeSession(r *http.Request){
- c,e:=r.Cookie(cookieName);if e!=nil{return}
- p:=strings.Split(c.Value,".");if len(p)!=3{return}
+func (a *App) addSession(id string,until time.Time)bool{return a.createSession(id,until)==nil}
+func (a *App) revokeSession(r *http.Request)error{
+ c,e:=r.Cookie(cookieName);if e!=nil{return nil}
+ p:=strings.Split(c.Value,".");if len(p)!=3{return nil}
  a.authMu.Lock();defer a.authMu.Unlock();a.cancelSessionLocked(p[1]);delete(a.sessions,p[1])
+ return a.persistRevocationLocked()
 }
 func (a *App) expireCookie(w http.ResponseWriter){
  http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
 }
 func (a *App) authSummary()map[string]any{
  a.authMu.Lock();defer a.authMu.Unlock();a.pruneSessions(time.Now())
- return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true}
+ return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"origin_configured":a.origin!=""}
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
@@ -74,7 +69,7 @@ func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
 }
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
- a.revokeAllSessions()
- a.expireCookie(w);a.event("logout_all","",200,0,"")
+ e:=a.revokeAllSessions()
+ a.expireCookie(w);if e!=nil{http.Error(w,"当前会话已注销，但磁盘保存失败。",500);return};a.event("logout_all","",200,0,"")
  w.Header().Set("Content-Type","application/json");fmt.Fprintln(w,"{}")
 }

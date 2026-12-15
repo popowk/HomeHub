@@ -20,7 +20,14 @@ stop_child() {
 }
 shutdown(){ [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null || true; stop_child; exit 0; }
 trap shutdown TERM INT
-start(){ "$1" & child=$!; }
+start(){
+ # Older binaries do not persist revocations. Invalidate disk sessions before
+ # crossing this boundary so a later upgrade cannot resurrect old sessions.
+ if [ -f "$DATA/session-state.json" ] && [ "$("$1" --supports-persistent-sessions 2>/dev/null || true)" != 1 ];then
+  rm -f "$DATA/session-state.json" || exit 1
+ fi
+ "$1" & child=$!
+}
 healthy(){
  i=0
  while [ "$i" -lt 20 ]; do
@@ -45,6 +52,7 @@ fi
 printf '1\n' > "$STATE/manual-capable"
 printf '1\n' > "$STATE/network-capable"
 printf '1\n' > "$STATE/password-capable"
+printf '1\n' > "$STATE/session-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
 compatible(){

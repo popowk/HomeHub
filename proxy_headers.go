@@ -33,7 +33,6 @@ func adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode string,r *http
 }
 
 func (a *App) validWebSocketOrigin(r *http.Request)bool{
- expected:=a.origin
- if expected==""{scheme:="http";if a.secure{scheme="https"};expected=scheme+"://"+r.Host}
- return r.Header.Get("Origin")==expected
+ expected:=a.expectedOrigin(r)
+ return expected!=""&&normalizedOrigin(r.Header.Get("Origin"),false)==expected
 }

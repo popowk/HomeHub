@@ -82,7 +82,11 @@ func (a *App) changePassword(w http.ResponseWriter,r *http.Request){
  }
  if e:=a.persistPassword(req.Next);e!=nil{http.Error(w,"Unable to save password",500);return}
  a.failures=0
- a.revokeAllSessions()
- a.expireCookie(w);a.event("password_changed","",200,0,"")
+ a.authMu.Lock()
+ if a.durableSessions{a.sessionBinding=a.credentialBinding(a.sessionRoot)}
+ for id:=range a.sessionStreams{a.cancelSessionLocked(id)}
+ a.sessions=make(map[string]time.Time)
+ e:=a.persistRevocationLocked();a.authMu.Unlock()
+ a.expireCookie(w);if e!=nil{http.Error(w,"密码已修改，当前会话已注销，但会话文件保存失败。",500);return};a.event("password_changed","",200,0,"")
  w.Header().Set("Content-Type","application/json");_,_=w.Write([]byte("{}"))
 }
