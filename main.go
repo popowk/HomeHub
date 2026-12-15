@@ -47,6 +47,10 @@ type App struct {
  key []byte
  secure bool
  origin string
+ authMu sync.Mutex
+ sessions map[string]time.Time
+ totpSecret []byte
+ lastTOTPStep int64
  attempts sync.Mutex
  failures int
  reset time.Time
@@ -88,7 +92,9 @@ func (a *App) authenticated(r *http.Request) bool {
  c,e:=r.Cookie(cookieName);if e!=nil{return false}
  p:=strings.Split(c.Value,".");if len(p)!=3{return false}
  t,e:=time.Parse(time.RFC3339,p[0]);if e!=nil||time.Now().After(t){return false}
- return hmac.Equal([]byte(a.sign(p[0]+"."+p[1])),[]byte(p[2]))
+ if !hmac.Equal([]byte(a.sign(p[0]+"."+p[1])),[]byte(p[2])){return false}
+ a.authMu.Lock();defer a.authMu.Unlock()
+ expiry,ok:=a.sessions[p[1]];return ok&&expiry.After(time.Now())&&expiry.Equal(t)
 }
 func (a *App) sameOrigin(r *http.Request) bool {
  if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS" {return r.Header.Get("Sec-Fetch-Site")!="cross-site"}
@@ -102,7 +108,9 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  if r.Method=="GET" {
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
-  io.WriteString(w,"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>HomeHub 登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;height:90vh}form{display:grid;gap:16px;padding:32px;background:#202c40;border-radius:16px}input,button{padding:12px;border-radius:8px;font:inherit}</style><form method=post action=/login><h1>HomeHub</h1><label>管理密码</label><input type=password name=password required autofocus autocomplete=current-password><button>登录</button></form>")
+  w.Header().Set("X-Frame-Options","DENY")
+  otpField:="";if len(a.totpSecret)>0{otpField="<label>动态验证码</label><input name=otp inputmode=numeric pattern=\"[0-9]{6}\" maxlength=6 required autocomplete=one-time-code>"}
+  io.WriteString(w,"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>HomeHub 登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;height:90vh}form{display:grid;gap:16px;padding:32px;background:#202c40;border-radius:16px}input,button{padding:12px;border-radius:8px;font:inherit}</style><form method=post action=/login><h1>HomeHub</h1><label>管理密码</label><input type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button></form>")
   return
  }
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
@@ -111,12 +119,16 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
  if a.failures>=10 {a.attempts.Unlock();a.event("login_limited","",429,0,"rate_limit");http.Error(w,"Too many attempts; retry in one minute",429);return}
  h:=sha256.Sum256([]byte(r.PostForm.Get("password")))
- if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_credentials");http.Error(w,"Wrong password",401);return}
+ if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_credentials");http.Error(w,"Wrong credentials",401);return}
+ if len(a.totpSecret)>0&&!a.consumeTOTP(r.PostForm.Get("otp"),time.Now()) {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_totp");http.Error(w,"Wrong credentials",401);return}
  a.failures=0;a.attempts.Unlock()
  a.event("login_success","",200,0,"")
  nonce:=make([]byte,24);if _,e:=rand.Read(nonce);e!=nil{http.Error(w,"Unavailable",503);return}
- expiry:=time.Now().Add(12*time.Hour).UTC().Format(time.RFC3339)
- s:=expiry+"."+base64.RawURLEncoding.EncodeToString(nonce)
+ until:=time.Now().Add(12*time.Hour).UTC().Truncate(time.Second)
+ expiry:=until.Format(time.RFC3339)
+ sid:=base64.RawURLEncoding.EncodeToString(nonce)
+ if !a.addSession(sid,until){http.Error(w,"Too many active sessions; log out other sessions",429);return}
+ s:=expiry+"."+sid
  http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode,MaxAge:43200})
  http.Redirect(w,r,"/",303)
 }
@@ -195,6 +207,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/update/request":a.requestUpdate(w,r)
  case "/api/update/check":a.checkRelease(w,r)
+ case "/api/security":a.securityStatus(w,r)
+ case "/api/security/logout-all":a.logoutAll(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
   if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version});return}
@@ -207,7 +221,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
-  http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
+  a.revokeSession(r);a.expireCookie(w);a.event("logout","",200,0,"")
   http.Redirect(w,r,"/login",303)
  default:http.NotFound(w,r)
  }
@@ -216,10 +230,12 @@ func main(){
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
  pass:=os.Getenv("HOMEHUB_PASSWORD")
  if len(pass)<16{log.Fatal("HOMEHUB_PASSWORD must be at least 16 characters")}
+ totp,e:=parseTOTPSecret(os.Getenv("HOMEHUB_TOTP_SECRET"));if e!=nil{log.Fatal("Invalid HOMEHUB_TOTP_SECRET: use at least 16 random bytes encoded as Base32")}
+ if len(totp)>0&&os.Getenv("HOMEHUB_INSECURE_HTTP")=="1"{log.Fatal("TOTP requires HTTPS configuration; disable insecure HTTP mode or remove the optional secret")}
  dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"}
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
- a:=&App{file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a:=&App{totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}

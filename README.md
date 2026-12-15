@@ -48,3 +48,9 @@ main 提交触发测试、容器健康检查、amd64/arm64 镜像构建及稳定
 对于不支持子路径或 iframe 的设备管理页，可在群晖上独立部署 remote-browser.compose.yaml（jlesage/chromium）。上游支持 URL 子路径代理及 WebSocket；HomeHub 添加一个服务，ID 例如 browser，地址例如 http://192.168.2.5:5808，访问模式选择「远程浏览器组件」。其他服务顶部的「远程浏览器」按钮可复制其内网地址并切换到浏览器工作区，再在 Chromium 地址栏粘贴。HomeHub 必须启用 HTTPS 安全配置，仍只需外部的 HomeHub 域名。支持情况需要在实际容器验证，当前不保证上游登录 Cookie/iframe 完全兼容；不自动操作目标网页，不开启 CDP。
 
 远程浏览器是一台能访问内网的共享单管理员工作区，独立强密码、外层 MFA/VPN、仅允许 HomeHub 主机连接浏览器端口（不映射 WAN），禁用 Web 终端、文件管理、VNC 端口、远程调试。不挂载宿主数据或 Docker socket；组件内部 HTTP 只适用于受控私网链路，跨不可信网络请改为受信任的 HTTPS。必须按 https://github.com/jlesage/docker-chromium#enable-usage-of-sandbox 配置合适的 seccomp 沙箱支持；不具备条件时使用隔离虚拟机，不使用 SYS_ADMIN/特权模式。Chromium 镜像独立更新，HomeHub 应用仍自动更新。
+
+## 可选双重身份认证（默认关闭）
+
+不配置 HOMEHUB_TOTP_SECRET 或留空，保持原密码登录，自动升级无需更改配置。启用时自行生成随机 Base32 密钥（至少16随机字节，例如在可信电脑使用 `openssl rand 20 | base32 | tr -d '=\\n'`，该命令需有 base32 工具），在认证器中手动录入，选时间型 TOTP、SHA-1、6位、30秒；设置容器环境变量 HOMEHUB_TOTP_SECRET 后重启/按容器管理器要求更新配置。只在 HTTPS 模式使用；务必备份密钥，丢失时可通过受控宿主机环境移除变量并重启。启用后密码和验证码均必需，允许前后一个30秒时间步，单进程拒绝验证码重放。密钥不进入诊断包。应用更新后会话重建，进程重启会清空验证码重放记录；旧于此功能的回滚版本不识别 TOTP，因此公网管理仍建议外层 MFA/VPN，不能把应用 TOTP 当作唯一安全边界。
+
+安全设置页面显示双重认证是否启用、活动会话数量，可注销所有 HomeHub 会话；普通退出也在服务端撤销当前会话。每次新 HTTP 请求检查会话是否仍有效，最多64个活动会话、12小时有效，应用重启失效。已建立的长连接或独立设备的原始登录不会自动撤销。

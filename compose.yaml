@@ -7,6 +7,7 @@ services:
       - "8098:8080"
     environment:
       HOMEHUB_PASSWORD: "${HOMEHUB_PASSWORD:?Set a password of at least 16 characters}"
+      HOMEHUB_TOTP_SECRET: "${HOMEHUB_TOTP_SECRET:-}"
       HOMEHUB_ORIGIN: "${HOMEHUB_ORIGIN:-}"
       HOMEHUB_INSECURE_HTTP: "${HOMEHUB_INSECURE_HTTP:-0}"
       HOMEHUB_AUTO_UPDATE: "${HOMEHUB_AUTO_UPDATE:-1}"
