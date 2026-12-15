@@ -227,6 +227,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/runtime":a.runtimeSettings(w,r)
  case "/api/resources":a.resources(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
+ case "/api/device-metrics/settings":a.deviceMetricsSettings(w,r)
  case "/api/notify/test":a.testNotification(w,r)
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/config/backups":a.listBackups(w,r)

@@ -19,7 +19,7 @@ jobs:
           go-version: '1.23.x'
           cache: false
       - run: go test -race ./... && go vet ./...
-      - run: sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh
+      - run: sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh && sh -n scripts/soak-test.sh
       - name: Check frontend and maintenance scripts
         run: |
           node tests/frontend-check.cjs

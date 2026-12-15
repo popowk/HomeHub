@@ -12,6 +12,7 @@ import (
  "net/netip"
  "net/url"
  "os"
+ "path/filepath"
  "strconv"
  "strings"
  "sync"
@@ -37,6 +38,9 @@ type DeviceMetrics struct{
  mu sync.RWMutex
  snapshot map[string]DeviceMetric
  previous map[string]cpuSample
+ previousTargets map[string]string
+ generation uint64
+ wake chan struct{}
 }
 func parseMetricsTargets(raw string)(map[string]string,error){
  out:=map[string]string{}
@@ -51,10 +55,14 @@ func parseMetricsTargets(raw string)(map[string]string,error){
  return out,nil
 }
 func newDeviceMetrics(a *App)*DeviceMetrics{
- targets,e:=parseMetricsTargets(os.Getenv("HOMEHUB_METRICS_TARGETS"))
- if e!=nil{a.event("device_metrics_config_error","",0,0,"invalid_config");return nil}
- if len(targets)==0{return nil}
- m:=&DeviceMetrics{targets:targets,a:a,snapshot:map[string]DeviceMetric{},previous:map[string]cpuSample{}}
+ raw:=os.Getenv("HOMEHUB_METRICS_TARGETS")
+ if a.file!=""{
+  f,e:=os.Open(filepath.Join(filepath.Dir(a.file),"device-metrics.json"))
+  if e==nil{b,err:=io.ReadAll(io.LimitReader(f,16385));f.Close();if err!=nil{raw="invalid"}else{raw=string(b)}}else if !os.IsNotExist(e){raw="invalid"}
+ }
+ targets,e:=parseMetricsTargets(raw)
+ if e!=nil{a.event("device_metrics_config_error","",0,0,"invalid_config");targets=map[string]string{}}
+ m:=&DeviceMetrics{targets:targets,a:a,snapshot:map[string]DeviceMetric{},previous:map[string]cpuSample{},previousTargets:map[string]string{},wake:make(chan struct{},1)}
  go m.loop();return m
 }
 func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSample,error){
@@ -113,9 +121,13 @@ func (m *DeviceMetrics) round(ctx context.Context){
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  m.a.mu.RLock();services:=append([]Service(nil),m.a.services...);m.a.mu.RUnlock()
+ m.mu.RLock();targets:=m.targets;gen:=m.generation;m.mu.RUnlock()
+ if len(targets)==0{return}
  next:=map[string]DeviceMetric{}
+ for id,endpoint:=range m.previousTargets{if targets[id]!=endpoint{delete(m.previous,id);delete(m.previousTargets,id)}}
  for _,s:=range services{
-  endpoint,ok:=m.targets[s.ID];if !ok{continue}
+  endpoint,ok:=targets[s.ID];if !ok{continue}
+  m.previousTargets[s.ID]=endpoint
   v:=DeviceMetric{ID:s.ID,State:"unreachable",CheckedAt:time.Now().UTC().Format(time.RFC3339)}
   req,e:=http.NewRequestWithContext(ctx,"GET",endpoint,nil)
   if e==nil{
@@ -131,10 +143,10 @@ func (m *DeviceMetrics) round(ctx context.Context){
   if v.State!="ok"{delete(m.previous,s.ID)}
   next[s.ID]=v
  }
- m.mu.Lock();m.snapshot=next;m.mu.Unlock()
+ m.mu.Lock();if gen==m.generation{m.snapshot=next}else{m.previous=map[string]cpuSample{};m.previousTargets=map[string]string{}};m.mu.Unlock()
 }
 func (m *DeviceMetrics) loop(){
- for{m.round(context.Background());time.Sleep(time.Minute)}
+ for{m.round(context.Background());timer:=time.NewTimer(time.Minute);select{case <-timer.C:case <-m.wake:timer.Stop()}}
 }
 func (a *App) metricsSnapshot()map[string]DeviceMetric{
  out:=map[string]DeviceMetric{}
