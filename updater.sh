@@ -8,6 +8,9 @@ previous="$STATE/previous"
 bad="$STATE/rejected"
 child=""
 sleep_pid=""
+probation_until=0
+probation_tag=""
+health_failures=0
 status(){
  # All arguments are fixed state labels or validated version tags.
  printf '{"state":"%s","version":"%s","time":"%s"}\n' "$1" "${2:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/status.tmp" && mv "$STATE/status.tmp" "$STATE/status.json" || true
@@ -55,8 +58,9 @@ compatible(){
  fi
 }
 restore_previous(){
- if compatible "$previous"; then cp "$previous" "$current.restore" && mv "$current.restore" "$current"
- elif compatible "$bundled"; then cp "$bundled" "$current.restore" && mv "$current.restore" "$current"
+ current_tag=$("$current" --version 2>/dev/null || true)
+ if compatible "$previous" && [ "$("$previous" --version 2>/dev/null || true)" != "$current_tag" ]; then cp "$previous" "$current.restore" && mv "$current.restore" "$current"
+ elif compatible "$bundled" && [ "$("$bundled" --version 2>/dev/null || true)" != "$current_tag" ]; then cp "$bundled" "$current.restore" && mv "$current.restore" "$current"
  else return 1
  fi
 }
@@ -75,6 +79,10 @@ if ! healthy; then
  stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
  if [ -f "$STATE/pending" ];then tag=$(cat "$STATE/pending");if [ -n "$(version_number "$tag")" ];then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi;fi
  start "$current";healthy || { stop_child;exit 1; }
+fi
+if [ "${fresh_bundle:-0}" = 1 ] && [ -f "$STATE/pending" ];then
+ probation_tag=$(cat "$STATE/pending")
+ if [ "$("$current" --version 2>/dev/null || true)" = "$probation_tag" ];then probation_until=$(($(date +%s)+120));fi
 fi
 rm -f "$STATE/pending"
 network_status(){
@@ -159,10 +167,12 @@ check_update(){
   start "$current"
   if healthy; then
    rm -f "$STATE/pending"
+   probation_tag="$tag";probation_until=$(($(date +%s)+120));health_failures=0
    status updated "$tag"
    echo "HomeHub updated to $tag"
   else
    echo "HomeHub update $tag failed; restoring previous binary" >&2
+   probation_until=0;probation_tag="";health_failures=0
    status rolled_back "$tag"
    printf '%s\n' "$tag" > "$bad"
    stop_child
@@ -182,8 +192,26 @@ case "$interval" in ''|*[!0-9]*) interval=1800;; esac
 elapsed=0
 while :; do
  sleep 10 & sleep_pid=$!;wait "$sleep_pid" || true;sleep_pid=""
- if ! kill -0 "$child" 2>/dev/null; then
-  echo "HomeHub process exited; restarting container" >&2;exit 1
+ # During the first two minutes after a successful health check, a crash or
+ # three consecutive failed health checks triggers rollback, rather than a loop.
+ now=$(date +%s)
+ if [ "$now" -ge "$probation_until" ];then probation_until=0;probation_tag="";fi
+ if ! kill -0 "$child" 2>/dev/null;then health_failures=3
+ elif curl --proxy "" --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1;then health_failures=0
+ else health_failures=$((health_failures+1));fi
+ if [ "$health_failures" -ge 3 ];then
+  if [ "$probation_until" -gt 0 ] && [ -n "$probation_tag" ];then
+   failed_tag="$probation_tag"
+   stop_child
+   restore_previous || { status watchdog_failed "$failed_tag";exit 1; }
+   printf '%s\n' "$failed_tag" > "$bad"
+   start "$current";healthy || { stop_child;status watchdog_failed "$failed_tag";exit 1; }
+   status watchdog_rollback "$failed_tag"
+   probation_until=0;probation_tag="";health_failures=0
+  else
+   status watchdog_failed
+   echo "HomeHub failed runtime health checks; restarting container" >&2;exit 1
+  fi
  fi
  elapsed=$((elapsed+10))
  if [ -f "$STATE/request" ]; then

@@ -21,7 +21,7 @@ if [ "\$1" = --update-network ];then printf '{"proxy":"%s","mirror":"%s"}\\n' "\
 if [ "$good" = no ];then exit 1;fi
 echo "$ver" > "\$MOCK_ROOT/running"
 trap 'rm -f "\$MOCK_ROOT/running";exit 0' TERM INT
-while :;do sleep 1;done
+while :;do if [ -f "\$MOCK_ROOT/crash-$ver" ];then rm -f "\$MOCK_ROOT/running";exit 1;fi;sleep 1;done
 EOF
  # Avoid set -u inside mock binary; it is invoked with no arguments for startup.
  chmod 700 "$file"
@@ -91,4 +91,11 @@ wait_state rolled_back v0.1.11
 i=0;while [ "$(cat "$ROOT/running" 2>/dev/null||true)" != v0.1.9 ];do i=$((i+1));[ "$i" -lt 20 ]||{ cat "$ROOT/log";exit 1; };sleep 1;done
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
 [ ! -f "$ROOT/data/update/pending" ]
-echo "update, checksum rejection and startup rollback passed"
+release v0.1.12 yes good
+touch "$ROOT/data/update/request"
+wait_state updated v0.1.12
+touch "$ROOT/crash-v0.1.12"
+wait_state watchdog_rollback v0.1.12
+[ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
+[ "$(cat "$ROOT/running")" = v0.1.9 ]
+echo "update, checksum rejection, startup and post-start rollback passed"

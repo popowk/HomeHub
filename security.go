@@ -47,26 +47,26 @@ func (a *App) consumeTOTP(code string,now time.Time)bool{
  return false
 }
 func (a *App) pruneSessions(now time.Time){
- for id,until:=range a.sessions{if !until.After(now){delete(a.sessions,id)}}
+ for id,until:=range a.sessions{if !until.After(now){a.cancelSessionLocked(id);delete(a.sessions,id)}}
 }
 func (a *App) addSession(id string,until time.Time)bool{
  a.authMu.Lock();defer a.authMu.Unlock()
  if a.sessions==nil{a.sessions=make(map[string]time.Time)}
  a.pruneSessions(time.Now())
  if len(a.sessions)>=maxSessions{return false}
- a.sessions[id]=until;return true
+ a.cancelSessionLocked(id);a.sessions[id]=until;return true
 }
 func (a *App) revokeSession(r *http.Request){
  c,e:=r.Cookie(cookieName);if e!=nil{return}
  p:=strings.Split(c.Value,".");if len(p)!=3{return}
- a.authMu.Lock();defer a.authMu.Unlock();delete(a.sessions,p[1])
+ a.authMu.Lock();defer a.authMu.Unlock();a.cancelSessionLocked(p[1]);delete(a.sessions,p[1])
 }
 func (a *App) expireCookie(w http.ResponseWriter){
  http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
 }
 func (a *App) authSummary()map[string]any{
  a.authMu.Lock();defer a.authMu.Unlock();a.pruneSessions(time.Now())
- return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported()}
+ return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true}
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
@@ -74,7 +74,7 @@ func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
 }
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
- a.authMu.Lock();a.sessions=make(map[string]time.Time);a.authMu.Unlock()
+ a.revokeAllSessions()
  a.expireCookie(w);a.event("logout_all","",200,0,"")
  w.Header().Set("Content-Type","application/json");fmt.Fprintln(w,"{}")
 }

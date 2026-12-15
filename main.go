@@ -60,6 +60,7 @@ type App struct {
  origin string
  authMu sync.Mutex
  sessions map[string]time.Time
+ sessionStreams map[string]*sessionStream
  totpSecret []byte
  lastTOTPStep int64
  attempts sync.Mutex
@@ -155,6 +156,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
  if s.Mode=="browser"&&!a.secure{http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
+ r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
  target,_:=url.Parse(s.URL)
  base:="/p/"+s.ID
  start:=time.Now()

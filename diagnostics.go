@@ -143,7 +143,7 @@ func (a *App) diagnosticReport() map[string]any{
   if b,e:=os.ReadFile(filepath.Join(d,"status.json"));e==nil&&len(b)<4096{
    var st struct{State string;Version string;Time string}
    if json.Unmarshal(b,&st)==nil{
-    switch st.State{case "checking","no_update","download_failed","metadata_failed","updated","rolled_back","starting","disabled","rejected":
+    switch st.State{case "checking","no_update","download_failed","metadata_failed","updated","rolled_back","starting","disabled","rejected","watchdog_failed","watchdog_rollback":
      update["last_state"]=st.State
      if validRelease(st.Version){update["last_version"]=st.Version}
      if t,e:=time.Parse(time.RFC3339,st.Time);e==nil{update["last_time"]=t.UTC().Format(time.RFC3339)}

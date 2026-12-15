@@ -82,7 +82,7 @@ func (a *App) changePassword(w http.ResponseWriter,r *http.Request){
  }
  if e:=a.persistPassword(req.Next);e!=nil{http.Error(w,"Unable to save password",500);return}
  a.failures=0
- a.authMu.Lock();a.sessions=make(map[string]time.Time);a.authMu.Unlock()
+ a.revokeAllSessions()
  a.expireCookie(w);a.event("password_changed","",200,0,"")
  w.Header().Set("Content-Type","application/json");_,_=w.Write([]byte("{}"))
 }
