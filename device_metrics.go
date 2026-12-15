@@ -39,6 +39,8 @@ type DeviceMetrics struct{
  snapshot map[string]DeviceMetric
  previous map[string]cpuSample
  previousTargets map[string]string
+ snapshotServices map[string]string
+ previousGeneration uint64
  generation uint64
  wake chan struct{}
 }
@@ -70,7 +72,8 @@ func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSampl
  var sample cpuSample
  cores:=map[string]bool{}
  // Node exporter / Prometheus text format: only a fixed allowlist of numeric metrics.
- scanner:=bufio.NewScanner(io.LimitReader(r,1<<20))
+ limited:=&io.LimitedReader{R:r,N:(1<<20)+1}
+ scanner:=bufio.NewScanner(limited)
  scanner.Buffer(make([]byte,4096),64<<10)
  for scanner.Scan(){
   line:=scanner.Text()
@@ -107,6 +110,7 @@ func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSampl
  if v.MemoryAvailable!=nil&&v.MemoryTotal!=nil&&*v.MemoryAvailable>*v.MemoryTotal{v.MemoryAvailable=nil}
  if v.RootAvailable!=nil&&v.RootSize!=nil&&*v.RootAvailable>*v.RootSize{v.RootAvailable=nil}
  if scanner.Err()!=nil{return v,sample,scanner.Err()}
+ if limited.N<=0{return v,sample,errors.New("metrics response too large")}
  if v.MemoryTotal!=nil||v.RootSize!=nil||v.Load1!=nil||sample.cores>0||v.Uptime!=nil{v.State="ok"}
  return v,sample,nil
 }
@@ -122,12 +126,19 @@ func (m *DeviceMetrics) round(ctx context.Context){
  client:=&http.Client{Transport:tr,Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  m.a.mu.RLock();services:=append([]Service(nil),m.a.services...);m.a.mu.RUnlock()
  m.mu.RLock();targets:=m.targets;gen:=m.generation;m.mu.RUnlock()
- if len(targets)==0{return}
  next:=map[string]DeviceMetric{}
- for id,endpoint:=range m.previousTargets{if targets[id]!=endpoint{delete(m.previous,id);delete(m.previousTargets,id)}}
+ identities:=map[string]string{}
+ for _,s:=range services{if endpoint,ok:=targets[s.ID];ok{identities[s.ID]=s.URL+"\n"+endpoint}}
+ // Never compute CPU deltas across a changed configuration or endpoint,
+ // even when an ID is removed and immediately recreated.
+ if m.previousGeneration!=gen{
+  m.previous=map[string]cpuSample{};m.previousTargets=map[string]string{}
+  m.previousGeneration=gen
+ }
+ for id,identity:=range m.previousTargets{if identities[id]!=identity{delete(m.previous,id);delete(m.previousTargets,id)}}
  for _,s:=range services{
   endpoint,ok:=targets[s.ID];if !ok{continue}
-  m.previousTargets[s.ID]=endpoint
+  m.previousTargets[s.ID]=identities[s.ID]
   v:=DeviceMetric{ID:s.ID,State:"unreachable",CheckedAt:time.Now().UTC().Format(time.RFC3339)}
   // Trust is scoped to the exact HTTPS host and service ID.
   activeClient:=client
@@ -135,10 +146,10 @@ func (m *DeviceMetrics) round(ctx context.Context){
   req,e:=http.NewRequestWithContext(ctx,"GET",endpoint,nil)
   if e==nil{
    resp,e:=activeClient.Do(req)
-   if e==nil{
+   if e!=nil{if errorClass(e)=="tls_certificate"{v.State="tls_certificate"}else if errorClass(e)=="timeout"{v.State="timeout"}}else{
     if resp.StatusCode==200{
      parsed,cpu,e:=parseNodeMetrics(resp.Body,s.ID,time.Now())
-     if e==nil{v=parsed;v.CPUPercent=cpuDelta(m.previous[s.ID],cpu);m.previous[s.ID]=cpu}
+     if e==nil{v=parsed;v.CPUPercent=cpuDelta(m.previous[s.ID],cpu);m.previous[s.ID]=cpu}else{v.State="invalid_response"}
     }else{v.State="http_error"}
     resp.Body.Close()
    }
@@ -146,7 +157,7 @@ func (m *DeviceMetrics) round(ctx context.Context){
   if v.State!="ok"{delete(m.previous,s.ID)}
   next[s.ID]=v
  }
- m.mu.Lock();if gen==m.generation{m.snapshot=next}else{m.previous=map[string]cpuSample{};m.previousTargets=map[string]string{}};m.mu.Unlock()
+ m.mu.Lock();if gen==m.generation{m.snapshot=next;m.snapshotServices=identities}else{m.previous=map[string]cpuSample{};m.previousTargets=map[string]string{}};m.mu.Unlock()
 }
 func (m *DeviceMetrics) loop(){
  for{m.round(context.Background());timer:=time.NewTimer(time.Minute);select{case <-timer.C:case <-m.wake:timer.Stop()}}
@@ -154,8 +165,12 @@ func (m *DeviceMetrics) loop(){
 func (a *App) metricsSnapshot()map[string]DeviceMetric{
  out:=map[string]DeviceMetric{}
  if a.metrics==nil{return out}
+ a.mu.RLock();defer a.mu.RUnlock()
  a.metrics.mu.RLock();defer a.metrics.mu.RUnlock()
- for k,v:=range a.metrics.snapshot{out[k]=v}
+ for _,s:=range a.services{
+  endpoint,ok:=a.metrics.targets[s.ID];if !ok{continue}
+  if v,ok:=a.metrics.snapshot[s.ID];ok&&a.metrics.snapshotServices[s.ID]==s.URL+"\n"+endpoint{out[s.ID]=v}else{out[s.ID]=DeviceMetric{ID:s.ID,State:"pending"}}
+ }
  return out
 }
 func (a *App) deviceMetrics(w http.ResponseWriter,r *http.Request){
@@ -163,3 +178,10 @@ func (a *App) deviceMetrics(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(a.metricsSnapshot())
 }
+
+ // Called while the application configuration lock is held. The poller never
+ // acquires the application lock while holding its metrics lock.
+ func(m *DeviceMetrics) servicesChanged(){
+  m.mu.Lock();m.generation++;m.snapshot=map[string]DeviceMetric{};m.snapshotServices=nil;m.mu.Unlock()
+  select{case m.wake<-struct{}{}:default:}
+ }

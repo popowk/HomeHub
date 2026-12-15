@@ -17,7 +17,7 @@ func (m *DeviceMetrics) saveTargets(targets map[string]string)error{
  if e=f.Sync();e!=nil{f.Close();return e}
  if e=f.Close();e!=nil{return e}
  if e=os.Rename(f.Name(),filepath.Join(filepath.Dir(m.a.file),"device-metrics.json"));e!=nil{return e}
- m.targets=targets;m.generation++;m.snapshot=map[string]DeviceMetric{}
+ m.targets=targets;m.generation++;m.snapshot=map[string]DeviceMetric{};m.snapshotServices=nil
  select{case m.wake<-struct{}{}:default:}
  return nil
 }

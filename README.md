@@ -160,3 +160,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ## 镜像与二进制 Release 独立发布
 
 通过全部 CI 测试后，先构建并发布 GHCR 的双架构版本镜像，再独立执行 Docker Hub 镜像同步及 GitHub 二进制 Release 发布。Release 写权限 403 不再阻塞容器镜像分发；主分支最新提交且镜像校验通过才能更新 GHCR latest，Docker Hub latest 必须与 GHCR latest 摘要一致。旧任务重跑不会将 latest 降级。GitHub Release 仍负责容器内二进制热更新；如果该任务失败，镜像可通过显式版本标签或确认更新的 latest 安装，但旧容器不会自动获得尚未发布的二进制。修复 Release 403 需在 GitHub 配置有该仓库 Contents: Read and write 权限的 HOMEHUB_RELEASE_TOKEN（或确保 Actions GITHUB_TOKEN 有对应权限），不可通过关闭权限校验绕过。具体发布以各任务结果为准。
+
+## 指标采集与持续运行测试优化
+
+设备指标配置变化或服务地址修改时立即清除缓存、唤醒采集，避免旧设备 CPU/内存被误认为新设备数据。停用后再次启用重新采样 CPU，不跨配置计算差值。超过 1 MiB 的指标响应拒绝处理，界面区分等待采集、响应异常、证书校验、超时和连接失败。持续运行脚本在启动前初始化专用空数据卷，不探测预置真实局域网设备，结束清理测试卷。已添加回归测试；24/72 小时真实持续运行结果仍需实测。

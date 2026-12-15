@@ -103,7 +103,7 @@ func (a *App) save(ss []Service) error {
   if !hmac.Equal(old,b){if err=a.backupConfig(old);err!=nil{return fmt.Errorf("configuration backup failed: %w",err)}}
  }else if !errors.Is(err,os.ErrNotExist){return err}
  if e=os.Rename(f.Name(),a.file);e!=nil{return e}
- a.services=ss;return nil
+ a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};return nil
 }
 func (a *App) sign(s string) string {
  h:=hmac.New(sha256.New,a.key);h.Write([]byte(s));return base64.RawURLEncoding.EncodeToString(h.Sum(nil))

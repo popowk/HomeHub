@@ -1,5 +1,5 @@
 package main
-import("strings";"testing";"time";"net/http/httptest";"encoding/json")
+import("context";"strings";"testing";"time";"net/http/httptest";"encoding/json")
 func TestMetricsTargets(t *testing.T){
  for _,s:=range []string{"", "{\"nas\":\"http://192.168.2.5:9100/metrics\"}"}{if _,e:=parseMetricsTargets(s);e!=nil{t.Fatal(e)}}
  for _,s:=range []string{"null","{\"nas\":\"http://127.0.0.1/metrics\"}","{\"nas\":\"https://example.org/metrics\"}","{\"nas\":\"http://192.168.2.5/metrics?token=x\"}","{\"nas\":\"http://192.168.2.5/admin\"}"}{if _,e:=parseMetricsTargets(s);e==nil{t.Fatal("invalid accepted",s)}}
@@ -13,4 +13,23 @@ func TestNodeMetrics(t *testing.T){
  a:=&App{disableSharedProxy:true}
  w:=httptest.NewRecorder();a.proxy(w,httptest.NewRequest("GET","http://hub/p/nas/",nil));if w.Code!=403{t.Fatal(w.Code)}
  w=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("GET","http://hub/api/device-metrics",nil));if w.Code!=401{t.Fatal(w.Code)}
+}
+
+func TestMetricsRejectTruncatedResponse(t *testing.T){
+ raw:="node_memory_MemTotal_bytes 1000\n"+strings.Repeat("# padding\n",110000)
+ if _,_,e:=parseNodeMetrics(strings.NewReader(raw),"nas",time.Now());e==nil{t.Fatal("oversized response accepted")}
+}
+func TestMetricsConfigurationInvalidation(t *testing.T){
+ s:=Service{"nas","NAS","http://192.168.2.5","direct",""}
+ endpoint:="http://192.168.2.5:9100/metrics"
+ a:=&App{services:[]Service{s}}
+ m:=&DeviceMetrics{a:a,targets:map[string]string{"nas":endpoint},snapshot:map[string]DeviceMetric{"nas":{ID:"nas",State:"ok"}},snapshotServices:map[string]string{"nas":s.URL+"\n"+endpoint},previous:map[string]cpuSample{"nas":{100,80,1}},previousTargets:map[string]string{"nas":s.URL+"\n"+endpoint},wake:make(chan struct{},1)}
+ a.metrics=m
+ if a.metricsSnapshot()["nas"].State!="ok"{t.Fatal("missing sample")}
+ a.services[0].URL="http://192.168.2.6"
+ if a.metricsSnapshot()["nas"].State!="pending"{t.Fatal("stale device sample")}
+ m.servicesChanged()
+ m.targets=map[string]string{}
+ m.round(context.Background())
+ if len(m.previous)!=0||len(m.previousTargets)!=0||len(a.metricsSnapshot())!=0{t.Fatal("stale disabled metrics")}
 }
