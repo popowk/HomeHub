@@ -170,8 +170,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   ModifyResponse:func(resp *http.Response)error{
    probe:=Probe{};inspectHeaders(&probe,resp.Header,target)
    detail:="frame="+probe.FrameOptions;if probe.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if probe.Redirect!=""{detail+=";redirect="+probe.Redirect};if probe.AuthChallenge{detail+=";auth_challenge"}
-   a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
-   if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
+
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
    resp.Header.Set("Cache-Control","no-store")
@@ -186,6 +185,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
+   a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
+   if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
    return nil
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.recordProxy(s.ID,502,time.Since(start),true);a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},

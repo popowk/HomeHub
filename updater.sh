@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-DATA=/data
+DATA=${HOMEHUB_DATA:-/data}
 STATE="$DATA/update"
 mkdir -p "$STATE"
 current="$STATE/homehub"
@@ -28,7 +28,7 @@ healthy(){
  return 1
 }
 version_number(){ printf '%s\n' "$1" | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p'; }
-bundled=/usr/local/bin/homehub
+bundled=${HOMEHUB_BUNDLED_BINARY:-/usr/local/bin/homehub}
 if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
@@ -36,9 +36,30 @@ if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$current" "$previous";cp "
 printf '1\n' > "$STATE/manual-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
-status starting
+compatible(){
+ [ -x "$1" ] || return 1
+ if [ -n "${HOMEHUB_TOTP_SECRET:-}" ] || [ "${#HOMEHUB_PASSWORD}" -lt 16 ]; then
+  v=$(version_number "$("$1" --version 2>/dev/null || true)")
+  # v0.1.8 is the first verified public release with both optional TOTP and short passwords.
+  # Development builds are only permitted as the bundled/current executable.
+  [ -n "$v" ] && [ "$v" -ge 8 ] || return 1
+ fi
+}
+restore_previous(){
+ if compatible "$previous"; then cp "$previous" "$current.restore" && mv "$current.restore" "$current"
+ elif compatible "$bundled"; then cp "$bundled" "$current.restore" && mv "$current.restore" "$current"
+ else return 1
+ fi
+}
+# Recover a replacement interrupted before its initial health check completed.
+if [ -f "$STATE/pending" ]; then
+ tag=$(cat "$STATE/pending")
+ restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
+ if [ -n "$(version_number "$tag")" ]; then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi
+ rm -f "$STATE/pending"
+else status starting;fi
 start "$current"
-if ! healthy; then stop_child; if [ -x "$previous" ]; then cp "$previous" "$current";else cp "$bundled" "$current";fi;start "$current";healthy || { stop_child;exit 1; };fi
+if ! healthy; then stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; };start "$current";healthy || { stop_child;exit 1; };fi
 check_update(){
  arch=$(uname -m)
  case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) return 0;; esac
@@ -52,20 +73,23 @@ check_update(){
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
  asset="homehub-linux-$arch"
  root="https://github.com/popowk/HomeHub/releases/download/$tag"
- if curl -fsSL --connect-timeout 10 --max-time 180 "$root/$asset" -o "$tmp/$asset" &&
-    curl -fsSL --connect-timeout 10 --max-time 30 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
+ if curl -fsSL --connect-timeout 10 --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset" &&
+    curl -fsSL --connect-timeout 10 --max-time 30 --max-filesize 65536 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
     (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c -) &&
     chmod 700 "$tmp/$asset" &&
     [ "$("$tmp/$asset" --version)" = "$tag" ]; then
-  cp "$current" "$previous" || { rm -rf "$tmp";return 0; }
+  cp "$current" "$previous.new" && mv "$previous.new" "$previous" || { rm -rf "$tmp";return 0; }
+  printf '%s\n' "$tag" > "$STATE/pending.tmp" && mv "$STATE/pending.tmp" "$STATE/pending" || { rm -rf "$tmp";return 0; }
   stop_child
   if ! mv "$tmp/$asset" "$current"; then
    status download_failed "$tag"
+   rm -f "$STATE/pending"
    start "$current";healthy || { stop_child;exit 1; }
    rm -rf "$tmp";return 0
   fi
   start "$current"
   if healthy; then
+   rm -f "$STATE/pending"
    status updated "$tag"
    echo "HomeHub updated to $tag"
   else
@@ -73,7 +97,8 @@ check_update(){
    status rolled_back "$tag"
    printf '%s\n' "$tag" > "$bad"
    stop_child
-   cp "$previous" "$current"
+   restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
+   rm -f "$STATE/pending"
    start "$current"
    healthy || { stop_child;exit 1; }
   fi

@@ -20,6 +20,8 @@ jobs:
           cache: false
       - run: go test -race ./... && go vet ./...
       - run: sh -n updater.sh
+      - name: Simulate binary update and rollback
+        run: sh tests/updater-integration.sh
       - name: Container smoke test
         run: |
           docker build -t homehub-test .
