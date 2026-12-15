@@ -1,0 +1,141 @@
+package main
+
+import (
+ "bufio"
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "math"
+ "net"
+ "net/http"
+ "net/netip"
+ "net/url"
+ "os"
+ "strconv"
+ "strings"
+ "sync"
+ "time"
+)
+
+type DeviceMetric struct{
+ ID string `json:"id"`
+ State string `json:"state"`
+ CheckedAt string `json:"checked_at,omitempty"`
+ MemoryTotal *float64 `json:"memory_total_bytes,omitempty"`
+ MemoryAvailable *float64 `json:"memory_available_bytes,omitempty"`
+ RootSize *float64 `json:"root_size_bytes,omitempty"`
+ RootAvailable *float64 `json:"root_available_bytes,omitempty"`
+ Load1 *float64 `json:"load_1,omitempty"`
+ CPUPercent *float64 `json:"cpu_percent,omitempty"`
+ Uptime *float64 `json:"uptime_seconds,omitempty"`
+}
+type cpuSample struct{total,idle float64;cores int}
+type DeviceMetrics struct{
+ targets map[string]string
+ a *App
+ mu sync.RWMutex
+ snapshot map[string]DeviceMetric
+ previous map[string]cpuSample
+}
+func parseMetricsTargets(raw string)(map[string]string,error){
+ out:=map[string]string{}
+ if raw==""{return out,nil}
+ if len(raw)>16384||json.Unmarshal([]byte(raw),&out)!=nil||out==nil||len(out)>8{return nil,errors.New("invalid metrics targets")}
+ for id,rawURL:=range out{
+  u,e:=url.Parse(rawURL)
+  if !idRE.MatchString(id)||len(rawURL)>1024||e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||u.ForceQuery||u.Path!="/metrics"||u.RawPath!=""||(u.Scheme!="http"&&u.Scheme!="https"){return nil,errors.New("invalid metrics target")}
+  ip,e:=netip.ParseAddr(u.Hostname())
+  if e!=nil||!ip.IsPrivate()||ip.Zone()!=""{return nil,errors.New("metrics target must be a private IP")}
+ }
+ return out,nil
+}
+func newDeviceMetrics(a *App)*DeviceMetrics{
+ targets,e:=parseMetricsTargets(os.Getenv("HOMEHUB_METRICS_TARGETS"))
+ if e!=nil{a.event("device_metrics_config_error","",0,0,"invalid_config");return nil}
+ if len(targets)==0{return nil}
+ m:=&DeviceMetrics{targets:targets,a:a,snapshot:map[string]DeviceMetric{},previous:map[string]cpuSample{}}
+ go m.loop();return m
+}
+func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSample,error){
+ v:=DeviceMetric{ID:id,State:"unsupported",CheckedAt:now.UTC().Format(time.RFC3339)}
+ var sample cpuSample
+ cores:=map[string]bool{}
+ // Node exporter / Prometheus text format: only a fixed allowlist of numeric metrics.
+ scanner:=bufio.NewScanner(io.LimitReader(r,1<<20))
+ scanner.Buffer(make([]byte,4096),64<<10)
+ for scanner.Scan(){
+  line:=scanner.Text()
+  if strings.HasPrefix(line,"#"){continue}
+  end:=strings.LastIndexByte(line,' ')
+  if end<1{continue}
+  name:=line[:end];n,e:=strconv.ParseFloat(line[end+1:],64)
+  if e!=nil||math.IsNaN(n)||math.IsInf(n,0)||n<0{continue}
+  switch name{
+  case "node_memory_MemTotal_bytes":v.MemoryTotal=&n
+  case "node_memory_MemAvailable_bytes":v.MemoryAvailable=&n
+  case "node_load1":v.Load1=&n
+  case "node_boot_time_seconds":u:=float64(now.Unix())-n;if u>=0{v.Uptime=&u}
+  default:
+   if strings.HasPrefix(name,"node_filesystem_size_bytes{")&&strings.Contains(name,"mountpoint=\"/\""){v.RootSize=&n}
+   if strings.HasPrefix(name,"node_filesystem_avail_bytes{")&&strings.Contains(name,"mountpoint=\"/\""){v.RootAvailable=&n}
+   if strings.HasPrefix(name,"node_cpu_seconds_total{"){
+    // Exclude guest counters: included in user/nice by Linux.
+    if strings.Contains(name,"mode=\"guest\"")||strings.Contains(name,"mode=\"guest_nice\""){continue}
+    sample.total+=n
+    if strings.Contains(name,"mode=\"idle\"")||strings.Contains(name,"mode=\"iowait\""){sample.idle+=n}
+    if i:=strings.Index(name,"cpu=\"");i>=0{rest:=name[i+5:];if j:=strings.IndexByte(rest,'"');j>=0{cores[rest[:j]]=true}}
+   }
+  }
+ }
+ sample.cores=len(cores)
+ if scanner.Err()!=nil{return v,sample,scanner.Err()}
+ if v.MemoryTotal!=nil||v.RootSize!=nil||v.Load1!=nil||sample.cores>0||v.Uptime!=nil{v.State="ok"}
+ return v,sample,nil
+}
+func cpuDelta(old,next cpuSample)*float64{
+ if old.cores==0||old.cores!=next.cores||next.total<=old.total||next.idle<old.idle{return nil}
+ total:=next.total-old.total;idle:=next.idle-old.idle
+ if idle>total{return nil}
+ v:=100*(total-idle)/total;return &v
+}
+func (m *DeviceMetrics) round(ctx context.Context){
+ tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,TLSHandshakeTimeout:3*time.Second,DisableKeepAlives:true}
+ defer tr.CloseIdleConnections()
+ client:=&http.Client{Transport:tr,Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+ m.a.mu.RLock();services:=append([]Service(nil),m.a.services...);m.a.mu.RUnlock()
+ next:=map[string]DeviceMetric{}
+ for _,s:=range services{
+  endpoint,ok:=m.targets[s.ID];if !ok{continue}
+  v:=DeviceMetric{ID:s.ID,State:"unreachable",CheckedAt:time.Now().UTC().Format(time.RFC3339)}
+  req,e:=http.NewRequestWithContext(ctx,"GET",endpoint,nil)
+  if e==nil{
+   resp,e:=client.Do(req)
+   if e==nil{
+    if resp.StatusCode==200{
+     parsed,cpu,e:=parseNodeMetrics(resp.Body,s.ID,time.Now())
+     if e==nil{v=parsed;v.CPUPercent=cpuDelta(m.previous[s.ID],cpu);m.previous[s.ID]=cpu}
+    }else{v.State="http_error"}
+    resp.Body.Close()
+   }
+  }
+  if v.State!="ok"{delete(m.previous,s.ID)}
+  next[s.ID]=v
+ }
+ m.mu.Lock();m.snapshot=next;m.mu.Unlock()
+}
+func (m *DeviceMetrics) loop(){
+ for{m.round(context.Background());time.Sleep(time.Minute)}
+}
+func (a *App) metricsSnapshot()map[string]DeviceMetric{
+ out:=map[string]DeviceMetric{}
+ if a.metrics==nil{return out}
+ a.metrics.mu.RLock();defer a.metrics.mu.RUnlock()
+ for k,v:=range a.metrics.snapshot{out[k]=v}
+ return out
+}
+func (a *App) deviceMetrics(w http.ResponseWriter,r *http.Request){
+ if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(a.metricsSnapshot())
+}

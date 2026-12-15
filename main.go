@@ -52,6 +52,8 @@ type App struct {
  proxyTransport *http.Transport
  proxyStats map[string]ProxyCounter
  notifier *Notifier
+ metrics *DeviceMetrics
+ disableSharedProxy bool
  file string
  password [32]byte
  storedPassword *PasswordRecord
@@ -148,6 +150,7 @@ func (a *App) upstreamTransport()*http.Transport{
  return a.proxyTransport
 }
 func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
+ if a.disableSharedProxy{http.Error(w,"Shared-origin proxy disabled by administrator",403);return}
  if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
  if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
@@ -223,6 +226,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)
  case "/api/resources":a.resources(w,r)
+ case "/api/device-metrics":a.deviceMetrics(w,r)
  case "/api/notify/test":a.testNotification(w,r)
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/config/backups":a.listBackups(w,r)
@@ -235,7 +239,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
@@ -261,7 +265,7 @@ func main(){
  dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"}
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
- a:=&App{totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a:=&App{disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct",""},{"openwrt","OpenWrt","http://192.168.2.2","direct",""},{"nas","群晖 NAS","http://192.168.2.5:5000","direct",""}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
@@ -269,6 +273,7 @@ func main(){
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  a.notifier=newNotifier(a)
+ a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
