@@ -55,7 +55,7 @@ func (a *App) monitorRound(ctx context.Context){
   wg.Add(1);go func(){defer wg.Done()
    for s:=range jobs{
     if ctx.Err()!=nil{return}
-    p:=runProbe(ctx,s)
+    p:=a.probeDevice(ctx,s,false)
     mu.Lock();next[s.ID]=monitorEntry{s,p,time.Now().UTC().Format(time.RFC3339)};mu.Unlock()
    }
   }()

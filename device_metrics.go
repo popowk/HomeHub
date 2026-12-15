@@ -129,9 +129,12 @@ func (m *DeviceMetrics) round(ctx context.Context){
   endpoint,ok:=targets[s.ID];if !ok{continue}
   m.previousTargets[s.ID]=endpoint
   v:=DeviceMetric{ID:s.ID,State:"unreachable",CheckedAt:time.Now().UTC().Format(time.RFC3339)}
+  // Trust is scoped to the exact HTTPS host and service ID.
+  activeClient:=client
+  if tlsConfig:=m.a.deviceTLS(s.ID,endpoint);tlsConfig!=nil{local:=tr.Clone();local.TLSClientConfig=tlsConfig;activeClient=&http.Client{Transport:local,Timeout:client.Timeout,CheckRedirect:client.CheckRedirect};defer local.CloseIdleConnections()}
   req,e:=http.NewRequestWithContext(ctx,"GET",endpoint,nil)
   if e==nil{
-   resp,e:=client.Do(req)
+   resp,e:=activeClient.Do(req)
    if e==nil{
     if resp.StatusCode==200{
      parsed,cpu,e:=parseNodeMetrics(resp.Body,s.ID,time.Now())

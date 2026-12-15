@@ -50,6 +50,7 @@ type App struct {
  proxyMu sync.Mutex
  transportOnce sync.Once
  proxyTransport *http.Transport
+ privateTrust map[string]*deviceTrust
  proxyStats map[string]ProxyCounter
  notifier *Notifier
  metrics *DeviceMetrics
@@ -164,7 +165,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  base:="/p/"+s.ID
  start:=time.Now()
  rp:=&httputil.ReverseProxy{
-  Transport:a.upstreamTransport(),
+  Transport:a.transportFor(s),
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
@@ -270,6 +271,7 @@ func main(){
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct",""},{"openwrt","OpenWrt","http://192.168.2.2","direct",""},{"nas","群晖 NAS","http://192.168.2.5:5000","direct",""}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
+ a.loadDeviceTrust()
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
