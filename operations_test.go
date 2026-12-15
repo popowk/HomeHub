@@ -1,5 +1,5 @@
 package main
-import("encoding/json";"net/http";"net/http/httptest";"os";"path/filepath";"testing")
+import("context";"encoding/json";"net/http";"net/http/httptest";"os";"path/filepath";"testing")
 func TestProbeState(t *testing.T){
  for _,v:=range []struct{p Probe;want string}{{Probe{Status:200},"reachable"},{Probe{Status:302},"reachable"},{Probe{Status:401},"restricted"},{Probe{Status:503},"degraded"},{Probe{Error:"timeout"},"unreachable"},{Probe{},"unknown"}}{if s:=probeState(v.p);s!=v.want{t.Fatal(s,v.want)}}
 }
@@ -26,4 +26,18 @@ func TestManualUpdateMarker(t *testing.T){
  if e:=os.WriteFile(filepath.Join(dir,"update","manual-capable"),[]byte("1\n"),0600);e!=nil{t.Fatal(e)}
  for i:=0;i<2;i++{w=httptest.NewRecorder();a.requestUpdate(w,request());if w.Code!=202{t.Fatal(w.Code)}}
  if _,e:=os.Stat(filepath.Join(dir,"update","request"));e!=nil{t.Fatal(e)}
+}
+
+func TestMonitorWakeCoalescesAndInvalidates(t *testing.T){
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),monitorWake:make(chan struct{},1)}
+ for i:=0;i<3;i++{a.wakeMonitor()}
+ if len(a.monitorWake)!=1||a.monitorGeneration!=3{t.Fatal("wake signal or generation lost")}
+ <-a.monitorWake
+ if e:=a.save([]Service{});e!=nil{t.Fatal(e)}
+ if len(a.monitorWake)!=1||a.monitorGeneration!=4{t.Fatal("service change did not wake monitor")}
+ <-a.monitorWake
+ if e:=a.saveRuntime(RuntimeConfig{false,120,false});e!=nil{t.Fatal(e)}
+ if len(a.monitorWake)!=1||a.monitorGeneration!=5{t.Fatal("runtime change did not wake monitor")}
+ a.monitorRound(context.Background())
+ if len(a.monitorSnapshot())!=0{t.Fatal("empty config should not probe services")}
 }

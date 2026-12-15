@@ -34,11 +34,12 @@ func probeState(p Probe)string{
 }
 func (a *App) monitorSnapshot() []serviceState{
  a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ enabled:=a.getRuntimeConfig().MonitorEnabled
  a.monitorMu.RLock();defer a.monitorMu.RUnlock()
  out:=make([]serviceState,0,len(ss))
  for _,s:=range ss{
   x:=serviceState{ID:s.ID,State:"unknown",Probe:Probe{Service:s.ID}}
-  if !a.getRuntimeConfig().MonitorEnabled{x.State="disabled";out=append(out,x);continue}
+  if !enabled{x.State="disabled";out=append(out,x);continue}
   if m,ok:=a.monitor[s.ID];ok&&m.Target==s{
    x.State=probeState(m.Result);x.Probe=m.Result;x.CheckedAt=m.CheckedAt
   }
@@ -46,8 +47,14 @@ func (a *App) monitorSnapshot() []serviceState{
  }
  return out
 }
+func (a *App) wakeMonitor(){
+ a.monitorMu.Lock();a.monitorGeneration++;a.monitorMu.Unlock()
+ select{case a.monitorWake<-struct{}{}:default:}
+}
 func (a *App) monitorRound(ctx context.Context){
- a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ a.mu.RLock();ss:=append([]Service(nil),a.services...)
+ a.monitorMu.RLock();gen:=a.monitorGeneration;a.monitorMu.RUnlock()
+ a.mu.RUnlock()
  next:=make(map[string]monitorEntry,len(ss))
  jobs:=make(chan Service)
  var mu sync.Mutex;var wg sync.WaitGroup
@@ -62,7 +69,7 @@ func (a *App) monitorRound(ctx context.Context){
  }
  func(){defer close(jobs);for _,s:=range ss{select{case jobs<-s:case <-ctx.Done():return}}}()
  wg.Wait()
- a.monitorMu.Lock();old:=a.monitor;a.monitor=next;a.monitorMu.Unlock()
+ a.monitorMu.Lock();if gen!=a.monitorGeneration{a.monitorMu.Unlock();return};old:=a.monitor;a.monitor=next;a.monitorMu.Unlock()
  for id,m:=range next{
   before,ok:=old[id]
   if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error{
@@ -77,12 +84,10 @@ func (a *App) monitorLoop(){
   // take longer than one minute; the interval starts after each round.
   config:=a.getRuntimeConfig()
   if config.MonitorEnabled{ctx,cancel:=context.WithTimeout(context.Background(),150*time.Second);a.monitorRound(ctx);cancel()}
-  // Re-read settings while waiting, so disabling or shortening the interval takes effect promptly.
-  started:=time.Now()
-  for time.Since(started)<time.Duration(a.getRuntimeConfig().MonitorSeconds)*time.Second{
-   time.Sleep(5*time.Second)
-   if a.getRuntimeConfig().MonitorEnabled!=config.MonitorEnabled{break}
-  }
+  // An explicit configuration change wakes the loop without periodic
+  // five-second polling. A buffered signal also survives an active round.
+  timer:=time.NewTimer(time.Duration(a.getRuntimeConfig().MonitorSeconds)*time.Second)
+  select{case <-timer.C:case <-a.monitorWake:timer.Stop()}
  }
 }
 func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){

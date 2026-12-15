@@ -44,7 +44,8 @@ func (a *App) saveRuntime(c RuntimeConfig)error{
  if e=f.Sync();e!=nil{f.Close();return e}
  if e=f.Close();e!=nil{return e}
  if e=os.Rename(f.Name(),a.runtimePath());e!=nil{return e}
- a.runtimeConfig=c;a.runtimeReady=true;return nil
+ changed:=!a.runtimeReady||a.runtimeConfig.MonitorEnabled!=c.MonitorEnabled||a.runtimeConfig.MonitorSeconds!=c.MonitorSeconds
+ a.runtimeConfig=c;a.runtimeReady=true;if changed{a.wakeMonitor()};return nil
 }
 func (a *App) runtimeSettings(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json")

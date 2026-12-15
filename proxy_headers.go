@@ -17,13 +17,15 @@ func adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode string,r *http
  // Browser-origin validation already occurred for mutations. For WebSocket
  // GETs, only rewrite an Origin whose host is exactly the hub request host.
  if raw:=r.Header.Get("Origin");raw!=""{
+  // The outer server already validated Origin against its configured public
+  // origin. Here normalize default ports and host casing before rewriting.
   u,e:=url.Parse(raw)
-  if e==nil&&u.User==nil&&strings.EqualFold(u.Host,r.Host)&&(u.Scheme=="https"||u.Scheme=="http")&&u.Path==""&&u.RawQuery==""&&u.Fragment==""{h.Set("Origin",upstreamOrigin)}else{h.Del("Origin")}
+  if e==nil&&normalizedOrigin(raw,false)!=""&&normalizedOrigin(u.Scheme+"://"+r.Host,false)==normalizedOrigin(raw,false){h.Set("Origin",upstreamOrigin)}else{h.Del("Origin")}
  }
  if raw:=r.Header.Get("Referer");raw!=""{
   h.Del("Referer")
   u,e:=url.Parse(raw)
-  if e==nil&&u.User==nil&&strings.EqualFold(u.Host,r.Host)&&(u.Scheme=="https"||u.Scheme=="http")&&strings.HasPrefix(u.Path,base+"/"){
+  if e==nil&&u.User==nil&&normalizedOrigin(raw,true)!=""&&normalizedOrigin(u.Scheme+"://"+r.Host,false)==normalizedOrigin(raw,true)&&strings.HasPrefix(u.Path,base+"/"){
    p:=u.Path
    if mode!="prefix"{p=strings.TrimPrefix(p,base)}
    v:=url.URL{Scheme:target.Scheme,Host:target.Host,Path:p}

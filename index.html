@@ -31,7 +31,7 @@ function localAddress(host){return localIPv4(host)||/^\[(?:fc|fd)[0-9a-f]{2}:/i.
 function autoRoute(s){if(routes.has(s.id))return routes.get(s.id);const u=new URL(s.url);return localAddress(location.hostname)&&!(location.protocol==='https:'&&u.protocol==='http:')?'direct':'proxy'}
 function actualRoute(s){if(sharedProxyDisabled)return 'direct';return s.mode==='direct'?'direct':s.mode==='auto'?autoRoute(s):'proxy'}
 function address(s){return actualRoute(s)==='direct'?s.url:'/p/'+s.id+'/'}
-function ensureFrame(s){if(!s||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;f.src=address(s);f.referrerPolicy='no-referrer';if(actualRoute(s)==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');$('workspace').append(f);frames.set(s.id,f)}
+function ensureFrame(s){if(!s||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;f.src=address(s);f.referrerPolicy=actualRoute(s)==='direct'?'no-referrer':'same-origin';if(actualRoute(s)==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');$('workspace').append(f);frames.set(s.id,f)}
 function select(id){active=id;const s=services.find(x=>x.id===id);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}

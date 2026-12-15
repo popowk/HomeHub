@@ -6,14 +6,15 @@ image="${2:-ghcr.io/popowk/homehub:latest}"
 case "$hours" in 24|72|smoke) ;; *) echo "Usage: $0 24|72|smoke [image]" >&2;exit 2;;esac
 duration=86400
 case "$hours" in 72) duration=259200;;smoke) duration=60;;esac
-name="homehub-soak-$"
-volume="$name-data"
 tmp=$(mktemp -d)
+name="homehub-soak-$(basename "$tmp")"
+volume="$name-data"
 cleanup(){ docker rm -fv "$name" >/dev/null 2>&1 || true;docker volume rm "$volume" >/dev/null 2>&1 || true;rm -rf "$tmp"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 # Seed an empty, dedicated volume before the monitor can probe any default LAN host.
 docker volume create "$volume" >/dev/null
+printf 'Isolated soak volume: %s\n' "$volume"
 docker run --rm --network none -v "$volume:/data" --entrypoint /bin/sh "$image" -c 'umask 077; printf "[]\n" > /data/services.json'
 docker run -d --name "$name" -v "$volume:/data" -p 127.0.0.1::8080 \
  -e HOMEHUB_PASSWORD=soak-test-only -e HOMEHUB_INSECURE_HTTP=1 \

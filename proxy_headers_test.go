@@ -22,3 +22,12 @@ func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
  r:=httptest.NewRequest("GET","https://hub.example/p/nas/ws",nil);r.Header.Set("Upgrade","websocket");r.Header.Set("Origin","https://evil.example")
  w:=httptest.NewRecorder();a.proxy(w,r);if w.Code!=http.StatusForbidden{t.Fatal(w.Code)}
 }
+
+func TestProxyDefaultPortNormalization(t *testing.T){
+ r:=httptest.NewRequest("POST","https://hub.example:443/p/nas/index",nil)
+ r.Header.Set("Origin","https://HUB.example")
+ r.Header.Set("Referer","https://hub.example/p/nas/index")
+ h:=r.Header.Clone();u,_:=url.Parse("http://192.168.2.5:5000")
+ adaptUpstreamHeaders(h,u,"/p/nas","strip",r)
+ if h.Get("Origin")!="http://192.168.2.5:5000"||h.Get("Referer")!="http://192.168.2.5:5000/index"{t.Fatal(h)}
+}

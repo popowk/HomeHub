@@ -42,6 +42,8 @@ type App struct {
  services []Service
  monitorMu sync.RWMutex
  monitor map[string]monitorEntry
+ monitorWake chan struct{}
+ monitorGeneration uint64
  runtimeMu sync.RWMutex
  runtimeConfig RuntimeConfig
  runtimeReady bool
@@ -103,7 +105,7 @@ func (a *App) save(ss []Service) error {
   if !hmac.Equal(old,b){if err=a.backupConfig(old);err!=nil{return fmt.Errorf("configuration backup failed: %w",err)}}
  }else if !errors.Is(err,os.ErrNotExist){return err}
  if e=os.Rename(f.Name(),a.file);e!=nil{return e}
- a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};return nil
+ a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};a.wakeMonitor();return nil
 }
 func (a *App) sign(s string) string {
  h:=hmac.New(sha256.New,a.key);h.Write([]byte(s));return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
@@ -238,7 +240,7 @@ func main(){
  dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"}
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
- a:=&App{disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  if a.origin!=""&&normalizedOrigin(a.origin,false)==""{log.Print("HOMEHUB_ORIGIN 格式无效，应为 http(s)://主机[:端口]；登录将拒绝错误来源");a.event("auth_config_warning","",0,0,"invalid_origin")}
  if a.origin!=""&&normalizedOrigin(a.origin,false)!=""&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")&&a.secure{log.Print("HOMEHUB_ORIGIN 为 HTTP，但安全 Cookie 已启用；请检查 HTTPS 反代或局域网 HTTP 配置");a.event("auth_config_warning","",0,0,"http_secure_cookie_mismatch")}
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
