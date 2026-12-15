@@ -103,9 +103,15 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if json.NewDecoder(r.Body).Decode(&req)!=nil||!idRE.MatchString(req.ID){http.Error(w,"Invalid service",400);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==req.ID{s=v;break}};a.mu.RUnlock()
  if s.ID==""{http.NotFound(w,r);return}
+ start:=time.Now();p:=runProbe(r.Context(),s)
+ detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
+ a.event("probe",s.ID,p.Status,time.Since(start),detail)
+ w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
+}
+func runProbe(parent context.Context,s Service) Probe {
  // No cookies, auth, credentials or redirect following; only a configured target.
- ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
- request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{http.Error(w,"Invalid target",400);return}
+ ctx,cancel:=context.WithTimeout(parent,8*time.Second);defer cancel()
+ request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{return Probe{Service:s.ID,Error:"invalid_target",FrameOptions:"unknown"}}
  request.Header.Set("User-Agent","HomeHub-Diagnostic")
  tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:4*time.Second}).DialContext,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
@@ -113,9 +119,7 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  start:=time.Now();resp,e:=client.Do(request)
  p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
  if e!=nil{p.Error=errorClass(e)}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL)}
- detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
- a.event("probe",s.ID,p.Status,time.Since(start),detail)
- w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
+ return p
 }
 func (a *App) diagnosticReport() map[string]any{
  a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
@@ -136,7 +140,7 @@ func (a *App) diagnosticReport() map[string]any{
   if b,e:=os.ReadFile(filepath.Join(d,"status.json"));e==nil&&len(b)<4096{
    var st struct{State string;Version string;Time string}
    if json.Unmarshal(b,&st)==nil{
-    switch st.State{case "checking","no_update","download_failed","metadata_failed","updated","rolled_back","starting","disabled":
+    switch st.State{case "checking","no_update","download_failed","metadata_failed","updated","rolled_back","starting","disabled","rejected":
      update["last_state"]=st.State
      if validRelease(st.Version){update["last_version"]=st.Version}
      if t,e:=time.Parse(time.RFC3339,st.Time);e==nil{update["last_time"]=t.UTC().Format(time.RFC3339)}
@@ -144,7 +148,8 @@ func (a *App) diagnosticReport() map[string]any{
    }
   }
  }
- return map[string]any{"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
+ update["manual_update_supported"]=a.manualUpdateSupported()
+ return map[string]any{"monitor_interval_seconds":60,"service_status":a.monitorSnapshot(),"backup_count":a.backupCount(),"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
 }
 func validRelease(s string)bool{
  if !strings.HasPrefix(s,"v0.1.")||len(s)>20{return false}

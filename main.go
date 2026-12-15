@@ -40,6 +40,8 @@ type Service struct {
 type App struct {
  mu sync.RWMutex
  services []Service
+ monitorMu sync.RWMutex
+ monitor map[string]monitorEntry
  file string
  password [32]byte
  key []byte
@@ -73,6 +75,9 @@ func (a *App) save(ss []Service) error {
  defer os.Remove(f.Name())
  if _,e=f.Write(b);e!=nil{f.Close();return e}
  if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
+ if old,err:=os.ReadFile(a.file);err==nil{
+  if !hmac.Equal(old,b){if err=a.backupConfig(old);err!=nil{return fmt.Errorf("configuration backup failed: %w",err)}}
+ }else if !errors.Is(err,os.ErrNotExist){return err}
  if e=os.Rename(f.Name(),a.file);e!=nil{return e}
  a.services=ss;return nil
 }
@@ -183,6 +188,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Write(index)
  case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
  case "/api/probe":a.probe(w,r)
+ case "/api/status":a.serviceStatus(w,r)
+ case "/api/config/export":a.exportConfig(w,r)
+ case "/api/update/request":a.requestUpdate(w,r)
  case "/api/update/check":a.checkRelease(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
@@ -213,6 +221,7 @@ func main(){
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
+ go a.monitorLoop()
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
 }

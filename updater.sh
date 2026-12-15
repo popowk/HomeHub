@@ -33,6 +33,9 @@ if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
 if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
+printf '1\n' > "$STATE/manual-capable"
+# Discard interrupted temporary downloads; retain current and rollback binaries.
+for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
 status starting
 start "$current"
 if ! healthy; then stop_child; if [ -x "$previous" ]; then cp "$previous" "$current";else cp "$bundled" "$current";fi;start "$current";healthy || { stop_child;exit 1; };fi
@@ -45,7 +48,7 @@ check_update(){
  n=$(version_number "$tag"); old=$(version_number "$("$current" --version)")
  [ -n "$n" ] || return 0
  [ "$n" -gt "${old:-0}" ] || { status no_update "$tag"; return 0; }
- [ "$(cat "$bad" 2>/dev/null || true)" != "$tag" ] || return 0
+ [ "$(cat "$bad" 2>/dev/null || true)" != "$tag" ] || { status rejected "$tag"; return 0; }
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
  asset="homehub-linux-$arch"
  root="https://github.com/popowk/HomeHub/releases/download/$tag"
@@ -85,5 +88,9 @@ while :; do
   echo "HomeHub process exited; restarting container" >&2;exit 1
  fi
  elapsed=$((elapsed+10))
- if [ "${HOMEHUB_AUTO_UPDATE:-1}" = 1 ] && [ "$elapsed" -ge "$interval" ]; then elapsed=0;check_update;fi
+ if [ -f "$STATE/request" ]; then
+  rm -f "$STATE/request"
+  elapsed=0
+  check_update
+ elif [ "${HOMEHUB_AUTO_UPDATE:-1}" = 1 ] && [ "$elapsed" -ge "$interval" ]; then elapsed=0;check_update;fi
 done
