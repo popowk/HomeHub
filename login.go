@@ -84,8 +84,8 @@ func(a *App) loginPage(w http.ResponseWriter,status int,message string){
  w.Header().Set("X-Frame-Options","DENY")
  otpField:="";if len(a.totpSecret)>0{otpField="<label>动态验证码</label><input name=otp inputmode=numeric pattern=\"[0-9]{6}\" maxlength=6 required autocomplete=one-time-code>"}
  errorText:="";if message!=""{errorText="<p role=alert style='color:#ffb6a7;margin:0'>"+html.EscapeString(message)+"</p>"}
- modeHint:="<p style='font-size:13px;color:#c1cbd9;margin:0'>局域网 HTTP 模式，仅在可信网络使用。</p>"
- if a.secure{modeHint="<p style='font-size:13px;color:#c1cbd9;margin:0'>HTTPS 安全模式。若通过局域网 HTTP 访问，请检查 HOMEHUB_INSECURE_HTTP 是否正确配置。</p>"}
+ modeHint:="<p style='font-size:13px;color:#c1cbd9;margin:0'>局域网 HTTP · 仅可信网络</p>"
+ if a.secure{modeHint="<p style='font-size:13px;color:#c1cbd9;margin:0'>HTTPS 模式</p>"}
  if a.origin!=""&&normalizedOrigin(a.origin,false)==""{modeHint="<p role=alert style='color:#ffb6a7;margin:0'>HOMEHUB_ORIGIN 配置格式无效，请检查容器环境变量。</p>"}
  w.WriteHeader(status)
  io.WriteString(w,"<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>HomeHub 登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:16px;padding:28px;background:#202c40;border-radius:16px;width:min(320px,80vw)}input,button{padding:12px;border-radius:8px;font:inherit}h1{margin:0}</style><form method=post action=/login><h1>HomeHub</h1>"+errorText+"<label>管理密码</label><input type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button>"+modeHint+"</form></html>")

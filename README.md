@@ -190,3 +190,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ### 代理登录排查
 
 代理默认 Referrer-Policy 改为 same-origin，避免 HomeHub 自身默认 no-referrer 导致原生 POST 表单 Origin:null；保留上游明确声明的 Referrer-Policy、CSP 和 X-Frame-Options。Origin:null 仍拒绝。详细日志增加 proxy_login_trace（方法、收到/设置 Cookie 数量、JS 可读 Cookie 数量、安全属性、跳转及策略）与 proxy_path_escape（请求离开服务前缀），不记录密码、Cookie 名称和值、令牌、原始路径或正文。绝对根路径、JS 直接操作 Cookie、设备本身 iframe 限制、认证跳转等仍可能不兼容路径代理；不将根路径按 Referer 自动转发，也不关闭上游安全限制。可先从原始地址独立登录定位。
+
+### 精简界面文案
+
+总览隐藏无设备操作的工具栏；设置入口、设备卡片及访问模式使用短标签，移除重复说明。访问模式、日志采集、导出隐私、更新网络和双重认证的技术说明折叠显示；真实异常和危险操作确认继续保留。诊断原始 JSON 默认折叠，连接检测结果优先显示简短结论。未改变 API、访问模式或鉴权机制。
