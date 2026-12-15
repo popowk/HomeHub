@@ -1,0 +1,78 @@
+name: Test, build and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: homehub-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./... && go vet ./...
+      - run: sh -n updater.sh
+      - name: Container smoke test
+        run: |
+          docker build -t homehub-test .
+          docker run -d --name homehub-test -p 127.0.0.1:18098:8080 -e HOMEHUB_PASSWORD=ci-only-test-password -e HOMEHUB_AUTO_UPDATE=0 homehub-test
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18098/healthz && break; sleep 2; done
+          curl -fsS http://127.0.0.1:18098/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18098/api/config)" = 401
+      - if: always()
+        run: docker logs homehub-test || true
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Compile release assets
+        run: |
+          mkdir -p dist
+          VERSION=v0.1.${GITHUB_RUN_NUMBER}
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o dist/homehub-linux-$arch .
+          done
+          (cd dist && sha256sum homehub-linux-* > SHA256SUMS)
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=v0.1.${{ github.run_number }}
+          tags: |
+            ghcr.io/popowk/homehub:v0.1.${{ github.run_number }}
+            ghcr.io/popowk/homehub:latest
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=v0.1.${GITHUB_RUN_NUMBER}
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$tag" --generate-notes --latest
+          fi

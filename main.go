@@ -1,0 +1,203 @@
+package main
+
+import (
+ "crypto/rand"
+ "crypto/hmac"
+ "crypto/sha256"
+ "crypto/subtle"
+ "encoding/base64"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "log"
+ "net"
+ "net/http"
+ "net/http/httputil"
+ "net/netip"
+ "net/url"
+ "os"
+ "path/filepath"
+ "regexp"
+ "strings"
+ "sync"
+ "time"
+ _ "embed"
+)
+
+//go:embed index.html
+var index []byte
+var version = "dev"
+var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
+const cookieName = "homehub_session"
+
+type Service struct {
+ ID string `json:"id"`
+ Name string `json:"name"`
+ URL string `json:"url"`
+ Mode string `json:"mode"`
+}
+type App struct {
+ mu sync.RWMutex
+ services []Service
+ file string
+ password [32]byte
+ key []byte
+ secure bool
+ origin string
+ attempts sync.Mutex
+ failures int
+ reset time.Time
+}
+func validate(ss []Service) error {
+ if len(ss)>64 {return errors.New("too many services")}
+ seen:=map[string]bool{}
+ for _,s:=range ss {
+  if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120 {return errors.New("invalid or duplicate service ID/name")}
+  seen[s.ID]=true
+  u,e:=url.Parse(s.URL)
+  if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
+  ip,e:=netip.ParseAddr(u.Hostname())
+  if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
+  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix" {return errors.New("invalid mode")}
+  if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
+ }
+ return nil
+}
+func (a *App) save(ss []Service) error {
+ if err:=validate(ss);err!=nil{return err}
+ b,e:=json.MarshalIndent(ss,"","  ");if e!=nil{return e}
+ a.mu.Lock();defer a.mu.Unlock()
+ f,e:=os.CreateTemp(filepath.Dir(a.file),".config-");if e!=nil{return e}
+ defer os.Remove(f.Name())
+ if _,e=f.Write(b);e!=nil{f.Close();return e}
+ if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
+ if e=os.Rename(f.Name(),a.file);e!=nil{return e}
+ a.services=ss;return nil
+}
+func (a *App) sign(s string) string {
+ h:=hmac.New(sha256.New,a.key);h.Write([]byte(s));return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+}
+func (a *App) authenticated(r *http.Request) bool {
+ c,e:=r.Cookie(cookieName);if e!=nil{return false}
+ p:=strings.Split(c.Value,".");if len(p)!=3{return false}
+ t,e:=time.Parse(time.RFC3339,p[0]);if e!=nil||time.Now().After(t){return false}
+ return hmac.Equal([]byte(a.sign(p[0]+"."+p[1])),[]byte(p[2]))
+}
+func (a *App) sameOrigin(r *http.Request) bool {
+ if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS" {return r.Header.Get("Sec-Fetch-Site")!="cross-site"}
+ o:=r.Header.Get("Origin")
+ if o=="" {return false}
+ expected:=a.origin
+ if expected=="" {scheme:="http";if a.secure{scheme="https"};expected=scheme+"://"+r.Host}
+ return o==expected
+}
+func (a *App) login(w http.ResponseWriter,r *http.Request) {
+ if r.Method=="GET" {
+  w.Header().Set("Content-Type","text/html; charset=utf-8")
+  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+  io.WriteString(w,"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>HomeHub 登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;height:90vh}form{display:grid;gap:16px;padding:32px;background:#202c40;border-radius:16px}input,button{padding:12px;border-radius:8px;font:inherit}</style><form method=post action=/login><h1>HomeHub</h1><label>管理密码</label><input type=password name=password required autofocus autocomplete=current-password><button>登录</button></form>")
+  return
+ }
+ if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ r.Body=http.MaxBytesReader(w,r.Body,8192);if r.ParseForm()!=nil{http.Error(w,"Bad request",400);return}
+ a.attempts.Lock()
+ if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
+ if a.failures>=10 {a.attempts.Unlock();http.Error(w,"Too many attempts; retry in one minute",429);return}
+ h:=sha256.Sum256([]byte(r.PostForm.Get("password")))
+ if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();http.Error(w,"Wrong password",401);return}
+ a.failures=0;a.attempts.Unlock()
+ nonce:=make([]byte,24);if _,e:=rand.Read(nonce);e!=nil{http.Error(w,"Unavailable",503);return}
+ expiry:=time.Now().Add(12*time.Hour).UTC().Format(time.RFC3339)
+ s:=expiry+"."+base64.RawURLEncoding.EncodeToString(nonce)
+ http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode,MaxAge:43200})
+ http.Redirect(w,r,"/",303)
+}
+func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
+ if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
+ p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
+ if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
+ a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
+ if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
+ target,_:=url.Parse(s.URL)
+ base:="/p/"+s.ID
+ rp:=&httputil.ReverseProxy{
+  Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,ResponseHeaderTimeout:90*time.Second,IdleConnTimeout:90*time.Second},
+  FlushInterval:-1,
+  Rewrite:func(pr *httputil.ProxyRequest){
+   pr.SetURL(target)
+   if s.Mode=="strip"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
+   pr.Out.URL.RawPath=""
+   pr.Out.Header.Del("Authorization")
+   pr.Out.Header.Del("Cookie")
+   for _,c:=range r.Cookies(){if c.Name!=cookieName{pr.Out.AddCookie(c)}}
+   pr.SetXForwarded()
+   if a.secure{pr.Out.Header.Set("X-Forwarded-Proto","https")}
+   pr.Out.Header.Set("X-Forwarded-Prefix",base)
+  },
+  ModifyResponse:func(resp *http.Response)error{
+   resp.Header.Del("WWW-Authenticate")
+   resp.Header.Del("Service-Worker-Allowed")
+   resp.Header.Set("Cache-Control","no-store")
+   loc:=resp.Header.Get("Location")
+   if loc!=""{
+    u,e:=url.Parse(loc);if e!=nil{return e}
+    if u.Host!="" {if !strings.EqualFold(u.Host,target.Host){return errors.New("external redirect denied")};u.Host="";u.Scheme=""}
+    if strings.HasPrefix(u.Path,"/")&&u.Path!=base&&!strings.HasPrefix(u.Path,base+"/"){u.Path=base+u.Path;u.RawPath=""}
+    resp.Header.Set("Location",u.String())
+   }
+   cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
+   for _,c:=range cs{if c.Name==cookieName{continue};c.Domain="";c.Path=base+"/";c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   return nil
+  },
+  ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){log.Printf("proxy %s: %v",s.ID,e);http.Error(w,"Upstream unavailable or incompatible",502)},
+ }
+ // No connection pooling across dynamically configured targets.
+ defer rp.Transport.(*http.Transport).CloseIdleConnections()
+ rp.ServeHTTP(w,r)
+}
+func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ w.Header().Set("X-Content-Type-Options","nosniff")
+ w.Header().Set("Referrer-Policy","no-referrer")
+ if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
+ if r.URL.Path=="/login"{a.login(w,r);return}
+ if !a.authenticated(r){if r.URL.Path=="/"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"Login required",401)};return}
+ if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
+ w.Header().Set("X-Frame-Options","DENY")
+ switch r.URL.Path {
+ case "/":
+  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+  w.Header().Set("Content-Type","text/html; charset=utf-8")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  w.Write(index)
+ case "/api/config":
+  w.Header().Set("Content-Type","application/json")
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version});return}
+  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
+  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
+  if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
+  if e:=a.save(ss);e!=nil{http.Error(w,e.Error(),400);return}
+  fmt.Fprintln(w,"{}")
+ case "/logout":
+  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
+  http.Redirect(w,r,"/login",303)
+ default:http.NotFound(w,r)
+ }
+}
+func main(){
+ if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
+ pass:=os.Getenv("HOMEHUB_PASSWORD")
+ if len(pass)<16{log.Fatal("HOMEHUB_PASSWORD must be at least 16 characters")}
+ dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"}
+ if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
+ key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
+ a:=&App{file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ b,e:=os.ReadFile(a.file)
+ if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
+ srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
+ log.Printf("HomeHub %s listening on :8080",version)
+ log.Fatal(srv.ListenAndServe())
+}

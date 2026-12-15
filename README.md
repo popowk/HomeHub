@@ -1,5 +1,28 @@
 # HomeHub
 
-轻量家庭内网管理中心，支持统一导航、受控网页代理和自动更新。
+家庭内网服务统一管理入口。顶部标签、原网页嵌入、配置持久化，适用于爱快 Docker、群晖及普通 Linux Docker。
 
-项目初始化中。
+## 安装一次，自动更新
+
+镜像 `ghcr.io/popowk/homehub:latest`（GitHub Actions 首次成功构建后可用；GHCR 包须允许目标设备拉取）。
+
+Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（至少16字符的随机密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。非 root UID/GID 10001；宿主目录需要其写权限。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
+
+公网必须使用 HTTPS，设置 HOMEHUB_ORIGIN=https://你的域名；反代保持 Host、支持 WebSocket，禁止直接暴露 8098。仅可信内网初测允许 HOMEHUB_INSECURE_HTTP=1 且 HOMEHUB_ORIGIN=http://实际IP:8098。公网不要使用 HTTP 测试模式。
+
+每 30 分钟检查固定 GitHub Releases 最新稳定版本，下载对应架构二进制及 SHA256SUMS，校验版本和哈希，保留前版并在启动健康检查失败时回滚。更新重启应用，登录会话需要重新登录，配置不受影响。不访问 Docker Socket，不更新基础镜像或 supervisor 本身；系统依赖安全更新仍需重新拉取镜像。SHA256 校验不是独立代码签名。备份 /data，特别是 services.json；不要把密码提交到 Git。
+
+## 服务设置
+
+预置 iKuai 192.168.2.1、OpenWrt 192.168.2.2、NAS 192.168.2.5:5000（仅示例，按需修改）。默认直连；HTTPS 页面内嵌 HTTP 通常会被浏览器阻止，可独立打开。外网单域名模式仅针对兼容的代理应用。
+
+- direct：客户端直接打开原 URL，外网需 VPN 或独立网络访问。
+- prefix：上游原生支持 /p/服务ID/ 基础路径，保留前缀。
+- strip：去除前缀，适用于相对资源路径应用；不做任意 HTML/JS 重写。
+- 不兼容的应用：当前使用独立窗口/VPN；远程浏览器为后续功能。
+
+代理支持 HTTP、WebSocket、流式转发、部分重定向及 Cookie 路径适配。保持上游 TLS 校验及 iframe 安全头，不强行绕过。代理应用共享浏览器 origin，可能影响 HomeHub 及其他服务，**仅限完全可信的自用服务，不能将不可信应用接入**；不同路径并不是安全边界。URL 仅允许固定的 RFC1918 / ULA IP。每次代理请求验证会话，不提供任意 URL 转发。公网建议额外设置 VPN/身份认证与 MFA，DSM、路由器和 Docker 等管理界面尤其如此。
+
+## 发布
+
+main 提交触发测试、容器健康检查、amd64/arm64 镜像构建及稳定 Release。PR 只测试。查看 Actions 和 Releases 确认成功后安装。当前未对具体 iKuai、DSM、LuCI 固件验证子路径代理兼容性。

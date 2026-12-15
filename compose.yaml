@@ -1,0 +1,22 @@
+services:
+  homehub:
+    image: ghcr.io/popowk/homehub:latest
+    container_name: homehub
+    restart: unless-stopped
+    ports:
+      - "8098:8080"
+    environment:
+      HOMEHUB_PASSWORD: "${HOMEHUB_PASSWORD:?Set a password of at least 16 characters}"
+      HOMEHUB_ORIGIN: "${HOMEHUB_ORIGIN:-}"
+      HOMEHUB_INSECURE_HTTP: "${HOMEHUB_INSECURE_HTTP:-0}"
+      HOMEHUB_AUTO_UPDATE: "${HOMEHUB_AUTO_UPDATE:-1}"
+      HOMEHUB_UPDATE_INTERVAL: "1800"
+    volumes:
+      - homehub_data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+volumes:
+  homehub_data:
