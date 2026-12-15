@@ -7,10 +7,12 @@ if [ "$(id -u)" = 0 ];then
  [ "$DATA" = /data ] || { echo "权限初始化仅支持 /data 专用挂载目录" >&2;exit 1; }
  [ ! -L "$DATA" ] || { echo "数据目录不能是符号链接" >&2;exit 1; }
  mkdir -p "$DATA"
+ echo "HomeHub 正在初始化专用数据目录权限"
  # Only this dedicated volume, no symlink following or traversal across mounts.
  # Keep executable bits on update binaries; protect credential files.
  find "$DATA" -xdev -type d -exec chown -h 10001:10001 {} + -exec chmod u+rwx,go-rwx {} +
  find "$DATA" -xdev -type f -exec chown -h 10001:10001 {} + -exec chmod u+rw,go-rwx {} +
+ echo "HomeHub 数据目录初始化完成，切换为非 root 用户"
  exec su-exec 10001:10001 /usr/local/bin/homehub-supervisor
 fi
 if [ ! -d "$DATA" ] || [ ! -w "$DATA" ];then

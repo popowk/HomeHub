@@ -31,11 +31,12 @@ func(a *App) credentialBinding(root []byte)string{
  return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 func(a *App) initSessionState()error{
- if a.file==""||os.Getenv("HOMEHUB_PERSIST_SESSIONS")=="0"{return nil}
+ if a.file==""{return nil}
+ if os.Getenv("HOMEHUB_PERSIST_SESSIONS")=="0"{if e:=os.Remove(a.sessionPath());e!=nil&&!os.IsNotExist(e){return e};return nil}
  // Old supervisors may run old binaries which cannot revoke persistent sessions.
  // Only enable when the supervisor explicitly handles this migration boundary.
  b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","session-capable"))
- if e!=nil||string(b)!="1\n"{return nil}
+ if e!=nil||string(b)!="1\n"{if e:=os.Remove(a.sessionPath());e!=nil&&!os.IsNotExist(e){return e};return nil}
  a.durableSessions=true
  var d diskSessions
  f,e:=os.Open(a.sessionPath())

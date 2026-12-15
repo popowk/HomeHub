@@ -45,6 +45,7 @@ func(a *App) originFailure(r *http.Request)string{
  safe:=r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"
  expected:=a.expectedOrigin(r)
  if raw:=r.Header.Get("Origin");raw!=""{
+  if raw=="null"{return "origin_null"}
   if expected==""||normalizedOrigin(raw,false)!=expected{return "origin_mismatch"}
   return ""
  }
@@ -56,7 +57,7 @@ func(a *App) originFailure(r *http.Request)string{
  }
  // Modern browsers may omit Origin/Referer on same-origin requests.
  // Never accept unspecified or cross-origin fetch metadata for mutations.
- if site=="same-origin"&&expected!=""{return ""}
+ if site=="same-origin"&&expected!=""&&normalizedOrigin(strings.SplitN(expected,"://",2)[0]+"://"+r.Host,false)==expected{return ""}
  return "origin_missing"
 }
 func(a *App) sameOrigin(r *http.Request)bool{return a.originFailure(r)==""}
@@ -90,7 +91,10 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{w.Header().Set("Allow","GET, POST");a.loginPage(w,405,"不支持此请求方式。");return}
  if reason:=a.originFailure(r);reason!=""{
   a.authDiagnostic("origin_rejected",reason,403)
-  a.loginPage(w,403,"登录请求来源校验失败。请使用正确的访问地址；局域网 HTTP 请核对 HTTP 模式、端口及 HOMEHUB_ORIGIN。");return
+  message:="登录请求来源校验失败。请使用正确的访问地址；局域网 HTTP 请核对 HTTP 模式、端口及 HOMEHUB_ORIGIN。"
+  if reason=="origin_null"{message="浏览器未提供有效的登录来源（Origin 为 null）。请直接在浏览器打开 HomeHub，不要在其他网页的嵌入框中登录，并刷新登录页。"}
+  if reason=="origin_missing"{message="浏览器未提供可验证的登录来源。请刷新登录页，或使用正常浏览器窗口重新登录。"}
+  a.loginPage(w,403,message);return
  }
  r.Body=http.MaxBytesReader(w,r.Body,8192)
  if r.ParseForm()!=nil{a.loginPage(w,400,"登录表单无效或内容过长，请重新输入。");return}

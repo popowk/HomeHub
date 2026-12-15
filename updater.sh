@@ -28,14 +28,23 @@ start(){
  fi
  "$1" & child=$!
 }
+startup_health(){
+ printf '{"state":"%s","attempts":%s,"time":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/startup-health.tmp" &&
+ mv "$STATE/startup-health.tmp" "$STATE/startup-health.json" || true
+}
 healthy(){
  i=0
+ startup_health waiting 0
  while [ "$i" -lt 20 ]; do
-  kill -0 "$child" 2>/dev/null || return 1
-  if curl --proxy "" --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then return 0; fi
-  i=$((i+1));sleep 1
+  i=$((i+1))
+  if ! kill -0 "$child" 2>/dev/null;then startup_health process_exited "$i";echo "HomeHub 启动失败：应用进程提前退出" >&2;return 1;fi
+  if curl --proxy "" --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1;then
+   startup_health healthy "$i";echo "HomeHub 健康检查通过（第 $i 次）";return 0
+  fi
+  if [ "$i" = 1 ] || [ "$i" = 10 ];then echo "HomeHub 正在等待服务启动（第 $i 次健康检查）";fi
+  sleep 1
  done
- return 1
+ startup_health timeout "$i";echo "HomeHub 启动健康检查超时，请检查容器日志" >&2;return 1
 }
 version_number(){ printf '%s\n' "$1" | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p'; }
 bundled=${HOMEHUB_BUNDLED_BINARY:-/usr/local/bin/homehub}

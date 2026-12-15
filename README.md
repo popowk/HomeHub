@@ -142,3 +142,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 有效登录访问 /login 自动303到首页。中文失败提示区分密码错误、验证码错误、Origin/Referer 校验、会话过期、登录限流和存储错误。明确 Origin 不匹配、null 或跨站请求仍拒绝；缺少 Origin 时仅允许完全同源 Referer 或可信浏览器 Sec-Fetch-Site: same-origin。HTTP 模式仅显式开启，不自动信任 X-Forwarded-Proto。诊断事件只记录 cookie_missing/expired/signature、session_revoked_or_missing、origin_mismatch/missing、referer_mismatch 等固定分类，同类最多30秒记录一次，不记录 Cookie、密码、Origin/Referer 原文或 IP。
 
 新版 supervisor 默认启用12小时会话持久化，原过期时间不延长；会话根密钥和有效 ID 保存在仅 UID 10001 可读写的 `/data/session-state.json`，不进诊断包。正常重启和兼容版本热更新保留有效会话，注销、改密、认证配置变化及过期仍使会话失效。回滚到不支持持久化的二进制前删除会话文件，避免再次升级恢复旧会话。首次需要刷新含新版 entrypoint/supervisor 的容器镜像，旧容器仅热更新程序不会启用持久化。手动降级旧镜像前须停止容器并删除会话状态文件，勿混用同一数据卷的多个实例。若存储故障，登录拒绝，注销尝试删除会话文件并提示失败；修复权限/磁盘后重启前应由宿主机清除旧状态文件。可设 HOMEHUB_PERSIST_SESSIONS=0 关闭该功能，切换前清除旧会话文件。
+
+### 登录 P0 回归验证
+
+登录表单及主页的 Referrer-Policy 为 same-origin，避免 no-referrer 与原生 POST 表单 Origin 校验冲突。明确 `Origin: null` 仍拒绝并提供中文排查提示，不放宽跨站限制。CI 使用 Chromium、Firefox、WebKit 原生表单提交、错误密码、已登录跳转和退出测试；另执行 HTTP Origin/Referer/Fetch Metadata、Cookie 失效、进程重启会话恢复及挂载目录权限测试。启动健康检查只输出等待、通过、提前退出或超时及尝试次数，并写入脱敏诊断报告。爱快具体固件仍需实际部署验证。

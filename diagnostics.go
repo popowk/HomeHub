@@ -153,6 +153,15 @@ func (a *App) diagnosticReport() map[string]any{
    }
   }
  }
+ if a.file!=""{
+  p:=filepath.Join(filepath.Dir(a.file),"update","startup-health.json")
+  if b,e:=os.ReadFile(p);e==nil&&len(b)<1024{
+   var h struct{State string;Attempts int;Time string}
+   if json.Unmarshal(b,&h)==nil&&h.Attempts>=0&&h.Attempts<=20{
+    switch h.State{case "waiting","healthy","timeout","process_exited":update["startup_health"]=map[string]any{"state":h.State,"attempts":h.Attempts}}
+   }
+  }
+ }
  update["manual_update_supported"]=a.manualUpdateSupported()
  browserCount:=0;for _,s:=range ss{if s.Mode=="browser"{browserCount++}}
  update["remote_browser_count"]=browserCount
