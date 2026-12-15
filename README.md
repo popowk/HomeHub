@@ -6,7 +6,7 @@
 
 镜像 `ghcr.io/popowk/homehub:latest`（GitHub Actions 首次成功构建后可用；GHCR 包须允许目标设备拉取）。
 
-Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（至少16字符的随机密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。非 root UID/GID 10001；宿主目录需要其写权限。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
+Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（任意非空密码，无长度和复杂度要求；公网建议使用强密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。非 root UID/GID 10001；宿主目录需要其写权限。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
 
 公网必须使用 HTTPS，设置 HOMEHUB_ORIGIN=https://你的域名；反代保持 Host、支持 WebSocket，禁止直接暴露 8098。仅可信内网初测允许 HOMEHUB_INSECURE_HTTP=1 且 HOMEHUB_ORIGIN=http://实际IP:8098。公网不要使用 HTTP 测试模式。
 
@@ -54,3 +54,7 @@ main 提交触发测试、容器健康检查、amd64/arm64 镜像构建及稳定
 不配置 HOMEHUB_TOTP_SECRET 或留空，保持原密码登录，自动升级无需更改配置。启用时自行生成随机 Base32 密钥（至少16随机字节，例如在可信电脑使用 `openssl rand 20 | base32 | tr -d '=\\n'`，该命令需有 base32 工具），在认证器中手动录入，选时间型 TOTP、SHA-1、6位、30秒；设置容器环境变量 HOMEHUB_TOTP_SECRET 后重启/按容器管理器要求更新配置。只在 HTTPS 模式使用；务必备份密钥，丢失时可通过受控宿主机环境移除变量并重启。启用后密码和验证码均必需，允许前后一个30秒时间步，单进程拒绝验证码重放。密钥不进入诊断包。应用更新后会话重建，进程重启会清空验证码重放记录；旧于此功能的回滚版本不识别 TOTP，因此公网管理仍建议外层 MFA/VPN，不能把应用 TOTP 当作唯一安全边界。
 
 安全设置页面显示双重认证是否启用、活动会话数量，可注销所有 HomeHub 会话；普通退出也在服务端撤销当前会话。每次新 HTTP 请求检查会话是否仍有效，最多64个活动会话、12小时有效，应用重启失效。已建立的长连接或独立设备的原始登录不会自动撤销。
+
+## 密码与历史配置恢复
+
+登录密码仅要求非空，不校验最短长度或字符组合；双重认证仍默认关闭。保留登录频率限制及会话校验。公网不建议使用弱密码，优先通过 VPN 或额外身份认证保护管理入口。若把环境变量密码改短，回滚到仍要求16字符的旧程序会无法启动，请在新版验证稳定后再修改，必要时恢复原密码。服务设置支持拖动或按钮排序，历史备份可直接载入编辑区，检查并保存后才生效；保存前自动备份当前配置。备份读取只允许程序生成的文件名，不进入诊断包。

@@ -23,10 +23,15 @@ jobs:
       - name: Container smoke test
         run: |
           docker build -t homehub-test .
-          docker run -d --name homehub-test -p 127.0.0.1:18098:8080 -e HOMEHUB_PASSWORD=ci-only-test-password -e HOMEHUB_AUTO_UPDATE=0 homehub-test
+          docker run -d --name homehub-test -p 127.0.0.1:18098:8080 -e HOMEHUB_PASSWORD=1 -e HOMEHUB_INSECURE_HTTP=1 -e HOMEHUB_ORIGIN=http://127.0.0.1:18098 -e HOMEHUB_AUTO_UPDATE=0 homehub-test
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18098/healthz && break; sleep 2; done
           curl -fsS http://127.0.0.1:18098/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18098/api/config)" = 401
+          test "$(curl -s -c /tmp/homehub-ci-cookie -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:18098' -d 'password=1' http://127.0.0.1:18098/login)" = 303
+          curl -fsS -b /tmp/homehub-ci-cookie http://127.0.0.1:18098/api/config >/dev/null
+          curl -fsS -b /tmp/homehub-ci-cookie http://127.0.0.1:18098/api/config/backups >/dev/null
+          curl -fsS -b /tmp/homehub-ci-cookie http://127.0.0.1:18098/api/diagnostics.zip -o /tmp/homehub-ci-diagnostics.zip
+          unzip -t /tmp/homehub-ci-diagnostics.zip
       - if: always()
         run: docker logs homehub-test || true
   release:
