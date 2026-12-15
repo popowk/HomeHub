@@ -33,6 +33,8 @@ func (n *Notifier) initSpool()bool{
  n.spoolDir=filepath.Join(root,hex.EncodeToString(sum[:16]))
  if e:=os.MkdirAll(n.spoolDir,0700);e!=nil{n.spoolDir="";return false}
  n.wake=make(chan struct{},1)
+ // Prune expired queues for inactive endpoints without sending their contents.
+ if dirs,e:=os.ReadDir(root);e==nil{for _,d:=range dirs{if !d.IsDir()||d.Name()==filepath.Base(n.spoolDir){continue};dir:=filepath.Join(root,d.Name());if info,e:=d.Info();e==nil&&time.Since(info.ModTime())>maxNoticeAge{_ = os.RemoveAll(dir)}}}
  return true
 }
 func (n *Notifier) spoolFiles()[]string{

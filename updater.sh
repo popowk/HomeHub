@@ -35,10 +35,12 @@ bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current"
 if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$current" "$previous";cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
 printf '1\n' > "$STATE/manual-capable"
 printf '1\n' > "$STATE/network-capable"
+printf '1\n' > "$STATE/password-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
 compatible(){
  [ -x "$1" ] || return 1
+ if [ -f "$DATA/password.json" ];then [ "$("$1" --supports-web-password 2>/dev/null || true)" = 1 ] || return 1;fi
  if [ -n "${HOMEHUB_TOTP_SECRET:-}" ] || [ "${#HOMEHUB_PASSWORD}" -lt 16 ]; then
   v=$(version_number "$("$1" --version 2>/dev/null || true)")
   # v0.1.8 is the first verified public release with both optional TOTP and short passwords.
@@ -59,6 +61,9 @@ if [ -f "$STATE/pending" ]; then
  if [ -n "$(version_number "$tag")" ]; then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi
  rm -f "$STATE/pending"
 else status starting;fi
+if [ -f "$DATA/password.json" ] && [ "$("$current" --supports-web-password 2>/dev/null || true)" != 1 ];then
+ restore_previous || { echo "No password-compatible executable" >&2;exit 1; }
+fi
 start "$current"
 if ! healthy; then stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; };start "$current";healthy || { stop_child;exit 1; };fi
 network_status(){
@@ -129,7 +134,8 @@ check_update(){
  if official_fetch --max-time 25 --max-filesize 65536 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
     download_asset &&
     chmod 700 "$tmp/$asset" &&
-    [ "$("$tmp/$asset" --version)" = "$tag" ]; then
+    [ "$("$tmp/$asset" --version)" = "$tag" ] &&
+    { [ ! -f "$DATA/password.json" ] || [ "$("$tmp/$asset" --supports-web-password 2>/dev/null || true)" = 1 ]; }; then
   cp "$current" "$previous.new" && mv "$previous.new" "$previous" || { rm -rf "$tmp";return 0; }
   printf '%s\n' "$tag" > "$STATE/pending.tmp" && mv "$STATE/pending.tmp" "$STATE/pending" || { rm -rf "$tmp";return 0; }
   stop_child

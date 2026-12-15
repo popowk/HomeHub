@@ -4,7 +4,6 @@ import (
  "crypto/rand"
  "crypto/hmac"
  "crypto/sha256"
- "crypto/subtle"
  "encoding/base64"
  "encoding/json"
  "errors"
@@ -53,6 +52,7 @@ type App struct {
  notifier *Notifier
  file string
  password [32]byte
+ storedPassword *PasswordRecord
  key []byte
  secure bool
  origin string
@@ -127,10 +127,9 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  a.attempts.Lock()
  if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
  if a.failures>=10 {a.attempts.Unlock();a.event("login_limited","",429,0,"rate_limit");http.Error(w,"Too many attempts; retry in one minute",429);return}
- h:=sha256.Sum256([]byte(r.PostForm.Get("password")))
- if subtle.ConstantTimeCompare(h[:],a.password[:])!=1 {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_credentials");http.Error(w,"Wrong credentials",401);return}
+ if !a.verifyPassword(r.PostForm.Get("password")) {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_credentials");http.Error(w,"Wrong credentials",401);return}
  if len(a.totpSecret)>0&&!a.consumeTOTP(r.PostForm.Get("otp"),time.Now()) {a.failures++;a.attempts.Unlock();a.event("login_failed","",401,0,"invalid_totp");http.Error(w,"Wrong credentials",401);return}
- a.failures=0;a.attempts.Unlock()
+ a.failures=0;defer a.attempts.Unlock()
  a.event("login_success","",200,0,"")
  nonce:=make([]byte,24);if _,e:=rand.Read(nonce);e!=nil{http.Error(w,"Unavailable",503);return}
  until:=time.Now().Add(12*time.Hour).UTC().Truncate(time.Second)
@@ -229,6 +228,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/update/network":a.updateNetworkSettings(w,r)
  case "/api/security":a.securityStatus(w,r)
  case "/api/security/logout-all":a.logoutAll(w,r)
+ case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
   if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version});return}
@@ -248,6 +248,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
 }
 func main(){
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
+ if len(os.Args)>1&&os.Args[1]=="--supports-web-password"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--update-network"{dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"};c,e:=readUpdateNetwork(dir);if e!=nil{os.Exit(2)};_ = json.NewEncoder(os.Stdout).Encode(c);return}
  pass:=os.Getenv("HOMEHUB_PASSWORD")
  if pass==""{log.Fatal("HOMEHUB_PASSWORD must not be empty")}
@@ -257,6 +258,7 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct",""},{"openwrt","OpenWrt","http://192.168.2.2","direct",""},{"nas","群晖 NAS","http://192.168.2.5:5000","direct",""}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
