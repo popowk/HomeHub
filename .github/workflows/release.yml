@@ -19,7 +19,7 @@ jobs:
           go-version: '1.23.x'
           cache: false
       - run: go test -race ./... && go vet ./...
-      - run: sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh && sh -n scripts/soak-test.sh
+      - run: sh -n updater.sh && sh -n scripts/prune-releases.sh && sh -n scripts/prune-images.sh && sh -n scripts/soak-test.sh && bash -n scripts/mirror-dockerhub.sh
       - name: Check frontend and maintenance scripts
         run: |
           node tests/frontend-check.cjs
@@ -38,6 +38,8 @@ jobs:
           curl -fsS -b /tmp/homehub-ci-cookie http://127.0.0.1:18098/api/config/backups >/dev/null
           curl -fsS -b /tmp/homehub-ci-cookie http://127.0.0.1:18098/api/diagnostics.zip -o /tmp/homehub-ci-diagnostics.zip
           unzip -t /tmp/homehub-ci-diagnostics.zip
+          bytes=$(docker image inspect homehub-test --format '{{.Size}}')
+          printf 'Local test image size: %s bytes (uncompressed)\n' "$bytes" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: docker logs homehub-test || true
   release:
@@ -120,3 +122,42 @@ jobs:
           mode=dry-run
           if [ "$PRUNE_IMAGES" = 1 ]; then mode=apply; fi
           sh scripts/prune-images.sh "$mode"
+
+  dockerhub:
+    name: Mirror verified release to Docker Hub
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME || vars.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKERHUB_ACCESS_TOKEN }}
+      DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Docker Hub configuration
+        id: credentials
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Docker Hub sync not configured. Set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets."
+            echo 'Docker Hub: not published (credentials missing). GHCR release is unaffected.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install multi-architecture registry copier
+        if: steps.credentials.outputs.enabled == 'true'
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+      - name: Copy and verify both architectures
+        if: steps.credentials.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/mirror-dockerhub.sh "v0.1.${GITHUB_RUN_NUMBER}"

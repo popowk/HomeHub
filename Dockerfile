@@ -6,6 +6,8 @@ WORKDIR /src
 COPY go.mod *.go index.html ./
 RUN go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /homehub .
 FROM alpine:3.22
+ARG VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/popowk/HomeHub" org.opencontainers.image.title="HomeHub" org.opencontainers.image.version="$VERSION"
 RUN apk add --no-cache ca-certificates curl jq && addgroup -S -g 10001 hub && adduser -S -D -H -u 10001 -G hub hub && mkdir -p /data && chown 10001:10001 /data
 COPY --from=build /homehub /usr/local/bin/homehub
 COPY --chmod=755 updater.sh /usr/local/bin/homehub-supervisor

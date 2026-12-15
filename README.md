@@ -4,7 +4,7 @@
 
 ## 安装一次，自动更新
 
-镜像 `ghcr.io/popowk/homehub:latest`（GitHub Actions 首次成功构建后可用；GHCR 包须允许目标设备拉取）。
+默认镜像 `ghcr.io/popowk/homehub:latest`（GHCR 包须允许目标设备拉取）。Docker Hub 同步成功后也可使用 `docker.io/<Docker Hub命名空间>/homehub:latest`。Compose 可设置 HOMEHUB_IMAGE 选择镜像来源，持久化 /data 不变。
 
 Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开机自启。设置 HOMEHUB_PASSWORD（任意非空密码，无长度和复杂度要求；公网建议使用强密码），HOMEHUB_AUTO_UPDATE=1，HOMEHUB_UPDATE_INTERVAL=1800。非 root UID/GID 10001；宿主目录需要其写权限。Compose 用户复制 .env.example 为 .env 后修改，再运行 docker compose up -d。
 
@@ -126,3 +126,9 @@ GHCR 清理脚本默认 dry-run，仅输出候选。成功发布后自动检查�
 对于使用私有 CA 或自签名证书的设备，可由宿主机管理员验证证书来源后，将 PEM 证书文件放在持久化数据目录 `upstream-ca/<服务ID>.pem`，例如 `upstream-ca/nas.pem`，保证容器 UID 10001 可读，重启应用生效。该证书池只用于该服务 ID 和启动时对应设备主机的 HTTPS 代理、连接测试及同主机指标请求；替换系统根证书池而非全局信任。仍验证主机/IP SAN、有效期及签名，不提供跳过证书校验的选项，不影响官方更新 HTTPS。文件无效时仍走系统信任并记录分类，不导出证书内容或设备地址。更换服务 IP 或证书需重新核对文件及重启。内网直连时仍由用户浏览器验证证书。
 
 自动访问模式识别 RFC1918 IPv4 和 ULA IPv6 字面量；域名访问仍默认代理。远程浏览器入口支持选择多个已配置浏览器工作区并一键复制目标 URL 后切换，也可仅打开；仍需在远程地址栏粘贴，不假设第三方浏览器有自动导航接口，不暴露 CDP。
+
+## Docker Hub 与 GHCR 双仓库自动分发
+
+main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/arm64 版本镜像，推送 GHCR；GitHub Release 验证成功并提升 GHCR latest 后，独立 Docker Hub 同步任务将完整多架构镜像按摘要复制到 Docker Hub，不重复构建。校验源/目标 manifest 摘要一致后，只有当前正式 Release 才同步 latest；历史任务重跑只同步版本标签。Docker Hub 同步失败不会撤销已成功的 GHCR 发布，但任务会显示失败；缺少凭据时明确提示未发布，不虚报成功。
+
+一次性配置：在 Docker Hub 创建公开 `homehub` 仓库（或已有目标仓库），创建具有 Read & Write 权限的访问令牌。在 GitHub 仓库 Settings → Secrets and variables → Actions → Secrets 添加 `DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`（也支持 `DOCKERHUB_ACCESS_TOKEN`）；可选 Actions variable `DOCKERHUB_NAMESPACE` 指定有写入权限的组织命名空间，默认账户名。也支持用户名作为同名 Actions variable。不要把 token 填入源码或聊天。配置后可重新运行 Docker Hub 同步 job，或手动触发 release workflow。Docker Hub 镜像实际地址由授权账号/命名空间确定。常规热更新仍使用官方 GitHub Releases，不会因镜像来源切换而改变程序自动更新机制。CI 记录本地测试镜像未压缩大小，后续用于体积比较。

@@ -1,6 +1,6 @@
 services:
   homehub:
-    image: ghcr.io/popowk/homehub:latest
+    image: "${HOMEHUB_IMAGE:-ghcr.io/popowk/homehub:latest}"
     container_name: homehub
     restart: unless-stopped
     ports:
