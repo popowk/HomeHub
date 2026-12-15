@@ -47,6 +47,8 @@ type App struct {
  runtimeConfig RuntimeConfig
  runtimeReady bool
  proxyMu sync.Mutex
+ transportOnce sync.Once
+ proxyTransport *http.Transport
  proxyStats map[string]ProxyCounter
  notifier *Notifier
  file string
@@ -139,6 +141,10 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode,MaxAge:43200})
  http.Redirect(w,r,"/",303)
 }
+func (a *App) upstreamTransport()*http.Transport{
+ a.transportOnce.Do(func(){a.proxyTransport=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,ResponseHeaderTimeout:90*time.Second,TLSHandshakeTimeout:10*time.Second,IdleConnTimeout:45*time.Second,MaxIdleConns:32,MaxIdleConnsPerHost:4}})
+ return a.proxyTransport
+}
 func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
@@ -152,7 +158,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  base:="/p/"+s.ID
  start:=time.Now()
  rp:=&httputil.ReverseProxy{
-  Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,ResponseHeaderTimeout:90*time.Second,IdleConnTimeout:90*time.Second},
+  Transport:a.upstreamTransport(),
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
@@ -191,8 +197,6 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.recordProxy(s.ID,502,time.Since(start),true);a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
  }
- // No connection pooling across dynamically configured targets.
- defer rp.Transport.(*http.Transport).CloseIdleConnections()
  rp.ServeHTTP(w,r)
 }
 func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){

@@ -102,6 +102,8 @@ func parseRSS(s string)(uint64,bool){
 func (a *App) resourceSnapshot()map[string]any{
  var m runtime.MemStats;runtime.ReadMemStats(&m)
  out:=map[string]any{"scope":"homehub_container","uptime_seconds":int64(time.Since(startedAt).Seconds()),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"logical_cpu_available":runtime.NumCPU()}
+ var usage syscall.Rusage
+ if syscall.Getrusage(syscall.RUSAGE_SELF,&usage)==nil{out["process_cpu_seconds"]=float64(usage.Utime.Sec+usage.Stime.Sec)+float64(usage.Utime.Usec+usage.Stime.Usec)/1e6}
  if b,e:=os.ReadFile("/proc/self/status");e==nil{if n,ok:=parseRSS(string(b));ok{out["process_rss_bytes"]=n}}
  if n,ok:=readUintFile("/sys/fs/cgroup/memory.current");ok{out["container_memory_bytes"]=n}else if n,ok:=readUintFile("/sys/fs/cgroup/memory/memory.usage_in_bytes");ok{out["container_memory_bytes"]=n}
  if n,ok:=readUintFile("/sys/fs/cgroup/memory.max");ok{out["container_memory_limit_bytes"]=n}else if n,ok:=readUintFile("/sys/fs/cgroup/memory/memory.limit_in_bytes");ok&&n<1<<60{out["container_memory_limit_bytes"]=n}

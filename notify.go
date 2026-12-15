@@ -22,6 +22,9 @@ type Notifier struct{
  endpoint string
  format string
  queue chan Notice
+ spoolDir string
+ wake chan struct{}
+ spoolMu sync.Mutex
  mu sync.Mutex
  sent,failed,dropped uint64
 }
@@ -34,6 +37,7 @@ func newNotifier(a *App)*Notifier{
  if format==""{format="json"}
  if format!="json"&&format!="dingtalk"&&format!="feishu"{a.event("webhook_config_error","",0,0,"invalid_format");return nil}
  n:=&Notifier{a:a,endpoint:u.String(),format:format,queue:make(chan Notice,32)}
+ if !n.initSpool(){a.event("webhook_config_error","",0,0,"spool_unavailable");return nil}
  go n.loop();return n
 }
 func noticePayload(format string,v Notice)any{
@@ -43,35 +47,39 @@ func noticePayload(format string,v Notice)any{
  return v
 }
 func (n *Notifier) enqueue(v Notice)bool{
+ if n.spoolDir!=""{return n.enqueueDurable(v)}
  select{case n.queue<-v:return true;default:n.mu.Lock();n.dropped++;n.mu.Unlock();return false}
 }
 func (n *Notifier) loop(){
  client:=&http.Client{Timeout:10*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+ if n.spoolDir!=""{n.durableLoop(client);return}
  for v:=range n.queue{
-  b,_:=json.Marshal(noticePayload(n.format,v))
-  ok:=false;status:=0
-  // Retry only transient network/server errors, never redirect or leak endpoint.
-  for i:=0;i<2;i++{
-   if i>0{time.Sleep(2*time.Second)}
-   req,e:=http.NewRequest("POST",n.endpoint,bytes.NewReader(b));if e!=nil{break}
-   req.Header.Set("Content-Type","application/json")
-   resp,e:=client.Do(req)
-   if e!=nil{continue}
-   status=resp.StatusCode
-   var result struct{ErrCode *int `json:"errcode"`;Code *int `json:"code"`;StatusCode *int `json:"StatusCode"`}
-   if status>=200&&status<300{
-    if n.format=="json"{ok=true}else{
-     e=json.NewDecoder(http.MaxBytesReader(nil,resp.Body,64<<10)).Decode(&result)
-     if e==nil{if n.format=="dingtalk"{ok=result.ErrCode!=nil&&*result.ErrCode==0}else{ok=(result.Code!=nil&&*result.Code==0)||(result.StatusCode!=nil&&*result.StatusCode==0)}}
-    }
-   }
-   resp.Body.Close()
-   if ok||status<500&&status!=429{break}
-  }
-  n.mu.Lock();if ok{n.sent++}else{n.failed++};n.mu.Unlock()
-  detail:="failed";if ok{detail="sent"}
-  n.a.event("webhook_result",v.Service,status,0,detail)
+  ok,status,_:=n.deliver(client,v)
+  n.recordDelivery(v,status,ok,"failed")
  }
+}
+func (n *Notifier) deliver(client *http.Client,v Notice)(bool,int,bool){
+ b,_:=json.Marshal(noticePayload(n.format,v))
+ req,e:=http.NewRequest("POST",n.endpoint,bytes.NewReader(b));if e!=nil{return false,0,false}
+ req.Header.Set("Content-Type","application/json")
+ resp,e:=client.Do(req);if e!=nil{return false,0,true}
+ defer resp.Body.Close()
+ status:=resp.StatusCode
+ if status>=200&&status<300{
+  if n.format=="json"{return true,status,false}
+  var result struct{ErrCode *int `json:"errcode"`;Code *int `json:"code"`;StatusCode *int `json:"StatusCode"`}
+  e=json.NewDecoder(http.MaxBytesReader(nil,resp.Body,64<<10)).Decode(&result)
+  if e==nil{
+   if n.format=="dingtalk"{return result.ErrCode!=nil&&*result.ErrCode==0,status,false}
+   return (result.Code!=nil&&*result.Code==0)||(result.StatusCode!=nil&&*result.StatusCode==0),status,false
+  }
+  return false,status,false
+ }
+ return false,status,status==429||status>=500
+}
+func (n *Notifier) recordDelivery(v Notice,status int,ok bool,detail string){
+ n.mu.Lock();if ok{n.sent++;detail="sent"}else{n.failed++};n.mu.Unlock()
+ n.a.event("webhook_result",v.Service,status,0,detail)
 }
 func (a *App) notifyTransition(id string,before monitorEntry,exists bool,next monitorEntry){
  if a.notifier==nil{return}
@@ -84,8 +92,8 @@ func (a *App) notifyTransition(id string,before monitorEntry,exists bool,next mo
 }
 func (a *App) notificationSummary()map[string]any{
  if a.notifier==nil{return map[string]any{"enabled":false}}
- n:=a.notifier;n.mu.Lock();defer n.mu.Unlock()
- return map[string]any{"enabled":true,"format":n.format,"queued":len(n.queue),"sent":n.sent,"failed":n.failed,"dropped":n.dropped}
+ n:=a.notifier;pending:=n.pendingCount();n.mu.Lock();defer n.mu.Unlock()
+ return map[string]any{"enabled":true,"format":n.format,"queued":pending,"sent":n.sent,"failed":n.failed,"dropped":n.dropped,"durable":n.spoolDir!=""}
 }
 func (a *App) testNotification(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
