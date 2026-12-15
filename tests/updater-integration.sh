@@ -34,12 +34,17 @@ while [ "$#" -gt 0 ]; do
  case "$1" in
  -o) out="$2";shift 2;;
  --proxy) proxy="$2";shift 2;;
- --noproxy|--proto|--proto-redir|--connect-timeout|--max-time|--max-filesize) shift 2;;
+ --noproxy|--proto|--proto-redir|--connect-timeout|--max-time|--max-filesize|--speed-limit|--speed-time|-H) shift 2;;
  http://*|https://*) url="$1";shift;;
  *) shift;;
  esac
 done
-if [ -n "$proxy" ];then touch "$MOCK_ROOT/proxy-attempted";exit 1;fi
+if [ -n "$proxy" ];then
+ touch "$MOCK_ROOT/proxy-attempted"
+ # A proxy returning HTTP 200 with a cached HTML error must still fall back.
+ case "$url" in https://api.github.com/*) printf '<html>cached error</html>';exit 0;;esac
+ exit 1
+fi
 case "$url" in
  https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";;
  http://127.0.0.1:8080/healthz) [ -f "$MOCK_ROOT/running" ];;

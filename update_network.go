@@ -2,6 +2,7 @@ package main
 
 import (
  "context"
+ "bytes"
  "encoding/json"
  "errors"
  "io"
@@ -82,7 +83,7 @@ func (a *App) updateNetworkSummary()map[string]any{
    var x struct{Route string;State string;Time string}
    if json.Unmarshal(b,&x)==nil{
     switch x.Route{case "proxy","official","mirror":out["last_route"]=x.Route}
-    switch x.State{case "ok","failed","checksum_failed","invalid_config":out["last_network_state"]=x.State}
+    switch x.State{case "ok","failed","checksum_failed","invalid_config","invalid_response","downloading":out["last_network_state"]=x.State}
     if t,e:=time.Parse(time.RFC3339,x.Time);e==nil{out["last_network_time"]=t.UTC().Format(time.RFC3339)}
    }
   }
@@ -106,8 +107,14 @@ func updateMetadata(parent context.Context,c UpdateNetwork)(*http.Response,strin
   if e!=nil{return nil,name,e}
   req.Header.Set("Accept","application/vnd.github+json")
   req.Header.Set("User-Agent","HomeHub")
+  req.Header.Set("Cache-Control","no-cache, no-store")
+  req.Header.Set("Pragma","no-cache")
   resp,e:=client.Do(req)
-  if e==nil&&resp.StatusCode==200{return resp,name,nil}
+  if e==nil&&resp.StatusCode==200{
+   b,readErr:=io.ReadAll(io.LimitReader(resp.Body,(1<<20)+1));resp.Body.Close()
+   if readErr==nil&&len(b)<=1<<20&&validUpdateMetadata(b){resp.Body=io.NopCloser(bytes.NewReader(b));tr.CloseIdleConnections();return resp,name,nil}
+   e=errors.New("invalid release metadata")
+  }
   if resp!=nil{resp.Body.Close()}
   tr.CloseIdleConnections()
   last=e
@@ -115,4 +122,13 @@ func updateMetadata(parent context.Context,c UpdateNetwork)(*http.Response,strin
  }
  if last==nil{last=errors.New("release metadata unavailable")}
  return nil,"official",last
+}
+
+func validUpdateMetadata(b []byte)bool{
+ var v struct{
+  Tag string `json:"tag_name"`
+  Draft *bool `json:"draft"`
+  Prerelease *bool `json:"prerelease"`
+ }
+ return json.Unmarshal(b,&v)==nil&&v.Draft!=nil&&v.Prerelease!=nil&&!*v.Draft&&!*v.Prerelease&&validRelease(v.Tag)
 }

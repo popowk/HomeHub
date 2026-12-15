@@ -15,3 +15,8 @@ func TestUpdateNetworkConfig(t *testing.T){
  if e:=writeUpdateNetwork(dir,UpdateNetwork{});e!=nil{t.Fatal(e)}
  if got,e:=readUpdateNetwork(dir);e!=nil||got.Proxy!=""||got.Mirror!=""{t.Fatal("clear must override env",got,e)}
 }
+
+func TestUpdateMetadataValidation(t *testing.T){
+ for _,raw:=range []string{`<html>cached error</html>`,`{"tag_name":"v0.1.32"}`,`{"tag_name":"v0.1.32","draft":true,"prerelease":false}`,`{"tag_name":"evil","draft":false,"prerelease":false}`}{if validUpdateMetadata([]byte(raw)){t.Fatal("invalid metadata accepted")}}
+ if !validUpdateMetadata([]byte(`{"tag_name":"v0.1.32","draft":false,"prerelease":false}`)){t.Fatal("valid release rejected")}
+}

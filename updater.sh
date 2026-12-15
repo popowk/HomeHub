@@ -119,38 +119,62 @@ load_network(){
  fi
 }
 direct_fetch(){
- curl --proxy "" --noproxy "*" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 8 "$@" 2>/dev/null
+ curl --proxy "" --noproxy "*" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
 }
 proxy_fetch(){
- curl --proxy "$proxy" --noproxy "" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 8 "$@" 2>/dev/null
+ curl --proxy "$proxy" --noproxy "" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
 }
-official_fetch(){
- if [ -n "$proxy" ];then
-  if proxy_fetch "$@";then network_status proxy ok;return 0;fi
-  network_status proxy failed
- fi
- if direct_fetch "$@";then network_status official ok;return 0;fi
- network_status official failed;return 1
+metadata_route(){
+ route="$1"
+ fetch="$2"
+ meta=$("$fetch" --max-time 15 --max-filesize 1048576 -H 'Cache-Control: no-cache, no-store' -H 'Pragma: no-cache' -H 'Accept: application/vnd.github+json' https://api.github.com/repos/popowk/HomeHub/releases/latest) || { network_status "$route" failed;return 1; }
+ tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name | select(type=="string" and test("^v0\\.1\\.[0-9]+$"))') || { network_status "$route" invalid_response;return 1; }
+ network_status "$route" ok
+ return 0
+}
+release_metadata(){
+ # A 200 HTML error page or malformed JSON must not block fallback.
+ if [ -n "$proxy" ] && metadata_route proxy proxy_fetch;then return 0;fi
+ metadata_route official direct_fetch
+}
+checksum_route(){
+ route="$1";fetch="$2"
+ rm -f "$tmp/SHA256SUMS"
+ if "$fetch" --max-time 20 --max-filesize 65536 -H 'Cache-Control: no-cache' "$root/SHA256SUMS" -o "$tmp/SHA256SUMS";then
+  # Exactly one checksum for the requested architecture, with 64 hex digits.
+  expected=$(awk -v asset="$asset" '$2==asset && NF==2 && length($1)==64 && $1 !~ /[^0-9a-fA-F]/ {print tolower($1)}' "$tmp/SHA256SUMS")
+  if [ "${#expected}" -eq 64 ];then network_status "$route" ok;return 0;fi
+  network_status "$route" invalid_response
+ else network_status "$route" failed;fi
+ return 1
+}
+release_checksum(){
+ if [ -n "$proxy" ] && checksum_route proxy proxy_fetch;then return 0;fi
+ checksum_route official direct_fetch
 }
 verified_asset(){
- (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c - >/dev/null 2>&1)
+ actual=$(sha256sum "$tmp/$asset" | awk '{print $1}') || return 1
+ [ "$actual" = "$expected" ]
 }
 download_asset(){
  if [ -n "$mirror" ];then
-  if direct_fetch --max-time 150 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset";then
+  status downloading "$tag";network_status mirror downloading
+  if direct_fetch --max-time 120 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset";then
    if verified_asset;then network_status mirror ok;return 0;fi
    network_status mirror checksum_failed
   else network_status mirror failed;fi
   rm -f "$tmp/$asset"
  fi
  if [ -n "$proxy" ];then
-  if proxy_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+  status downloading "$tag";network_status proxy downloading
+  if proxy_fetch --max-time 150 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
    if verified_asset;then network_status proxy ok;return 0;fi
    network_status proxy checksum_failed
   else network_status proxy failed;fi
   rm -f "$tmp/$asset"
  fi
- if direct_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+ status downloading "$tag";network_status official downloading
+ if direct_fetch --max-time 150 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
   if verified_asset;then network_status official ok;return 0;fi
   network_status official checksum_failed
  else network_status official failed;fi
@@ -158,11 +182,10 @@ download_asset(){
 }
 check_update(){
  arch=$(uname -m)
- case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) return 0;; esac
+ case "$arch" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) return 0;; esac
  status checking
  load_network
- meta=$(official_fetch --max-time 20 --max-filesize 1048576 https://api.github.com/repos/popowk/HomeHub/releases/latest) || { status metadata_failed; return 0; }
- tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name') || { status metadata_failed; return 0; }
+ release_metadata || { status metadata_failed; return 0; }
  n=$(version_number "$tag"); old=$(version_number "$("$current" --version)")
  [ -n "$n" ] || { status metadata_failed; return 0; }
  [ "$n" -gt "${old:-0}" ] || { status no_update "$tag"; return 0; }
@@ -170,13 +193,15 @@ check_update(){
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
  asset="homehub-linux-$arch"
  root="https://github.com/popowk/HomeHub/releases/download/$tag"
- if official_fetch --max-time 25 --max-filesize 65536 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
+ status verifying "$tag"
+ if release_checksum &&
     download_asset &&
     chmod 700 "$tmp/$asset" &&
     [ "$("$tmp/$asset" --version)" = "$tag" ] &&
     { [ ! -f "$DATA/password.json" ] || [ "$("$tmp/$asset" --supports-web-password 2>/dev/null || true)" = 1 ]; }; then
   cp "$current" "$previous.new" && mv "$previous.new" "$previous" || { rm -rf "$tmp";return 0; }
   printf '%s\n' "$tag" > "$STATE/pending.tmp" && mv "$STATE/pending.tmp" "$STATE/pending" || { rm -rf "$tmp";return 0; }
+  status installing "$tag"
   stop_child
   if ! mv "$tmp/$asset" "$current"; then
    status download_failed "$tag"
