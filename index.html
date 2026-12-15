@@ -7,10 +7,11 @@
 .service-edit{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.service-edit label{display:grid;gap:5px;font-size:13px;color:var(--muted);min-width:0}.service-edit input,.service-edit select{font:inherit;min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}.service-edit .wide{grid-column:1/-1}.service-edit .diagactions{grid-column:1/-1}.service-edit button{padding:6px 10px}#editor{max-height:88dvh;overflow:auto}#serviceRows{margin:10px 0}.tile:hover,button:hover{border-color:var(--accent)}@media(max-width:520px){.service-edit{grid-template-columns:1fr}}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="diagnostics">诊断与更新</button><button id="settings">服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
-<nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a></div>
+<nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="remote" hidden>远程浏览器</button><button id="fullscreen">全屏</button><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a></div>
 <main id="workspace"><section id="overview" class="overview"><h2>家庭服务</h2><p>点击顶部标签切换，原页面状态会保留。状态由后端定期检测，不代表登录或嵌入成功。</p><p id="statusSummary" role="status">等待首次检测…</p><div class="cards" id="cards"></div></section></main>
-<dialog id="editor"><h2>服务设置</h2><p>direct：内网直连；prefix：上游支持 /p/ID/ 路径；strip：去除路径前缀后转发（仅兼容应用）。代理服务与 HomeHub 同源，仅启用自己完全信任的服务；不支持的网页请独立打开或使用 VPN。URL 仅允许私网 IP。</p><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>高级：JSON 导入导出</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>下载已保存配置</a><button id="exportJson">复制当前编辑内容到文本框</button><button id="importJson">从文本框导入</button></details></dialog>
+<dialog id="editor"><h2>服务设置</h2><p>direct：内网直连；prefix：上游支持 /p/ID/ 路径；strip：去除路径前缀后转发（仅兼容应用）。代理服务与 HomeHub 同源，仅启用自己完全信任的服务；不支持的网页请独立打开或使用 VPN。URL 仅允许私网 IP。</p><p>远程浏览器：选用群晖上独立部署的浏览器组件，需 HTTPS 和额外认证；不直接代理原管理网页。</p><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>高级：JSON 导入导出</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>下载已保存配置</a><button id="exportJson">复制当前编辑内容到文本框</button><button id="importJson">从文本框导入</button></details></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><p>可导出 ZIP 反馈。诊断只包含服务 ID、代理模式、状态码、响应耗时、错误类型和应用运行信息，不包含密码、Cookie、请求正文、内网 IP 或完整地址。服务 ID 仍可能识别设备，请分享前检查。</p><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><pre id="diagData" class="diagpre"></pre></dialog>
+<dialog id="remoteDialog"><h2>通过远程浏览器打开</h2><p>将下方地址复制到远程 Chromium 的地址栏。远程浏览器为共享的单管理员工作区，请勿在公共电脑保存登录状态。</p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">打开远程浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>服务连接测试</h2><p>由 HomeHub 后端向已配置地址发送一次不带认证的 GET 请求，不跟随跳转。仅用于判断网络及嵌入策略，不代表实际登录可用。</p><pre class="diagpre" id="probeResult"></pre><button id="probeClose">关闭</button></dialog>
 <script>
 const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map();
@@ -18,7 +19,7 @@ function address(s){return s.mode==='direct'?s.url:'/p/'+s.id+'/'}
 function select(id){active=id;const s=services.find(x=>x.id===id);$('overview').hidden=!!s;
  for(const [k,f] of frames)f.hidden=k!==id;
  if(s&&!frames.has(id)){const f=document.createElement('iframe');f.title=s.name;f.src=address(s);f.referrerPolicy='no-referrer';if(s.mode==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');$('workspace').append(f);frames.set(id,f)}
- $('address').textContent=s?s.name+' · '+address(s):'统一管理中心';$('external').hidden=!s;if(s)$('external').href=address(s);$('reload').disabled=!s;$('probe').disabled=!s;
+ $('address').textContent=s?s.name+' · '+address(s):'统一管理中心';$('external').hidden=!s;if(s)$('external').href=address(s);$('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser');
  for(const b of $('tabs').children)b.classList.toggle('active',b.dataset.id===id)}
 function button(s){const b=document.createElement('button');b.textContent=s.name;b.dataset.id=s.id;b.onclick=()=>select(s.id);return b}
 function render(){for(const f of frames.values())f.remove();frames.clear();$('tabs').replaceChildren(button({id:'',name:'总览'}));$('cards').replaceChildren();for(const s of services){$('tabs').append(button(s));const b=button(s);b.className='tile';const small=document.createElement('small');small.textContent=s.url+' · '+s.mode;b.append(small);const state=document.createElement('small');state.dataset.statusId=s.id;state.textContent='等待检测';b.append(state);$('cards').append(b)}select('');paintStatus()}
@@ -32,7 +33,7 @@ function editRows(){
   for(const key of ['id','name','url','mode']){
    const label=document.createElement('label');label.textContent=labels[key];if(key==='url'||key==='mode')label.className='wide';
    const field=document.createElement(key==='mode'?'select':'input');
-   if(key==='mode'){for(const [v,n] of [['direct','内网直连（默认）'],['strip','代理：去除路径前缀（仅可信服务）'],['prefix','代理：保留路径前缀（需上游支持）']]){const o=document.createElement('option');o.value=v;o.textContent=n;field.append(o)}}
+   if(key==='mode'){for(const [v,n] of [['direct','内网直连（默认）'],['strip','代理：去除路径前缀（仅可信服务）'],['prefix','代理：保留路径前缀（需上游支持）'],['browser','远程浏览器组件（HTTPS，单管理员）']]){const o=document.createElement('option');o.value=v;o.textContent=n;field.append(o)}}
    else{field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:2048;field.placeholder=key==='url'?'http://192.168.2.10:8080':''}
    field.value=s[key]||'';field.oninput=()=>s[key]=field.value;label.append(field);card.append(label)
   }
@@ -62,5 +63,12 @@ $('checkUpdate').onclick=async()=>{const b=$('checkUpdate');b.disabled=true;$('u
 $('applyUpdate').onclick=async()=>{if(!confirm('提交更新检查并安装可用新版？程序可能短暂重启。'))return;const b=$('applyUpdate');b.disabled=true;try{await fetchJSON('/api/update/request',{method:'POST'});$('updateResult').textContent='已提交给更新器，稍后可刷新诊断查看结果。'}catch(e){$('updateResult').textContent=e.message}finally{b.disabled=false}};
 $('probe').onclick=async()=>{if(!active)return;const id=active;$('probeResult').textContent='正在测试…';$('probeDialog').showModal();try{const d=await fetchJSON('/api/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});$('probeResult').textContent=JSON.stringify(d,null,2)}catch(e){$('probeResult').textContent=e.message}};
 $('probeClose').onclick=()=>$('probeDialog').close();
+$('remote').onclick=()=>{const s=services.find(x=>x.id===active);if(!s)return;$('remoteTarget').value=s.url;$('remoteNotice').textContent='';$('remoteDialog').showModal()};
+$('copyTarget').onclick=async()=>{try{await navigator.clipboard.writeText($('remoteTarget').value);$('remoteNotice').textContent='已复制，请在远程浏览器中粘贴。'}catch(e){$('remoteTarget').select();$('remoteNotice').textContent='请手动复制所选地址。'}};
+$('openBrowser').onclick=()=>{const b=services.find(s=>s.mode==='browser');$('remoteDialog').close();if(b)select(b.id)};
+$('closeRemote').onclick=()=>$('remoteDialog').close();
+$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen()}else{await document.documentElement.requestFullscreen()}}catch(e){$('address').textContent='浏览器不支持当前全屏操作'}};
+document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'退出全屏':'全屏'});
+
 load().catch(e=>{$('address').textContent=e.message});
 </script></body></html>

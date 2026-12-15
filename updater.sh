@@ -32,7 +32,7 @@ bundled=/usr/local/bin/homehub
 if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
-if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
+if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$current" "$previous";cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
 printf '1\n' > "$STATE/manual-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
@@ -44,9 +44,9 @@ check_update(){
  case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) return 0;; esac
  status checking
  meta=$(curl -fsS --connect-timeout 10 --max-time 30 https://api.github.com/repos/popowk/HomeHub/releases/latest) || { status metadata_failed; return 0; }
- tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name') || return 0
+ tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name') || { status metadata_failed; return 0; }
  n=$(version_number "$tag"); old=$(version_number "$("$current" --version)")
- [ -n "$n" ] || return 0
+ [ -n "$n" ] || { status metadata_failed; return 0; }
  [ "$n" -gt "${old:-0}" ] || { status no_update "$tag"; return 0; }
  [ "$(cat "$bad" 2>/dev/null || true)" != "$tag" ] || { status rejected "$tag"; return 0; }
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
@@ -59,7 +59,11 @@ check_update(){
     [ "$("$tmp/$asset" --version)" = "$tag" ]; then
   cp "$current" "$previous" || { rm -rf "$tmp";return 0; }
   stop_child
-  mv "$tmp/$asset" "$current"
+  if ! mv "$tmp/$asset" "$current"; then
+   status download_failed "$tag"
+   start "$current";healthy || { stop_child;exit 1; }
+   rm -rf "$tmp";return 0
+  fi
   start "$current"
   if healthy; then
    status updated "$tag"

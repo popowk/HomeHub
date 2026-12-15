@@ -61,7 +61,7 @@ func validate(ss []Service) error {
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
   ip,e:=netip.ParseAddr(u.Hostname())
   if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
-  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix" {return errors.New("invalid mode")}
+  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser" {return errors.New("invalid mode")}
   if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
   if len(s.URL)>2048||strings.ContainsAny(s.URL,"\r\n\t\\"){return errors.New("invalid target URL")}
  }
@@ -127,6 +127,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
+ if s.Mode=="browser"&&!a.secure{http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  target,_:=url.Parse(s.URL)
  base:="/p/"+s.ID
  start:=time.Now()
@@ -135,7 +136,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
-   if s.Mode=="strip"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
+   if s.Mode=="strip"||s.Mode=="browser"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
    pr.Out.URL.RawPath=""
    if r.URL.RawPath!=""{if s.Mode=="prefix"{pr.Out.URL.RawPath=r.URL.RawPath}else if strings.HasPrefix(r.URL.RawPath,base+"/"){pr.Out.URL.RawPath=strings.TrimPrefix(r.URL.RawPath,base)}}
    pr.Out.Header.Del("Authorization")
@@ -162,6 +163,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
    // An upstream must not clear every other application's browser state.
    resp.Header.Del("Clear-Site-Data")
+   // The browser gateway is explicitly opted in, but is not an origin boundary.
+   // Never remove the upstream frame or content security policy.
    return nil
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
