@@ -61,6 +61,7 @@ func validate(ss []Service) error {
   if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
   if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix" {return errors.New("invalid mode")}
   if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
+  if len(s.URL)>2048||strings.ContainsAny(s.URL,"\r\n\t\\"){return errors.New("invalid target URL")}
  }
  return nil
 }
@@ -115,6 +116,7 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  http.Redirect(w,r,"/",303)
 }
 func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
+ if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
  if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
  p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
@@ -130,9 +132,11 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    pr.SetURL(target)
    if s.Mode=="strip"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
    pr.Out.URL.RawPath=""
+   if r.URL.RawPath!=""{if s.Mode=="prefix"{pr.Out.URL.RawPath=r.URL.RawPath}else if strings.HasPrefix(r.URL.RawPath,base+"/"){pr.Out.URL.RawPath=strings.TrimPrefix(r.URL.RawPath,base)}}
    pr.Out.Header.Del("Authorization")
    pr.Out.Header.Del("Cookie")
-   for _,c:=range r.Cookies(){if c.Name!=cookieName{pr.Out.AddCookie(c)}}
+   for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
+   pr.Out.Header.Del("Forwarded")
    pr.SetXForwarded()
    if a.secure{pr.Out.Header.Set("X-Forwarded-Proto","https")}
    pr.Out.Header.Set("X-Forwarded-Prefix",base)
@@ -146,13 +150,13 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Set("Cache-Control","no-store")
    loc:=resp.Header.Get("Location")
    if loc!=""{
-    u,e:=url.Parse(loc);if e!=nil{return e}
-    if u.Host!="" {if !strings.EqualFold(u.Host,target.Host){return errors.New("external redirect denied")};u.Host="";u.Scheme=""}
-    if strings.HasPrefix(u.Path,"/")&&u.Path!=base&&!strings.HasPrefix(u.Path,base+"/"){u.Path=base+u.Path;u.RawPath=""}
-    resp.Header.Set("Location",u.String())
+    u,e:=rewriteLocation(loc,target,resp.Request.URL,base,s.Mode);if e!=nil{return e}
+    resp.Header.Set("Location",u)
    }
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
-   for _,c:=range cs{if c.Name==cookieName{continue};c.Domain="";c.Path=base+"/";c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   // An upstream must not clear every other application's browser state.
+   resp.Header.Del("Clear-Site-Data")
    return nil
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
@@ -167,6 +171,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Referrer-Policy","no-referrer")
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
+ if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
  if !a.authenticated(r){if r.URL.Path=="/"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"Login required",401)};return}
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
  w.Header().Set("X-Frame-Options","DENY")
@@ -186,6 +191,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
   if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
+ var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Unexpected trailing JSON",400);return}
   if e:=a.save(ss);e!=nil{http.Error(w,e.Error(),400);return}
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
