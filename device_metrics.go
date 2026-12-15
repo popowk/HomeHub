@@ -67,9 +67,16 @@ func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSampl
  for scanner.Scan(){
   line:=scanner.Text()
   if strings.HasPrefix(line,"#"){continue}
-  end:=strings.LastIndexByte(line,' ')
-  if end<1{continue}
-  name:=line[:end];n,e:=strconv.ParseFloat(line[end+1:],64)
+  // Standard exposition permits an optional timestamp after the value.
+  // Find the separator after the label block, whose quoted labels can contain spaces.
+  start:=0
+  if i:=strings.LastIndexByte(line,'}');i>=0{start=i+1}
+  pos:=strings.IndexAny(line[start:]," \t")
+  if pos<0{continue}
+  pos+=start
+  name:=line[:pos];fields:=strings.Fields(line[pos:])
+  if len(fields)<1||len(fields)>2{continue}
+  n,e:=strconv.ParseFloat(fields[0],64)
   if e!=nil||math.IsNaN(n)||math.IsInf(n,0)||n<0{continue}
   switch name{
   case "node_memory_MemTotal_bytes":v.MemoryTotal=&n
@@ -89,6 +96,8 @@ func parseNodeMetrics(r io.Reader,id string,now time.Time)(DeviceMetric,cpuSampl
   }
  }
  sample.cores=len(cores)
+ if v.MemoryAvailable!=nil&&v.MemoryTotal!=nil&&*v.MemoryAvailable>*v.MemoryTotal{v.MemoryAvailable=nil}
+ if v.RootAvailable!=nil&&v.RootSize!=nil&&*v.RootAvailable>*v.RootSize{v.RootAvailable=nil}
  if scanner.Err()!=nil{return v,sample,scanner.Err()}
  if v.MemoryTotal!=nil||v.RootSize!=nil||v.Load1!=nil||sample.cores>0||v.Uptime!=nil{v.State="ok"}
  return v,sample,nil

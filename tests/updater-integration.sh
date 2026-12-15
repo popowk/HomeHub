@@ -43,7 +43,7 @@ if [ -n "$proxy" ];then touch "$MOCK_ROOT/proxy-attempted";exit 1;fi
 case "$url" in
  https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";;
  http://127.0.0.1:8080/healthz) [ -f "$MOCK_ROOT/running" ];;
- https://api.github.com/*) cat "$MOCK_ROOT/release/meta";;
+ https://api.github.com/*) [ ! -f "$MOCK_ROOT/offline" ] || exit 1;cat "$MOCK_ROOT/release/meta";;
  */SHA256SUMS) cp "$MOCK_ROOT/release/SHA256SUMS" "$out";;
  */homehub-linux-*) cp "$MOCK_ROOT/release/asset" "$out";;
  *) exit 1;;
@@ -77,6 +77,11 @@ sh updater.sh >"$ROOT/log" 2>&1 & PID=$!
 i=0;while [ ! -f "$ROOT/running" ];do i=$((i+1));[ "$i" -lt 20 ]||{ cat "$ROOT/log";exit 1; };sleep 1;done
 [ "$(cat "$ROOT/running")" = v0.1.8 ]
 release v0.1.9 yes good
+touch "$ROOT/offline"
+touch "$ROOT/data/update/request"
+wait_state metadata_failed ""
+[ "$("$ROOT/data/update/homehub" --version)" = v0.1.8 ]
+rm -f "$ROOT/offline"
 touch "$ROOT/data/update/request"
 wait_state updated v0.1.9
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]

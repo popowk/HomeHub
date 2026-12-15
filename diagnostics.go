@@ -139,6 +139,7 @@ func (a *App) diagnosticReport() map[string]any{
  if a.file!=""{
   d:=filepath.Join(filepath.Dir(a.file),"update")
   if _,e:=os.Stat(filepath.Join(d,"previous"));e==nil{update["previous_binary"]=true}
+  if b,e:=os.ReadFile(filepath.Join(d,"retry-interval"));e==nil&&len(b)<32{if n,e:=strconv.Atoi(strings.TrimSpace(string(b)));e==nil&&n>=60&&n<=interval{update["next_check_interval_seconds"]=n}}
   if b,e:=os.ReadFile(filepath.Join(d,"rejected"));e==nil{tag:=strings.TrimSpace(string(b));if validRelease(tag){update["rejected_version"]=tag}}
   if b,e:=os.ReadFile(filepath.Join(d,"status.json"));e==nil&&len(b)<4096{
    var st struct{State string;Version string;Time string}

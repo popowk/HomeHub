@@ -67,7 +67,10 @@ restore_previous(){
 # Recover a replacement interrupted before its initial health check completed.
 if [ -f "$STATE/pending" ] && [ "${fresh_bundle:-0}" != 1 ]; then
  tag=$(cat "$STATE/pending")
- restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
+ running_tag=$("$current" --version 2>/dev/null || true)
+ if [ "$running_tag" = "$tag" ] || ! compatible "$current";then
+  restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
+ fi
  if [ -n "$(version_number "$tag")" ]; then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi
  rm -f "$STATE/pending"
 else status starting;fi
@@ -190,6 +193,8 @@ interval=${HOMEHUB_UPDATE_INTERVAL:-1800}
 case "$interval" in ''|*[!0-9]*) interval=1800;; esac
 [ "$interval" -ge 300 ] || interval=300
 elapsed=0
+next_interval="$interval"
+retry_interval=60
 while :; do
  sleep 10 & sleep_pid=$!;wait "$sleep_pid" || true;sleep_pid=""
  # During the first two minutes after a successful health check, a crash or
@@ -214,9 +219,23 @@ while :; do
   fi
  fi
  elapsed=$((elapsed+10))
+ run_check=0
  if [ -f "$STATE/request" ]; then
-  rm -f "$STATE/request"
+  rm -f "$STATE/request";run_check=1
+ elif [ "${HOMEHUB_AUTO_UPDATE:-1}" = 1 ] && [ "$elapsed" -ge "$next_interval" ]; then run_check=1;fi
+ if [ "$run_check" = 1 ];then
   elapsed=0
   check_update
- elif [ "${HOMEHUB_AUTO_UPDATE:-1}" = 1 ] && [ "$elapsed" -ge "$interval" ]; then elapsed=0;check_update;fi
+  state=$(jq -r '.state // ""' "$STATE/status.json" 2>/dev/null || true)
+  case "$state" in
+   metadata_failed|download_failed)
+    next_interval="$retry_interval"
+    [ "$next_interval" -le "$interval" ] || next_interval="$interval"
+    retry_interval=$((retry_interval*2))
+    [ "$retry_interval" -le "$interval" ] || retry_interval="$interval"
+    ;;
+   *) next_interval="$interval";retry_interval=60;;
+  esac
+  printf '%s\n' "$next_interval" > "$STATE/retry-interval.tmp" && mv "$STATE/retry-interval.tmp" "$STATE/retry-interval" || true
+ fi
 done
