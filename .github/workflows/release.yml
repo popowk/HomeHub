@@ -46,21 +46,29 @@ jobs:
       - name: Validate iKuai Compose and initialize root-owned mount
         run: |
           HOMEHUB_PASSWORD=1 HOMEHUB_HOST_DATA=/tmp/homehub-ci-data docker compose -f compose.ikuai4.yaml config >/dev/null
-          mkdir -p /tmp/homehub-ci-data
-          chmod 700 /tmp/homehub-ci-data
-          touch /tmp/homehub-ci-data/permission-fixture
+          sudo install -d -m 0700 -o root -g root /tmp/homehub-ci-data
+          sudo touch /tmp/homehub-ci-data/permission-fixture
+          sudo chmod 0600 /tmp/homehub-ci-data/permission-fixture
           docker run -d --name homehub-permissions --user 0:0 --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges -v /tmp/homehub-ci-data:/data -p 127.0.0.1:18099:8080 -e HOMEHUB_PASSWORD=1 -e HOMEHUB_INSECURE_HTTP=1 -e HOMEHUB_AUTO_UPDATE=0 homehub-test
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18099/healthz && break; sleep 2; done
           curl -fsS http://127.0.0.1:18099/healthz
-          test "$(stat -c %u /tmp/homehub-ci-data/permission-fixture)" = 10001
-          docker exec --user 10001:10001 homehub-permissions sh -c 'test -w /data && grep -q "^Uid:[[:space:]]*10001" /proc/1/status'
+          test "$(sudo stat -c '%u:%g:%a' /tmp/homehub-ci-data)" = 10001:10001:700
+          test "$(sudo stat -c '%u:%g:%a' /tmp/homehub-ci-data/permission-fixture)" = 10001:10001:600
+          docker exec --user 10001:10001 homehub-permissions sh -c 'test -w /data && test -w /data/permission-fixture && grep -q "^Uid:[[:space:]]*10001" /proc/1/status'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:18099' -c /tmp/homehub-permissions-cookie -d 'password=1' http://127.0.0.1:18099/login)" = 303
+          curl -fsS -b /tmp/homehub-permissions-cookie http://127.0.0.1:18099/api/config >/dev/null
       - name: Native browser login regression (Chromium Firefox WebKit)
         run: |
           npm install --no-save --no-package-lock playwright@1.52.0
           npx playwright install --with-deps chromium firefox webkit
           node tests/browser-login.cjs
       - if: always()
-        run: docker logs homehub-test || true
+        run: |
+          docker logs homehub-test || true
+          docker logs homehub-permissions || true
+          docker rm -fv homehub-test homehub-permissions || true
+          sudo rm -rf /tmp/homehub-ci-data
+          rm -f /tmp/homehub-ci-cookie /tmp/homehub-permissions-cookie /tmp/homehub-ci-diagnostics.zip
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
