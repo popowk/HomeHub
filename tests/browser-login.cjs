@@ -21,6 +21,17 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert(cookies.some(c=>c.name==='homehub_session'&&c.httpOnly&&!c.secure));
    await page.goto(url+'/login');
    await page.waitForURL(url+'/');
+   // Simulate a restart/503 during initial configuration load. A temporary
+   // server failure is not a revoked login session.
+   const unavailable=async route=>route.fulfill({status:503,contentType:'text/plain',body:'unavailable'});
+   await page.route('**/api/config',unavailable);
+   await page.reload();
+   await page.locator('#connectionNotice').waitFor({state:'visible'});
+   assert.equal(new URL(page.url()).pathname,'/');
+   await page.unroute('**/api/config',unavailable);
+   await page.locator('#retryConnection').click();
+   await page.locator('#connectionNotice').waitFor({state:'hidden'});
+   await page.locator('#openSettings:not([disabled])').waitFor();
    // Browser form logout must also work with the homepage referrer policy.
    await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
    assert.equal((await context.request.get(url+'/api/config')).status(),401);

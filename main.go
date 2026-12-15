@@ -239,6 +239,8 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ if a.origin!=""&&normalizedOrigin(a.origin,false)==""{log.Print("HOMEHUB_ORIGIN 格式无效，应为 http(s)://主机[:端口]；登录将拒绝错误来源");a.event("auth_config_warning","",0,0,"invalid_origin")}
+ if a.origin!=""&&normalizedOrigin(a.origin,false)!=""&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")&&a.secure{log.Print("HOMEHUB_ORIGIN 为 HTTP，但安全 Cookie 已启用；请检查 HTTPS 反代或局域网 HTTP 配置");a.event("auth_config_warning","",0,0,"http_secure_cookie_mismatch")}
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  if e:=a.initSessionState();e!=nil{log.Fatal("Unable to initialize persistent sessions; check /data permissions and session-state.json")}
  b,e:=os.ReadFile(a.file)

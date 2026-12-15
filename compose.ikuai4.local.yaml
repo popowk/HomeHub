@@ -1,0 +1,31 @@
+# iKuai 4.0: for Compose projects restricting host paths to their base directory.
+# Keep ./data within the chosen project folder; change the example password before starting.
+services:
+  homehub:
+    image: ghcr.io/popowk/homehub:latest
+    container_name: homehub
+    restart: unless-stopped
+    ports:
+      - "8098:8080"
+    environment:
+      HOMEHUB_PASSWORD: "change-this-password"
+      HOMEHUB_INSECURE_HTTP: "1"
+      HOMEHUB_ORIGIN: ""
+      HOMEHUB_AUTO_UPDATE: "1"
+      HOMEHUB_UPDATE_INTERVAL: "1800"
+      HOMEHUB_PERSIST_SESSIONS: "1"
+      TZ: Asia/Shanghai
+    volumes:
+      - "./data:/data"
+    user: "0:0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m

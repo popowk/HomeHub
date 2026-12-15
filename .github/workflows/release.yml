@@ -47,6 +47,7 @@ jobs:
       - name: Validate iKuai Compose and initialize root-owned mount
         run: |
           HOMEHUB_PASSWORD=1 HOMEHUB_HOST_DATA=/tmp/homehub-ci-data docker compose -f compose.ikuai4.yaml config >/dev/null
+          docker compose -f compose.ikuai4.local.yaml config >/dev/null
           sudo install -d -m 0700 -o root -g root /tmp/homehub-ci-data
           sudo touch /tmp/homehub-ci-data/permission-fixture
           sudo chmod 0600 /tmp/homehub-ci-data/permission-fixture

@@ -146,3 +146,9 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ### 登录 P0 回归验证
 
 登录表单及主页的 Referrer-Policy 为 same-origin，避免 no-referrer 与原生 POST 表单 Origin 校验冲突。明确 `Origin: null` 仍拒绝并提供中文排查提示，不放宽跨站限制。CI 使用 Chromium、Firefox、WebKit 原生表单提交、错误密码、已登录跳转和退出测试；另执行 HTTP Origin/Referer/Fetch Metadata、Cookie 失效、进程重启会话恢复及挂载目录权限测试。启动健康检查只输出等待、通过、提前退出或超时及尝试次数，并写入脱敏诊断报告。爱快具体固件仍需实际部署验证。
+
+## 局域网部署与断网页面恢复
+
+如果爱快 Compose 限制挂载目录必须位于项目基础目录内，可尝试 `compose.ikuai4.local.yaml`：仅使用 `./data:/data`、不依赖 .env，部署前修改示例密码，确认 data 是独立专用目录；保留现有配置时应选择原数据目录而不是创建空卷。默认仍使用 GHCR，Docker Hub 同步成功后也可手动替换镜像来源。标准 Compose 格式加入 CI 检查，爱快实际固件是否接受相对路径及 capability 字段仍需实机确认。
+
+网页区分 401 会话失效、403 来源或权限校验以及暂时网络/503 错误。首次读取配置失败时显示重试提示而不是跳转登录（明确401除外）；已打开页面发生短暂断网或热更新时保留 iframe 和编辑状态，30秒轮询、浏览器 online 事件或手动重试恢复状态，不自动重放写入请求。会话过期后显式提示重新登录。登录页显示当前 HTTP/HTTPS Cookie 模式；启动及认证诊断额外报告 Origin 格式错误和 HTTP/Secure Cookie 不匹配，不输出地址原文。

@@ -7,8 +7,10 @@
 .service-edit{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.service-edit label{display:grid;gap:5px;font-size:13px;color:var(--muted);min-width:0}.service-edit input,.service-edit select{font:inherit;min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}.service-edit .wide{grid-column:1/-1}.service-edit .diagactions{grid-column:1/-1}.service-edit button{padding:6px 10px}#editor{max-height:88dvh;overflow:auto}#serviceRows{margin:10px 0}.tile:hover,button:hover{border-color:var(--accent)}@media(max-width:520px){.service-edit{grid-template-columns:1fr}}
 .group-title{grid-column:1/-1;margin:12px 0 0;font-size:14px;color:var(--muted)}.service-icon{margin-right:6px}.split-view{display:flex;gap:6px}.split-view iframe:not([hidden]){width:50%;flex:1;min-width:0}.split-view #overview{display:none}.split-view iframe[hidden]{display:none}#splitPicker{max-width:90vw}.bar{overflow-wrap:anywhere}nav button{max-width:200px;overflow:hidden;text-overflow:ellipsis} @media(max-width:650px){.split-view{flex-direction:column}.split-view iframe:not([hidden]){width:100%;height:50%;min-height:0}}
 .settings-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.settings-menu button{text-align:left;white-space:normal;padding:14px}.settings-menu small{display:block;margin-top:5px;color:var(--muted);font-weight:400;line-height:1.4}@media(max-width:540px){.settings-menu{grid-template-columns:1fr}}
+.connection-notice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}.connection-notice span{flex:1;min-width:160px}
 </style></head><body>
-<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openSettings">设置</button><button id="diagnostics">诊断与更新</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
+<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openSettings" disabled>设置</button><button id="diagnostics">诊断与更新</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
+<div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="switchRoute" hidden>切换访问方式</button><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="probe">测试连接</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a></div>
 <main id="workspace"><section id="overview" class="overview"><h2>家庭服务</h2><p>点击顶部标签切换，原页面状态会保留。状态由后端定期检测，不代表登录或嵌入成功。</p><p id="proxyPolicy" hidden>共享路径代理已关闭。所有设备仅使用内网直连，外部请经 VPN 访问。</p><p id="statusSummary" role="status">等待首次检测…</p><p id="resourceSummary" class="resource-summary">读取 HomeHub 资源状态…</p><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu"><h2>设置</h2><p>统一管理服务、运行参数和登录安全。</p><div class="settings-menu"><button id="menuServices"><strong>服务管理</strong><small>地址、访问模式、分组、排序、备份</small></button><button id="menuRuntime"><strong>运行设置</strong><small>后台监控、日志与异常通知</small></button><button id="menuSecurity"><strong>登录与安全</strong><small>可选双重认证、会话管理</small></button><button id="menuNetwork"><strong>下载与更新加速</strong><small>代理、镜像、官方线路回退</small></button><button id="menuMetrics"><strong>设备资源监控</strong><small>CPU、内存、磁盘指标接口</small></button></div><p><button id="closeSettings">关闭</button></p></dialog>
@@ -39,7 +41,22 @@ function select(id){active=id;const s=services.find(x=>x.id===id);if(!s||seconda
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
 function button(s){const b=document.createElement('button');b.textContent=s.id?serviceIcon(s)+' '+s.name:s.name;b.dataset.id=s.id;b.onclick=()=>select(s.id);return b}
 function render(){secondary='';for(const f of frames.values())f.remove();frames.clear();$('tabs').replaceChildren(button({id:'',name:'总览'}));$('cards').replaceChildren();const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}for(const [group,items] of groups){const h=document.createElement('h3');h.className='group-title';h.textContent=group;$('cards').append(h);for(const s of items){const b=button(s);b.className='tile';const small=document.createElement('small');small.textContent=s.url+' · '+s.mode;b.append(small);const state=document.createElement('small');state.dataset.statusId=s.id;state.textContent='等待检测';b.append(state);const metrics=document.createElement('small');metrics.dataset.metricsId=s.id;b.append(metrics);$('cards').append(b)}}select('');paintStatus()}
-async function load(){const r=await fetch('/api/config');if(!r.ok){location.href='/login';return}const d=await r.json();services=d.services;sharedProxyDisabled=!!d.shared_proxy_disabled;$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();routes.clear();render();refreshStatus()}
+let configLoaded=false,loadingConfig=false;
+function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
+function clearConnection(){$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
+async function load(){
+ if(loadingConfig)return;
+ loadingConfig=true;
+ try{
+  const d=await fetchJSON('/api/config');
+  if(!Array.isArray(d.services))throw Error('配置响应异常');
+  services=d.services;sharedProxyDisabled=!!d.shared_proxy_disabled;$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();routes.clear();render();configLoaded=true;$('openSettings').disabled=false;clearConnection();
+ }catch(e){
+  if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
+  showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
+ }finally{loadingConfig=false}
+ if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
+}
 let draft=[];
 const labels={id:'服务 ID（英文小写）',name:'显示名称',url:'内网地址',mode:'访问模式',group:'服务分组（可选）'};
 function editRows(){
@@ -76,10 +93,19 @@ $('split').onclick=()=>{if(secondary){secondary='';select(active);return}const r
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
-async function fetchJSON(path,options){const r=await fetch(path,options);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+async function fetchJSON(path,options){
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
+ try{
+  const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+  if(!r.ok){const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;throw e}
+  return await r.json()
+ }catch(e){if(e.name==='AbortError')throw Error('连接超时，请重试');if(e instanceof TypeError)throw Error('网络连接失败，请重试');throw e}
+ finally{clearTimeout(timeout)}
+}
 function paintStatus(){const labels={reachable:'可连接',restricted:'需要认证或受限',degraded:'服务异常',unreachable:'连接失败',unknown:'等待检测',disabled:'监控已关闭'};let online=0;for(const s of services){const x=statusMap.get(s.id);if(x?.state==='reachable')online++}for(const node of document.querySelectorAll('[data-status-id]')){const x=statusMap.get(node.dataset.statusId);node.textContent=x?labels[x.state]+(x.probe?.status?' · HTTP '+x.probe.status:'')+(x.probe?.duration_ms?' · '+x.probe.duration_ms+'ms':'')+(x.checked_at?' · '+new Date(x.checked_at).toLocaleTimeString():''):'等待检测';node.style.color=x?.state==='reachable'?'#169653':x?.state==='unreachable'?'#d04747':''}$('statusSummary').textContent='服务 '+services.length+' 项 · 可连接 '+online+' 项（其他状态见卡片）'}
-let polling=false;async function refreshStatus(){if(polling||document.hidden)return;polling=true;try{const data=await fetchJSON('/api/status');statusMap=new Map(data.map(x=>[x.id,x]));paintStatus();refreshResources();refreshDeviceMetrics()}catch(e){$('statusSummary').textContent='状态读取失败：'+e.message}finally{polling=false}}
-setInterval(refreshStatus,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStatus()});
+let polling=false;async function refreshStatus(){if(polling||document.hidden)return;if(!configLoaded){await load();return}polling=true;try{const data=await fetchJSON('/api/status');statusMap=new Map(data.map(x=>[x.id,x]));paintStatus();clearConnection();refreshResources();refreshDeviceMetrics()}catch(e){showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)}finally{polling=false}}
+$('retryConnection').onclick=()=>{if(configLoaded)refreshStatus();else load()};
+setInterval(refreshStatus,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStatus()});window.addEventListener('online',refreshStatus);
 async function refreshDeviceMetrics(){try{deviceMetricsMap=await fetchJSON('/api/device-metrics');for(const node of document.querySelectorAll('[data-metrics-id]')){const d=deviceMetricsMap[node.dataset.metricsId];if(!d){node.textContent='';continue}if(d.state!=='ok'){node.textContent='设备指标暂不可用';continue}const values=[];if(typeof d.cpu_percent==='number')values.push('CPU '+d.cpu_percent.toFixed(1)+'%');if(d.memory_total_bytes>0&&typeof d.memory_available_bytes==='number')values.push('内存 '+(100*(1-d.memory_available_bytes/d.memory_total_bytes)).toFixed(1)+'%');if(d.root_size_bytes>0&&typeof d.root_available_bytes==='number')values.push('根分区 '+(100*(1-d.root_available_bytes/d.root_size_bytes)).toFixed(1)+'%');if(typeof d.load_1==='number')values.push('负载 '+d.load_1.toFixed(2));node.textContent=values.join(' · ')||'指标在线'}}catch(e){for(const node of document.querySelectorAll('[data-metrics-id]'))node.textContent=''}}
 function mib(n){return typeof n==='number'?(n/1048576).toFixed(1)+' MB':'—'}
 async function refreshResources(){try{const d=await fetchJSON('/api/resources');$('resourceSummary').textContent='HomeHub 进程内存 '+mib(d.process_rss_bytes)+' · 容器内存 '+mib(d.container_memory_bytes)+' · 数据盘剩余 '+(typeof d.data_filesystem_free_bytes==='number'?(d.data_filesystem_free_bytes/1073741824).toFixed(1)+' GB':'—')}catch(e){$('resourceSummary').textContent='资源状态暂不可用'}}
@@ -121,5 +147,5 @@ $('menuMetrics').onclick=async()=>{$('settingsMenu').close();$('metricsDialog').
 $('metricsClose').onclick=()=>$('metricsDialog').close();
 $('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>8){$('metricsMessage').textContent='最多8个设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(targets)});$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};
 for(const [from,to] of [['menuServices','settings'],['menuRuntime','runtimeSettings'],['menuSecurity','security'],['menuNetwork','networkSettings']]){$(from).onclick=()=>{$('settingsMenu').close();$(to).click()}}
-load().catch(e=>{$('address').textContent=e.message});
+load();
 </script></body></html>
