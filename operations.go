@@ -38,6 +38,7 @@ func (a *App) monitorSnapshot() []serviceState{
  out:=make([]serviceState,0,len(ss))
  for _,s:=range ss{
   x:=serviceState{ID:s.ID,State:"unknown",Probe:Probe{Service:s.ID}}
+  if !a.getRuntimeConfig().MonitorEnabled{x.State="disabled";out=append(out,x);continue}
   if m,ok:=a.monitor[s.ID];ok&&m.Target==s{
    x.State=probeState(m.Result);x.Probe=m.Result;x.CheckedAt=m.CheckedAt
   }
@@ -73,8 +74,14 @@ func (a *App) monitorLoop(){
  for{
   // Max 4 concurrent requests; no overlapping rounds. Large configurations may
   // take longer than one minute; the interval starts after each round.
-  ctx,cancel:=context.WithTimeout(context.Background(),150*time.Second)
-  a.monitorRound(ctx);cancel();time.Sleep(time.Minute)
+  config:=a.getRuntimeConfig()
+  if config.MonitorEnabled{ctx,cancel:=context.WithTimeout(context.Background(),150*time.Second);a.monitorRound(ctx);cancel()}
+  // Re-read settings while waiting, so disabling or shortening the interval takes effect promptly.
+  started:=time.Now()
+  for time.Since(started)<time.Duration(a.getRuntimeConfig().MonitorSeconds)*time.Second{
+   time.Sleep(5*time.Second)
+   if a.getRuntimeConfig().MonitorEnabled!=config.MonitorEnabled{break}
+  }
  }
 }
 func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){

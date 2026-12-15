@@ -42,6 +42,11 @@ type App struct {
  services []Service
  monitorMu sync.RWMutex
  monitor map[string]monitorEntry
+ runtimeMu sync.RWMutex
+ runtimeConfig RuntimeConfig
+ runtimeReady bool
+ proxyMu sync.Mutex
+ proxyStats map[string]ProxyCounter
  file string
  password [32]byte
  key []byte
@@ -163,7 +168,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   ModifyResponse:func(resp *http.Response)error{
    probe:=Probe{};inspectHeaders(&probe,resp.Header,target)
    detail:="frame="+probe.FrameOptions;if probe.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if probe.Redirect!=""{detail+=";redirect="+probe.Redirect};if probe.AuthChallenge{detail+=";auth_challenge"}
-   a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)
+   a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
+   if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
    resp.Header.Set("Cache-Control","no-store")
@@ -180,7 +186,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    // Never remove the upstream frame or content security policy.
    return nil
   },
-  ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
+  ErrorHandler:func(w http.ResponseWriter,r *http.Request,e error){a.recordProxy(s.ID,502,time.Since(start),true);a.event("proxy_error",s.ID,502,time.Since(start),errorClass(e));log.Printf("proxy %s: %s",s.ID,errorClass(e));http.Error(w,"Upstream unavailable or incompatible",502)},
  }
  // No connection pooling across dynamically configured targets.
  defer rp.Transport.(*http.Transport).CloseIdleConnections()
@@ -205,6 +211,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
  case "/api/probe":a.probe(w,r)
  case "/api/status":a.serviceStatus(w,r)
+ case "/api/runtime":a.runtimeSettings(w,r)
+ case "/api/resources":a.resources(w,r)
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/config/backups":a.listBackups(w,r)
  case "/api/config/backup":a.readBackup(w,r)
@@ -243,6 +251,7 @@ func main(){
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
+ if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  go a.monitorLoop()
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
