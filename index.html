@@ -27,7 +27,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <dialog id="metricsDialog"><h2>资源监控</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="runtimeDialog"><h2>运行设置</h2><label><input id="monitorEnabled" type="checkbox"> 服务监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 详细日志</label><p id="runtimeMessage" role="status"></p><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
 <dialog id="securityDialog"><h2>登录与安全</h2><p id="securitySummary" role="status">读取中…</p><details class="help"><summary>安全说明</summary><p>密码非空即可，公网请使用强密码。可在 HTTPS 模式下设置 HOMEHUB_TOTP_SECRET（Base32）启用双重认证。注销所有会话会取消 HomeHub 代理请求，不影响设备独立登录。</p></details><details id="passwordDetails" hidden><summary>修改登录密码</summary><p><label>当前密码 <input id="currentPassword" type="password" autocomplete="current-password"></label></p><p><label>新密码 <input id="nextPassword" type="password" autocomplete="new-password"></label></p><p id="passwordOTPRow" hidden><label>动态验证码 <input id="passwordOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="changePassword">保存密码</button><p id="passwordMessage" role="status"></p></details><div class="diagactions"><button id="logoutAll">注销所有会话</button><button id="securityClose">关闭</button></div></dialog>
-<dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部服务</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
+<dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><button id="logsClear">清理日志</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部服务</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="networkSettings">下载加速设置</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><p id="updateStage" role="status"></p><details class="help"><summary>运行详情</summary><pre id="diagData" class="diagpre"></pre></details><details class="help"><summary>导出说明</summary><p>诊断已过滤密码、Cookie、请求正文和内网地址，但服务 ID 可能识别设备，分享前请检查。</p></details></dialog>
 <dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
@@ -187,7 +187,7 @@ $('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const i
 for(const [from,to] of [['menuServices','settings'],['menuRuntime','runtimeSettings'],['menuSecurity','security'],['menuNetwork','networkSettings']]){$(from).onclick=()=>{$('settingsMenu').close();$(to).click()}}
 load();
 
-let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logEvents=[],captureStatusLoaded=false;
+let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logsClearing=false,logEvents=[],captureStatusLoaded=false;
 function recordBrowser(kind,service,detail,status=0){
  if(!captureEnabled)return;
  if(service&&!services.some(s=>s.id===service))service='';
@@ -216,7 +216,7 @@ function captureFrame(f,id,route){
  });
 }
 async function flushBrowser(){
- if(!captureEnabled||browserSending||!browserQueue.length)return;
+ if(!captureEnabled||browserSending||logsClearing||!browserQueue.length)return;
  browserSending=true;const batch=browserQueue.splice(0,24);
  try{const r=await fetch('/api/diagnostics/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(batch)});
   if(!r.ok){if(r.status===409){captureEnabled=false;browserQueue=[];$('logCapture').checked=false;}else if(r.status>=500||r.status===429)browserQueue=batch.concat(browserQueue).slice(-120);else if(r.status===401){captureEnabled=false;browserQueue=[];}}
@@ -240,12 +240,25 @@ function paintLogs(){
  root.replaceChildren(fragment)
 }
 async function refreshLogs(){
- if(logsLoading)return;logsLoading=true;
- try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');logEvents=d.events||[];paintLogs();$('logsState').textContent='详细日志'+(captureEnabled?'已开启':'已关闭')+' · 最近 '+logEvents.length+' 条'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false}
+ if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
+ try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');logEvents=d.events||[];paintLogs();$('logsState').textContent='详细日志'+(captureEnabled?'已开启':'已关闭')+' · 最近 '+logEvents.length+' 条'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
 }
 $('openLogs').onclick=async()=>{const s=$('logService');s.replaceChildren(new Option('全部服务',''));for(const x of services)s.add(new Option(x.name,x.id));if(active)s.value=active;$('logSearch').value='';$('logsDialog').showModal();await readCaptureSetting();refreshLogs()};
 $('logsClose').onclick=()=>$('logsDialog').close();
 $('logsRefresh').onclick=refreshLogs;
+$('logsClear').onclick=async()=>{
+ if(logsLoading||logsClearing)return;
+ if(!confirm('清空 HomeHub 及轮转历史日志？此操作不可撤销，不影响配置和登录。'))return;
+ logsClearing=true;$('logsClear').disabled=true;$('logsRefresh').disabled=true;$('reportIssueButton').disabled=true;
+ try{
+  // Prevent a queued browser upload from restoring events just deleted.
+  const deadline=Date.now()+5000;while(browserSending&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
+  if(browserSending)throw Error('日志仍在上传，请重试。');
+  await fetchJSON('/api/diagnostics/clear',{method:'POST'});
+  browserQueue=[];logEvents=[];paintLogs();$('logsState').textContent='日志已清理。';
+ }catch(e){$('logsState').textContent=e.message}
+ finally{logsClearing=false;$('logsClear').disabled=false;$('logsRefresh').disabled=false;$('reportIssueButton').disabled=false}
+};
 $('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;$('logSearch').oninput=paintLogs;$('overviewManage').onclick=()=>$('settings').click();
 $('logCapture').onchange=async()=>{const wanted=$('logCapture').checked;$('logCapture').disabled=true;try{const c=await fetchJSON('/api/runtime');await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c,verbose_proxy:wanted})});captureEnabled=wanted;if(wanted)recordBrowser('capture','','enabled');else browserQueue=[];await refreshLogs()}catch(e){$('logCapture').checked=captureEnabled;$('logsState').textContent=e.message}finally{$('logCapture').disabled=false}};
 $('reportIssueButton').onclick=async()=>{if(!captureEnabled){$('logsState').textContent='请先开启详细日志。';return}recordBrowser('user_report',$('logService').value||active,$('reportIssue').value);await refreshLogs()};

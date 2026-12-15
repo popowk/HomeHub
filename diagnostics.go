@@ -61,6 +61,24 @@ func (a *App) recentEvents() []Event {
  if len(out)>500 {out=out[len(out)-500:]}
  return out
 }
+// Only clear HomeHub's own bounded diagnostic event history. Preserve configuration,
+// sessions, update metadata, notification queues, and all device logs.
+func (a *App) clearDiagnostics(w http.ResponseWriter,r *http.Request){
+ if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
+ if !a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if a.file==""{http.Error(w,"Diagnostics unavailable",503);return}
+ diagMu.Lock()
+ defer diagMu.Unlock()
+ base:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ // Remove the rotated history first; never touch an arbitrary client path.
+ for _,p:=range []string{base+".1",base}{
+  if err:=os.Remove(p);err!=nil&&!os.IsNotExist(err){
+   http.Error(w,"Unable to completely clear diagnostic history",500);return
+  }
+ }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(map[string]bool{"cleared":true})
+}
 func errorClass(e error) string {
  if e==nil{return ""}
  if errors.Is(e,context.DeadlineExceeded){return "timeout"}

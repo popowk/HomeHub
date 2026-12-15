@@ -206,6 +206,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Write(index)
  case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
  case "/api/diagnostics/browser":a.browserDiagnostics(w,r)
+ case "/api/diagnostics/clear":a.clearDiagnostics(w,r)
  case "/api/probe":a.probe(w,r)
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)

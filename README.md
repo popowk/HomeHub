@@ -198,3 +198,5 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ### 单域名浏览器代理试验
 
 新增 `remote-browser.pilot.compose.yaml`，通过固定目标的独立 Chromium 工作区验证爱快、OpenWrt、群晖原生登录。先试一个设备，需 HTTPS、独立认证、可信网络 ACL 和经过审查的浏览器沙箱配置。详细研究、限制和原生流式集成计划见 [单域名方案](docs/single-origin-browser-proxy.md)。目前为试验配置，尚未在实际 NAS 启动或验证设备登录。
+
+详细日志新增「清理日志」：经确认后仅删除 HomeHub 的 diagnostics.jsonl 和轮转历史 .1，不影响设备配置、会话、更新及通知队列。需要有效登录和同源 POST；新事件仍会正常记录。容器 stdout/stderr 由 Docker 日志驱动独立管理，不在此清理范围内。
