@@ -186,3 +186,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ### 界面统一优化
 
 保留顶部横向设备导航，常用操作独立显示，分屏/全屏/后台页面/远程浏览器归入更多。设备总览按可达、异常或受限、未检测状态汇总，卡片提供进入设备与独立打开两种入口。统一系统深浅主题、表单、按钮、弹窗和移动端布局。详细日志使用可滚动表格、服务/类型/异常筛选与关键词搜索。修复详细日志 HTTP 测试来源配置，未放宽真实来源校验。
+
+### 代理登录排查
+
+代理默认 Referrer-Policy 改为 same-origin，避免 HomeHub 自身默认 no-referrer 导致原生 POST 表单 Origin:null；保留上游明确声明的 Referrer-Policy、CSP 和 X-Frame-Options。Origin:null 仍拒绝。详细日志增加 proxy_login_trace（方法、收到/设置 Cookie 数量、JS 可读 Cookie 数量、安全属性、跳转及策略）与 proxy_path_escape（请求离开服务前缀），不记录密码、Cookie 名称和值、令牌、原始路径或正文。绝对根路径、JS 直接操作 Cookie、设备本身 iframe 限制、认证跳转等仍可能不兼容路径代理；不将根路径按 Referer 自动转发，也不关闭上游安全限制。可先从原始地址独立登录定位。

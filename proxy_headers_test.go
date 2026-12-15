@@ -1,5 +1,5 @@
 package main
-import("net/http";"net/http/httptest";"net/url";"testing")
+import("path/filepath";"net/http";"net/http/httptest";"net/url";"testing")
 func TestUpstreamHeaders(t *testing.T){
  r:=httptest.NewRequest("POST","https://hub.example/p/nas/webman/index",nil)
  r.Header.Set("Origin","https://hub.example")
@@ -30,4 +30,11 @@ func TestProxyDefaultPortNormalization(t *testing.T){
  h:=r.Header.Clone();u,_:=url.Parse("http://192.168.2.5:5000")
  adaptUpstreamHeaders(h,u,"/p/nas","strip",r)
  if h.Get("Origin")!="http://192.168.2.5:5000"||h.Get("Referer")!="http://192.168.2.5:5000/index"{t.Fatal(h)}
+}
+
+func TestProxyPathEscapeTrace(t *testing.T){
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),origin:"http://hub",services:[]Service{{"nas","NAS","http://192.168.2.5:5000","strip",""}}}
+ r:=httptest.NewRequest("POST","http://hub/webapi/auth.cgi?password=secret",nil);r.Header.Set("Referer","http://hub/p/nas/webman/index?token=private")
+ a.proxyPathDiagnostic(r)
+ es:=a.recentEvents();if len(es)!=1||es[0].Kind!="proxy_path_escape"||es[0].Service!="nas"||es[0].Detail!="request_left_service_prefix"{t.Fatal(es)}
 }

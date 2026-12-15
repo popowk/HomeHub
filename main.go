@@ -130,6 +130,9 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
  target,_:=url.Parse(s.URL)
  base:="/p/"+s.ID
+ // A blanket no-referrer policy makes some native POST forms send Origin:null.
+ // Use same-origin only as the default; an explicit upstream policy remains authoritative.
+ w.Header().Set("Referrer-Policy","same-origin")
  start:=time.Now()
  rp:=&httputil.ReverseProxy{
   Transport:a.transportFor(s),
@@ -148,6 +151,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    pr.Out.Header.Set("X-Forwarded-Prefix",base)
   },
   ModifyResponse:func(resp *http.Response)error{
+   if len(resp.Header.Values("Referrer-Policy"))>0{w.Header().Del("Referrer-Policy")}
    probe:=Probe{};inspectHeaders(&probe,resp.Header,target)
    detail:="frame="+probe.FrameOptions;if probe.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if probe.Redirect!=""{detail+=";redirect="+probe.Redirect};if probe.AuthChallenge{detail+=";auth_challenge"}
 
@@ -160,6 +164,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
     resp.Header.Set("Location",u)
    }
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
+   if a.getRuntimeConfig().VerboseProxy{a.proxyLoginTrace(s,r,resp,cs)}
    for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
    // An upstream must not clear every other application's browser state.
    resp.Header.Del("Clear-Site-Data")
@@ -190,6 +195,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   return
  }
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
+ if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
  case "/":
