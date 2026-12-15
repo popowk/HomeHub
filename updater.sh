@@ -22,7 +22,7 @@ healthy(){
  i=0
  while [ "$i" -lt 20 ]; do
   kill -0 "$child" 2>/dev/null || return 1
-  if curl -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then return 0; fi
+  if curl --proxy "" --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then return 0; fi
   i=$((i+1));sleep 1
  done
  return 1
@@ -34,6 +34,7 @@ if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
 if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$current" "$previous";cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
 printf '1\n' > "$STATE/manual-capable"
+printf '1\n' > "$STATE/network-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
 compatible(){
@@ -60,11 +61,52 @@ if [ -f "$STATE/pending" ]; then
 else status starting;fi
 start "$current"
 if ! healthy; then stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; };start "$current";healthy || { stop_child;exit 1; };fi
+network_status(){
+ printf '{"route":"%s","state":"%s","time":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/network-status.tmp" &&
+ mv "$STATE/network-status.tmp" "$STATE/network-status.json" || true
+}
+load_network(){
+ proxy="";mirror=""
+ if cfg=$("$bundled" --update-network 2>/dev/null);then
+  proxy=$(printf '%s' "$cfg" | jq -r '.proxy // ""')
+  mirror=$(printf '%s' "$cfg" | jq -r '.mirror // ""')
+ else
+  network_status official invalid_config
+ fi
+}
+direct_fetch(){
+ curl --proxy "" --noproxy "*" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 8 "$@" 2>/dev/null
+}
+proxy_fetch(){
+ curl --proxy "$proxy" --noproxy "" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 8 "$@" 2>/dev/null
+}
+official_fetch(){
+ if [ -n "$proxy" ];then
+  if proxy_fetch "$@";then network_status proxy ok;return 0;fi
+  network_status proxy failed
+ fi
+ if direct_fetch "$@";then network_status official ok;return 0;fi
+ network_status official failed;return 1
+}
+verified_asset(){
+ (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c - >/dev/null 2>&1)
+}
+download_asset(){
+ if [ -n "$mirror" ];then
+  if direct_fetch --max-time 150 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset" && verified_asset;then
+   network_status mirror ok;return 0
+  fi
+  network_status mirror checksum_failed
+  rm -f "$tmp/$asset"
+ fi
+ official_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset" && verified_asset
+}
 check_update(){
  arch=$(uname -m)
  case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) return 0;; esac
  status checking
- meta=$(curl -fsS --connect-timeout 10 --max-time 30 https://api.github.com/repos/popowk/HomeHub/releases/latest) || { status metadata_failed; return 0; }
+ load_network
+ meta=$(official_fetch --max-time 20 --max-filesize 1048576 https://api.github.com/repos/popowk/HomeHub/releases/latest) || { status metadata_failed; return 0; }
  tag=$(printf '%s' "$meta" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name') || { status metadata_failed; return 0; }
  n=$(version_number "$tag"); old=$(version_number "$("$current" --version)")
  [ -n "$n" ] || { status metadata_failed; return 0; }
@@ -73,9 +115,8 @@ check_update(){
  tmp=$(mktemp -d "$STATE/download.XXXXXX") || return 0
  asset="homehub-linux-$arch"
  root="https://github.com/popowk/HomeHub/releases/download/$tag"
- if curl -fsSL --connect-timeout 10 --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset" &&
-    curl -fsSL --connect-timeout 10 --max-time 30 --max-filesize 65536 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
-    (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c -) &&
+ if official_fetch --max-time 25 --max-filesize 65536 "$root/SHA256SUMS" -o "$tmp/SHA256SUMS" &&
+    download_asset &&
     chmod 700 "$tmp/$asset" &&
     [ "$("$tmp/$asset" --version)" = "$tag" ]; then
   cp "$current" "$previous.new" && mv "$previous.new" "$previous" || { rm -rf "$tmp";return 0; }

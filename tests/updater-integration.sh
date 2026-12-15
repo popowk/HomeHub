@@ -8,6 +8,8 @@ trap cleanup EXIT
 mkdir -p "$ROOT/bin" "$ROOT/data" "$ROOT/release"
 export HOMEHUB_DATA="$ROOT/data" HOMEHUB_BUNDLED_BINARY="$ROOT/bundled"
 export HOMEHUB_PASSWORD="1" HOMEHUB_AUTO_UPDATE=0
+export HOMEHUB_UPDATE_PROXY="http://192.168.2.2:7890"
+export HOMEHUB_UPDATE_MIRROR="https://mirror.invalid"
 export MOCK_ROOT="$ROOT"
 export PATH="$ROOT/bin:$PATH"
 make_binary(){
@@ -15,6 +17,7 @@ make_binary(){
  cat > "$file" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ];then echo "$ver";exit 0;fi
+if [ "\$1" = --update-network ];then printf '{"proxy":"%s","mirror":"%s"}\\n' "\$HOMEHUB_UPDATE_PROXY" "\$HOMEHUB_UPDATE_MIRROR";exit 0;fi
 if [ "$good" = no ];then exit 1;fi
 echo "$ver" > "\$MOCK_ROOT/running"
 trap 'rm -f "\$MOCK_ROOT/running";exit 0' TERM INT
@@ -26,15 +29,19 @@ EOF
 cat > "$ROOT/bin/curl" <<'EOF'
 #!/bin/sh
 set -eu
-out="";url=""
+out="";url="";proxy=""
 while [ "$#" -gt 0 ]; do
  case "$1" in
  -o) out="$2";shift 2;;
+ --proxy) proxy="$2";shift 2;;
+ --noproxy|--proto|--proto-redir|--connect-timeout|--max-time|--max-filesize) shift 2;;
  http://*|https://*) url="$1";shift;;
  *) shift;;
  esac
 done
+if [ -n "$proxy" ];then touch "$MOCK_ROOT/proxy-attempted";exit 1;fi
 case "$url" in
+ https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";;
  http://127.0.0.1:8080/healthz) [ -f "$MOCK_ROOT/running" ];;
  https://api.github.com/*) cat "$MOCK_ROOT/release/meta";;
  */SHA256SUMS) cp "$MOCK_ROOT/release/SHA256SUMS" "$out";;
@@ -73,6 +80,7 @@ release v0.1.9 yes good
 touch "$ROOT/data/update/request"
 wait_state updated v0.1.9
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
+[ -f "$ROOT/proxy-attempted" ] && [ -f "$ROOT/mirror-attempted" ]
 release v0.1.10 yes bad
 touch "$ROOT/data/update/request"
 wait_state download_failed v0.1.10

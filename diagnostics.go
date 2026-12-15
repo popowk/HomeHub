@@ -151,6 +151,7 @@ func (a *App) diagnosticReport() map[string]any{
  update["manual_update_supported"]=a.manualUpdateSupported()
  browserCount:=0;for _,s:=range ss{if s.Mode=="browser"{browserCount++}}
  update["remote_browser_count"]=browserCount
+ update["network"]=a.updateNetworkSummary()
  return map[string]any{"authentication":a.authSummary(),"notification":a.notificationSummary(),"runtime_settings":a.getRuntimeConfig(),"monitor_interval_seconds":a.getRuntimeConfig().MonitorSeconds,"resources":a.resourceSnapshot(),"proxy_counters":a.proxySnapshot(),"service_status":a.monitorSnapshot(),"backup_count":a.backupCount(),"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
 }
 func validRelease(s string)bool{
@@ -176,13 +177,11 @@ func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
 }
 func (a *App) checkRelease(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
- ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second);defer cancel()
- req,_:=http.NewRequestWithContext(ctx,"GET","https://api.github.com/repos/popowk/HomeHub/releases/latest",nil)
- req.Header.Set("Accept","application/vnd.github+json")
- req.Header.Set("User-Agent","HomeHub")
- client:=&http.Client{Timeout:10*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- start:=time.Now();resp,e:=client.Do(req);status:=0
- result:=map[string]any{"current":version,"available":false}
+ ctx,cancel:=context.WithTimeout(r.Context(),26*time.Second);defer cancel()
+ c,configErr:=readUpdateNetwork(filepath.Dir(a.file))
+ start:=time.Now();resp,route,e:=updateMetadata(ctx,c);status:=0
+ result:=map[string]any{"current":version,"available":false,"route":route}
+ if configErr!=nil{result["network_config_invalid"]=true}
  if e!=nil{result["error"]=errorClass(e)}else{
   defer resp.Body.Close();status=resp.StatusCode
   var release struct{Tag string `json:"tag_name"`;Draft bool `json:"draft"`;Prerelease bool `json:"prerelease"`}
@@ -192,7 +191,7 @@ func (a *App) checkRelease(w http.ResponseWriter,r *http.Request){
    result["available"]=next>old
   }
  }
- detail:="ok";if v,ok:=result["error"].(string);ok{detail=v}
+ detail:=route+":ok";if v,ok:=result["error"].(string);ok{detail=route+":"+v}
  a.event("release_check","",status,time.Since(start),detail)
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(result)
 }

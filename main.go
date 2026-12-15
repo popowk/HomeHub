@@ -222,6 +222,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/config/backup":a.readBackup(w,r)
  case "/api/update/request":a.requestUpdate(w,r)
  case "/api/update/check":a.checkRelease(w,r)
+ case "/api/update/network":a.updateNetworkSettings(w,r)
  case "/api/security":a.securityStatus(w,r)
  case "/api/security/logout-all":a.logoutAll(w,r)
  case "/api/config":
@@ -243,6 +244,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
 }
 func main(){
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
+ if len(os.Args)>1&&os.Args[1]=="--update-network"{dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"};c,e:=readUpdateNetwork(dir);if e!=nil{os.Exit(2)};_ = json.NewEncoder(os.Stdout).Encode(c);return}
  pass:=os.Getenv("HOMEHUB_PASSWORD")
  if pass==""{log.Fatal("HOMEHUB_PASSWORD must not be empty")}
  totp,e:=parseTOTPSecret(os.Getenv("HOMEHUB_TOTP_SECRET"));if e!=nil{log.Fatal("Invalid HOMEHUB_TOTP_SECRET: use at least 16 random bytes encoded as Base32")}
