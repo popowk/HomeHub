@@ -156,3 +156,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ## 发布校验和稳定性收尾
 
 发布前核对当前正式版本，旧任务重跑不覆盖更高版本；已正式发布的同版本重跑不重新编译或覆盖资产，只校验并修复 latest 镜像标签。正式发布前仅允许恢复指向相同提交的草稿，上传后校验资产数量、大小并下载逐字节核对、复核 SHA256SUMS；成功才公开 Release。GitHub 持续返回 403 时保留版本镜像和七天构建产物供恢复，不绕过授权。历史 Release 清理必须完整读取分页列表后才执行。CI 新增60秒独立容器持续运行测试，24/72小时需实际执行，不能用短测试替代。
+
+## 镜像与二进制 Release 独立发布
+
+通过全部 CI 测试后，先构建并发布 GHCR 的双架构版本镜像，再独立执行 Docker Hub 镜像同步及 GitHub 二进制 Release 发布。Release 写权限 403 不再阻塞容器镜像分发；主分支最新提交且镜像校验通过才能更新 GHCR latest，Docker Hub latest 必须与 GHCR latest 摘要一致。旧任务重跑不会将 latest 降级。GitHub Release 仍负责容器内二进制热更新；如果该任务失败，镜像可通过显式版本标签或确认更新的 latest 安装，但旧容器不会自动获得尚未发布的二进制。修复 Release 403 需在 GitHub 配置有该仓库 Contents: Read and write 权限的 HOMEHUB_RELEASE_TOKEN（或确保 Actions GITHUB_TOKEN 有对应权限），不可通过关闭权限校验绕过。具体发布以各任务结果为准。

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run only after the matching GitHub Release and GHCR image were verified.
+# Run only after CI tests and the matching GHCR image were verified.
 set -euo pipefail
 tag="${1:?Version tag required}"
 [[ "$tag" =~ ^v0\.1\.[0-9]+$ ]] || { echo "Invalid version" >&2;exit 2; }
@@ -16,8 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 auth="$tmp/auth.json"
 printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io >/dev/null
 printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --authfile "$auth" --username "$DOCKERHUB_USERNAME" --password-stdin docker.io >/dev/null
-# Do not publish a version which is not a complete stable GitHub Release.
-gh release view "$tag" --repo popowk/HomeHub --json isDraft,isPrerelease,assets --jq '(.isDraft==false and .isPrerelease==false) and ([.assets[].name] | contains(["homehub-linux-amd64","homehub-linux-arm64","SHA256SUMS"]))' | grep -qx true
+# Image publication is independent of binary Release write permissions.
 skopeo inspect --authfile "$auth" --raw "docker://$src:$tag" > "$tmp/source"
 jq -e '([.manifests[] | select(.platform.os=="linux") | .platform.architecture] | contains(["amd64","arm64"]))' "$tmp/source" >/dev/null
 digest=$(skopeo manifest-digest "$tmp/source")
@@ -31,10 +30,12 @@ copy_tag(){
  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]];then printf 'Docker Hub verified: `%s:%s` — `%s`\n\n' "$dest" "$target" "$digest" >> "$GITHUB_STEP_SUMMARY";fi
 }
 copy_tag "$tag"
-# A rerun of an older job must not overwrite the current Docker Hub latest.
-current=$(gh api repos/popowk/HomeHub/releases/latest --jq .tag_name)
-if [[ "$current" == "$tag" ]]; then
+# Only mirror latest when it is exactly the verified source digest and
+# this is still the current main commit. Old workflow reruns cannot move it.
+main=$(gh api repos/popowk/HomeHub/commits/main --jq .sha)
+skopeo inspect --authfile "$auth" --raw "docker://$src:latest" > "$tmp/latest"
+if [[ "$main" == "$GITHUB_SHA" && "$(skopeo manifest-digest "$tmp/latest")" == "$digest" ]]; then
  copy_tag latest
 else
- echo "Version $tag copied; latest unchanged because current Release is $current."
+ echo "Version $tag copied; latest unchanged (newer main or image)."
 fi

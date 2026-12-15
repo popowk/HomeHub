@@ -73,14 +73,16 @@ jobs:
           docker rm -fv homehub-test homehub-permissions || true
           sudo rm -rf /tmp/homehub-ci-data
           rm -f /tmp/homehub-ci-cookie /tmp/homehub-permissions-cookie /tmp/homehub-ci-diagnostics.zip
-  release:
+  images:
+    name: Build and publish tested container images
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.plan.outputs.publish }}
+      build: ${{ steps.plan.outputs.build }}
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -147,13 +149,49 @@ jobs:
           build-args: VERSION=v0.1.${{ github.run_number }}
           tags: |
             ghcr.io/popowk/homehub:v0.1.${{ github.run_number }}
+      - name: Verify and promote container image
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.1.${GITHUB_RUN_NUMBER}
+          docker buildx imagetools inspect --raw "ghcr.io/popowk/homehub:$tag" > /tmp/homehub-manifest.json
+          jq -e '([.manifests[] | select(.platform.os=="linux") | .platform.architecture] | contains(["amd64","arm64"]))' /tmp/homehub-manifest.json >/dev/null
+          # Only the current main commit can move latest; an older rerun can
+          # still leave its tested explicit version tag available.
+          main=$(gh api repos/popowk/HomeHub/commits/main --jq .sha)
+          if [[ "$main" == "$GITHUB_SHA" ]]; then
+            docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest "ghcr.io/popowk/homehub:$tag"
+            docker buildx imagetools inspect --raw ghcr.io/popowk/homehub:latest > /tmp/homehub-latest.json
+            cmp /tmp/homehub-manifest.json /tmp/homehub-latest.json
+            echo "GHCR verified: ghcr.io/popowk/homehub:$tag and latest" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "GHCR version $tag verified; latest unchanged because main has advanced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release:
+    name: Publish binary release for in-place updates
+    needs: images
+    if: needs.images.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: needs.images.outputs.build == 'true'
+        with:
+          name: homehub-v0.1.${{ github.run_number }}-binaries
+          path: dist/
       - name: Publish verified release assets
-        if: steps.plan.outputs.build == 'true'
+        if: needs.images.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: bash scripts/publish-release.sh
-      - name: Promote verified image to latest
-        if: steps.plan.outputs.publish == 'true'
+      - name: Verify official release
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
@@ -161,17 +199,14 @@ jobs:
           tag=v0.1.${GITHUB_RUN_NUMBER}
           test "$(gh api repos/popowk/HomeHub/releases/latest --jq .tag_name)" = "$tag"
           gh release view "$tag" --json isDraft,isPrerelease,assets --jq '(.isDraft == false and .isPrerelease == false) and ([.assets[].name] | contains(["homehub-linux-amd64","homehub-linux-arm64","SHA256SUMS"]))' | grep -qx true
-          docker buildx imagetools inspect --raw "ghcr.io/popowk/homehub:$tag" > /tmp/homehub-manifest.json
-          jq -e '([.manifests[] | select(.platform.os=="linux") | .platform.architecture] | contains(["amd64","arm64"]))' /tmp/homehub-manifest.json >/dev/null
-          docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest "ghcr.io/popowk/homehub:$tag"
       - name: Prune old stable releases
-        if: steps.plan.outputs.publish == 'true'
+        if: needs.images.outputs.publish == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: sh scripts/prune-releases.sh apply
       - name: Plan or prune old tagged GHCR images
-        if: steps.plan.outputs.publish == 'true'
+        if: needs.images.outputs.publish == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.HOMEHUB_PACKAGE_TOKEN || secrets.GITHUB_TOKEN }}
@@ -182,9 +217,9 @@ jobs:
           sh scripts/prune-images.sh "$mode"
 
   dockerhub:
-    name: Mirror verified release to Docker Hub
-    needs: release
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.release.outputs.publish == 'true'
+    name: Mirror verified container image to Docker Hub
+    needs: images
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.images.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
