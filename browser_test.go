@@ -1,7 +1,7 @@
 package main
 import("net/http/httptest";"testing")
 func TestBrowserMode(t *testing.T){
- s:=Service{"browser","Remote browser","http://192.168.2.5:5808","browser"}
+ s:=Service{"browser","Remote browser","http://192.168.2.5:5808","browser",""}
  if e:=validate([]Service{s});e!=nil{t.Fatal(e)}
  a:=&App{services:[]Service{s}}
  w:=httptest.NewRecorder();a.proxy(w,httptest.NewRequest("GET","http://hub/p/browser/",nil))

@@ -4,7 +4,7 @@ func TestProbeState(t *testing.T){
  for _,v:=range []struct{p Probe;want string}{{Probe{Status:200},"reachable"},{Probe{Status:302},"reachable"},{Probe{Status:401},"restricted"},{Probe{Status:503},"degraded"},{Probe{Error:"timeout"},"unreachable"},{Probe{},"unknown"}}{if s:=probeState(v.p);s!=v.want{t.Fatal(s,v.want)}}
 }
 func TestMonitorStaleTarget(t *testing.T){
- old:=Service{"nas","NAS","http://192.168.2.5","direct"}
+ old:=Service{"nas","NAS","http://192.168.2.5","direct",""}
  a:=&App{services:[]Service{old},monitor:map[string]monitorEntry{"nas":{old,Probe{Status:200},"2026-01-01T00:00:00Z"}}}
  if a.monitorSnapshot()[0].State!="reachable"{t.Fatal("missing status")}
  a.services[0].URL="http://192.168.2.6"
@@ -12,7 +12,7 @@ func TestMonitorStaleTarget(t *testing.T){
 }
 func TestConfigBackups(t *testing.T){
  a:=&App{file:filepath.Join(t.TempDir(),"services.json")}
- for _,n:=range []string{"a","b","c","d","e","f","g"}{if e:=a.save([]Service{{"nas",n,"http://192.168.2.5","direct"}});e!=nil{t.Fatal(e)}}
+ for _,n:=range []string{"a","b","c","d","e","f","g"}{if e:=a.save([]Service{{"nas",n,"http://192.168.2.5","direct",""}});e!=nil{t.Fatal(e)}}
  if n:=a.backupCount();n!=5{t.Fatal(n)}
  b,e:=os.ReadFile(a.file);if e!=nil{t.Fatal(e)}
  var ss []Service;if json.Unmarshal(b,&ss)!=nil||ss[0].Name!="g"{t.Fatal("latest config missing")}

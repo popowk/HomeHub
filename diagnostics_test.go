@@ -1,7 +1,7 @@
 package main
 import("archive/zip";"bytes";"encoding/json";"net/http";"net/http/httptest";"net/url";"os";"path/filepath";"strings";"testing";"time";"io")
 func TestDiagnosticRedaction(t *testing.T){
- a:=&App{file:filepath.Join(t.TempDir(),"services.json"),services:[]Service{{"nas","SECRET_NAME","http://192.168.2.5:5000","strip"}},origin:"https://SECRET_ORIGIN"}
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),services:[]Service{{"nas","SECRET_NAME","http://192.168.2.5:5000","strip",""}},origin:"https://SECRET_ORIGIN"}
  t.Setenv("HOMEHUB_PASSWORD","SECRET_PASSWORD")
  a.event("proxy_error","nas",502,time.Second,"connection_refused")
  w:=httptest.NewRecorder();a.diagnostics(w,httptest.NewRequest("GET","http://hub/api/diagnostics.zip",nil))

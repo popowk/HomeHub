@@ -16,7 +16,7 @@ func TestUpstreamHeaders(t *testing.T){
  r.Header.Set("Referer","https://hub.example/api/config");h=r.Header.Clone();adaptUpstreamHeaders(h,u,"/p/nas","strip",r);if h.Get("Referer")!=""{t.Fatal("cross-service referrer")}
 }
 func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
- s:=Service{"nas","NAS","http://192.168.2.5:5000","auto"}
+ s:=Service{"nas","NAS","http://192.168.2.5:5000","auto",""}
  if e:=validate([]Service{s});e!=nil{t.Fatal(e)}
  a:=&App{services:[]Service{s},secure:true,origin:"https://hub.example"}
  r:=httptest.NewRequest("GET","https://hub.example/p/nas/ws",nil);r.Header.Set("Upgrade","websocket");r.Header.Set("Origin","https://evil.example")

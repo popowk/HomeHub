@@ -67,6 +67,7 @@ func (a *App) monitorRound(ctx context.Context){
   before,ok:=old[id]
   if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error{
    a.event("monitor_state",id,m.Result.Status,time.Duration(m.Result.DurationMS)*time.Millisecond,probeState(m.Result)+":"+m.Result.Error)
+   a.notifyTransition(id,before,ok,m)
   }
  }
 }

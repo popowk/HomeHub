@@ -7,12 +7,12 @@ func TestRuntimeSettings(t *testing.T){
  c:=RuntimeConfig{false,120,true};if e:=a.saveRuntime(c);e!=nil{t.Fatal(e)}
  b:=&App{file:a.file};if e:=b.loadRuntime();e!=nil{t.Fatal(e)}
  if b.getRuntimeConfig()!=c{t.Fatal("settings not persisted")}
- b.services=[]Service{{"nas","NAS","http://192.168.2.5","direct"}}
+ b.services=[]Service{{"nas","NAS","http://192.168.2.5","direct",""}}
  if s:=b.monitorSnapshot();len(s)!=1||s[0].State!="disabled"{t.Fatal(s)}
  for _,p:=range []string{"/api/runtime","/api/resources"}{w:=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("GET","http://hub"+p,nil));if w.Code!=401{t.Fatal(w.Code)}}
 }
 func TestProxyCounters(t *testing.T){
- a:=&App{services:[]Service{{"nas","NAS","http://192.168.2.5","strip"}}}
+ a:=&App{services:[]Service{{"nas","NAS","http://192.168.2.5","strip",""}}}
  for _,s:=range []int{200,302,401,502}{a.recordProxy("nas",s,time.Second,s==502)}
  x:=a.proxySnapshot()["nas"];if x.Requests!=4||x.HTTP4xx!=1||x.HTTP5xx!=1||x.TransportErrors!=1||x.LastDurationMS!=1000{t.Fatal(x)}
  if n,ok:=parseRSS("Name: homehub\nVmRSS: 123 kB\n");!ok||n!=125952{t.Fatal(n,ok)}

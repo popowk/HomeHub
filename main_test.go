@@ -1,8 +1,8 @@
 package main
 import("testing";"net/http";"net/http/httptest";"crypto/sha256";"strings")
 func TestValidate(t *testing.T){
- for _,s:=range []Service{{"a","A","http://127.0.0.1","strip"},{"a","A","http://example.com","strip"},{"a","A","http://192.168.2.1@evil.com","strip"},{"a","A","http://192.168.2.1/a","strip"}}{if validate([]Service{s})==nil{t.Fatalf("accepted %+v",s)}}
- if e:=validate([]Service{{"a","A","http://192.168.2.1","strip"}});e!=nil{t.Fatal(e)}
+ for _,s:=range []Service{{"a","A","http://127.0.0.1","strip",""},{"a","A","http://example.com","strip",""},{"a","A","http://192.168.2.1@evil.com","strip",""},{"a","A","http://192.168.2.1/a","strip",""}}{if validate([]Service{s})==nil{t.Fatalf("accepted %+v",s)}}
+ if e:=validate([]Service{{"a","A","http://192.168.2.1","strip",""}});e!=nil{t.Fatal(e)}
 }
 func TestAuth(t *testing.T){
  a:=&App{password:sha256.Sum256([]byte("a-long-test-password")),key:[]byte("test-key"),origin:"http://hub.local"}

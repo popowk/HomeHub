@@ -36,6 +36,7 @@ type Service struct {
  Name string `json:"name"`
  URL string `json:"url"`
  Mode string `json:"mode"`
+ Group string `json:"group,omitempty"`
 }
 type App struct {
  mu sync.RWMutex
@@ -47,6 +48,7 @@ type App struct {
  runtimeReady bool
  proxyMu sync.Mutex
  proxyStats map[string]ProxyCounter
+ notifier *Notifier
  file string
  password [32]byte
  key []byte
@@ -64,7 +66,7 @@ func validate(ss []Service) error {
  if len(ss)>64 {return errors.New("too many services")}
  seen:=map[string]bool{}
  for _,s:=range ss {
-  if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120 {return errors.New("invalid or duplicate service ID/name")}
+  if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120||len(s.Group)>60 {return errors.New("invalid or duplicate service ID/name")}
   seen[s.ID]=true
   u,e:=url.Parse(s.URL)
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
@@ -213,6 +215,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)
  case "/api/resources":a.resources(w,r)
+ case "/api/notify/test":a.testNotification(w,r)
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/config/backups":a.listBackups(w,r)
  case "/api/config/backup":a.readBackup(w,r)
@@ -248,10 +251,11 @@ func main(){
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  b,e:=os.ReadFile(a.file)
- if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct"},{"openwrt","OpenWrt","http://192.168.2.2","direct"},{"nas","群晖 NAS","http://192.168.2.5:5000","direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
+ if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct",""},{"openwrt","OpenWrt","http://192.168.2.2","direct",""},{"nas","群晖 NAS","http://192.168.2.5:5000","direct",""}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
+ a.notifier=newNotifier(a)
  go a.monitorLoop()
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
