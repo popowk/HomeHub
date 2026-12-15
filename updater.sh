@@ -32,7 +32,13 @@ bundled=${HOMEHUB_BUNDLED_BINARY:-/usr/local/bin/homehub}
 if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
-if [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ]; then cp "$current" "$previous";cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current";fi
+if [ ! -f "$STATE/pending" ] && [ -n "$bv" ] && [ "$bv" -gt "${cv:-0}" ] && [ "$(cat "$bad" 2>/dev/null || true)" != "v0.1.$bv" ]; then
+ cp "$current" "$previous.new";mv "$previous.new" "$previous"
+ printf '%s\n' "v0.1.$bv" > "$STATE/pending.tmp";mv "$STATE/pending.tmp" "$STATE/pending"
+ cp "$bundled" "$current.new";chmod 700 "$current.new";mv "$current.new" "$current"
+ # A fresh image candidate is checked below, not recovered as a prior interruption.
+ fresh_bundle=1
+fi
 printf '1\n' > "$STATE/manual-capable"
 printf '1\n' > "$STATE/network-capable"
 printf '1\n' > "$STATE/password-capable"
@@ -55,7 +61,7 @@ restore_previous(){
  fi
 }
 # Recover a replacement interrupted before its initial health check completed.
-if [ -f "$STATE/pending" ]; then
+if [ -f "$STATE/pending" ] && [ "${fresh_bundle:-0}" != 1 ]; then
  tag=$(cat "$STATE/pending")
  restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
  if [ -n "$(version_number "$tag")" ]; then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi
@@ -65,7 +71,12 @@ if [ -f "$DATA/password.json" ] && [ "$("$current" --supports-web-password 2>/de
  restore_previous || { echo "No password-compatible executable" >&2;exit 1; }
 fi
 start "$current"
-if ! healthy; then stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; };start "$current";healthy || { stop_child;exit 1; };fi
+if ! healthy; then
+ stop_child;restore_previous || { echo "No compatible rollback executable" >&2;exit 1; }
+ if [ -f "$STATE/pending" ];then tag=$(cat "$STATE/pending");if [ -n "$(version_number "$tag")" ];then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi;fi
+ start "$current";healthy || { stop_child;exit 1; }
+fi
+rm -f "$STATE/pending"
 network_status(){
  printf '{"route":"%s","state":"%s","time":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/network-status.tmp" &&
  mv "$STATE/network-status.tmp" "$STATE/network-status.json" || true

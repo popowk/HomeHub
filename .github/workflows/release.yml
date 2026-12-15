@@ -102,3 +102,8 @@ jobs:
       - name: Promote verified image to latest
         run: |
           docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest ghcr.io/popowk/homehub:v0.1.${GITHUB_RUN_NUMBER}
+      - name: Prune old stable releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.HOMEHUB_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: sh scripts/prune-releases.sh apply

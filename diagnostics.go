@@ -86,6 +86,7 @@ type Probe struct {
  CSPFrameAncestors bool `json:"csp_frame_ancestors"`
  Redirect string `json:"redirect,omitempty"`
  AuthChallenge bool `json:"auth_challenge"`
+ Compatibility *CompatibilityReport `json:"compatibility,omitempty"`
 }
 func inspectHeaders(p *Probe,h http.Header,target *url.URL){
  switch strings.ToUpper(strings.TrimSpace(h.Get("X-Frame-Options"))){case "DENY":p.FrameOptions="deny";case "SAMEORIGIN":p.FrameOptions="sameorigin";case "":p.FrameOptions="absent";default:p.FrameOptions="other"}
@@ -103,12 +104,14 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if json.NewDecoder(r.Body).Decode(&req)!=nil||!idRE.MatchString(req.ID){http.Error(w,"Invalid service",400);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==req.ID{s=v;break}};a.mu.RUnlock()
  if s.ID==""{http.NotFound(w,r);return}
- start:=time.Now();p:=runProbe(r.Context(),s)
+ start:=time.Now();p:=runProbeMode(r.Context(),s,true)
  detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
+ if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
 }
-func runProbe(parent context.Context,s Service) Probe {
+func runProbe(parent context.Context,s Service) Probe {return runProbeMode(parent,s,false)}
+func runProbeMode(parent context.Context,s Service,deep bool) Probe {
  // No cookies, auth, credentials or redirect following; only a configured target.
  ctx,cancel:=context.WithTimeout(parent,8*time.Second);defer cancel()
  request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{return Probe{Service:s.ID,Error:"invalid_target",FrameOptions:"unknown"}}
@@ -118,7 +121,7 @@ func runProbe(parent context.Context,s Service) Probe {
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  start:=time.Now();resp,e:=client.Do(request)
  p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
- if e!=nil{p.Error=errorClass(e)}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL)}
+ if e!=nil{p.Error=errorClass(e)}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
  return p
 }
 func (a *App) diagnosticReport() map[string]any{
@@ -152,7 +155,7 @@ func (a *App) diagnosticReport() map[string]any{
  browserCount:=0;for _,s:=range ss{if s.Mode=="browser"{browserCount++}}
  update["remote_browser_count"]=browserCount
  update["network"]=a.updateNetworkSummary()
- return map[string]any{"authentication":a.authSummary(),"notification":a.notificationSummary(),"runtime_settings":a.getRuntimeConfig(),"monitor_interval_seconds":a.getRuntimeConfig().MonitorSeconds,"resources":a.resourceSnapshot(),"proxy_counters":a.proxySnapshot(),"service_status":a.monitorSnapshot(),"backup_count":a.backupCount(),"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
+ return map[string]any{"authentication":a.authSummary(),"notification":a.notificationSummary(),"runtime_settings":a.getRuntimeConfig(),"monitor_interval_seconds":a.getRuntimeConfig().MonitorSeconds,"resources":a.resourceSnapshot(),"proxy_counters":a.proxySnapshot(),"service_status":a.monitorSnapshot(),"compatibility":a.compatibilitySnapshot(),"backup_count":a.backupCount(),"schema":1,"generated_at":time.Now().UTC().Format(time.RFC3339),"version":version,"os":runtime.GOOS,"arch":runtime.GOARCH,"go_version":runtime.Version(),"cpu_available":runtime.NumCPU(),"heap_bytes":m.HeapAlloc,"go_memory_bytes":m.Sys,"goroutines":runtime.NumGoroutine(),"uptime_seconds":int64(time.Since(startedAt).Seconds()),"secure_cookie":a.secure,"configured_origin":a.origin!="","services":safe,"update":update,"privacy":"No upstream addresses, names, request paths, bodies, cookies, tokens, passwords, environment dump or raw errors. Service IDs are included; avoid sensitive IDs."}
 }
 func validRelease(s string)bool{
  if !strings.HasPrefix(s,"v0.1.")||len(s)>20{return false}

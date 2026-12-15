@@ -45,6 +45,8 @@ type App struct {
  runtimeMu sync.RWMutex
  runtimeConfig RuntimeConfig
  runtimeReady bool
+ compatibilityMu sync.Mutex
+ compatibility map[string]compatibilityEntry
  proxyMu sync.Mutex
  transportOnce sync.Once
  proxyTransport *http.Transport
