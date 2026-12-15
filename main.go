@@ -65,7 +65,7 @@ func validate(ss []Service) error {
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
   ip,e:=netip.ParseAddr(u.Hostname())
   if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
-  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser" {return errors.New("invalid mode")}
+  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser"&&s.Mode!="auto" {return errors.New("invalid mode")}
   if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
   if len(s.URL)>2048||strings.ContainsAny(s.URL,"\r\n\t\\"){return errors.New("invalid target URL")}
  }
@@ -133,6 +133,7 @@ func (a *App) login(w http.ResponseWriter,r *http.Request) {
  http.Redirect(w,r,"/",303)
 }
 func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
+ if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
  if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
  p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
@@ -148,13 +149,13 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
-   if s.Mode=="strip"||s.Mode=="browser"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
+   if s.Mode=="strip"||s.Mode=="browser"||s.Mode=="auto"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
    pr.Out.URL.RawPath=""
    if r.URL.RawPath!=""{if s.Mode=="prefix"{pr.Out.URL.RawPath=r.URL.RawPath}else if strings.HasPrefix(r.URL.RawPath,base+"/"){pr.Out.URL.RawPath=strings.TrimPrefix(r.URL.RawPath,base)}}
    pr.Out.Header.Del("Authorization")
    pr.Out.Header.Del("Cookie")
    for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
-   pr.Out.Header.Del("Forwarded")
+   adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
    pr.SetXForwarded()
    if a.secure{pr.Out.Header.Set("X-Forwarded-Proto","https")}
    pr.Out.Header.Set("X-Forwarded-Prefix",base)

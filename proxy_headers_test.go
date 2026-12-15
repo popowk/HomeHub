@@ -1,0 +1,24 @@
+package main
+import("net/http";"net/http/httptest";"net/url";"testing")
+func TestUpstreamHeaders(t *testing.T){
+ r:=httptest.NewRequest("POST","https://hub.example/p/nas/webman/index",nil)
+ r.Header.Set("Origin","https://hub.example")
+ r.Header.Set("Referer","https://hub.example/p/nas/webman/index?secret=1")
+ r.Header.Set("Cf-Access-Jwt-Assertion","token")
+ r.Header.Set("X-Auth-Request-User","user")
+ r.Header.Set("X-Forwarded-For","fake")
+ r.Header.Set("X-Requested-With","XMLHttpRequest")
+ h:=r.Header.Clone();u,_:=url.Parse("http://192.168.2.5:5000")
+ adaptUpstreamHeaders(h,u,"/p/nas","auto",r)
+ if h.Get("Origin")!="http://192.168.2.5:5000"||h.Get("Referer")!="http://192.168.2.5:5000/webman/index"{t.Fatal(h)}
+ for _,k:=range []string{"Cf-Access-Jwt-Assertion","X-Auth-Request-User","X-Forwarded-For"}{if h.Get(k)!=""{t.Fatal("forwarded identity header",k)}}
+ if h.Get("X-Requested-With")==""{t.Fatal("lost application header")}
+ r.Header.Set("Referer","https://hub.example/api/config");h=r.Header.Clone();adaptUpstreamHeaders(h,u,"/p/nas","strip",r);if h.Get("Referer")!=""{t.Fatal("cross-service referrer")}
+}
+func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
+ s:=Service{"nas","NAS","http://192.168.2.5:5000","auto"}
+ if e:=validate([]Service{s});e!=nil{t.Fatal(e)}
+ a:=&App{services:[]Service{s},secure:true,origin:"https://hub.example"}
+ r:=httptest.NewRequest("GET","https://hub.example/p/nas/ws",nil);r.Header.Set("Upgrade","websocket");r.Header.Set("Origin","https://evil.example")
+ w:=httptest.NewRecorder();a.proxy(w,r);if w.Code!=http.StatusForbidden{t.Fatal(w.Code)}
+}

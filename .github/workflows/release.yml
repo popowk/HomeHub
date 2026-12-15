@@ -70,14 +70,26 @@ jobs:
           build-args: VERSION=v0.1.${{ github.run_number }}
           tags: |
             ghcr.io/popowk/homehub:v0.1.${{ github.run_number }}
-            ghcr.io/popowk/homehub:latest
-      - name: Publish release
+      - name: Publish release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -eu
           tag=v0.1.${GITHUB_RUN_NUMBER}
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber
-          else
-            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$tag" --generate-notes --latest
-          fi
+          retry() {
+            for delay in 0 5 15 30; do
+              sleep "$delay"
+              if "$@"; then return 0; fi
+            done
+            return 1
+          }
+          ensure_draft() {
+            gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          }
+          retry ensure_draft
+          retry gh release upload "$tag" dist/homehub-linux-amd64 dist/homehub-linux-arm64 dist/SHA256SUMS --clobber
+          retry gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json isDraft,assets --jq '(.isDraft == false) and ([.assets[].name] | contains(["homehub-linux-amd64","homehub-linux-arm64","SHA256SUMS"]))' | grep -qx true
+      - name: Promote verified image to latest
+        run: |
+          docker buildx imagetools create --tag ghcr.io/popowk/homehub:latest ghcr.io/popowk/homehub:v0.1.${GITHUB_RUN_NUMBER}
