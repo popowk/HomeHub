@@ -93,13 +93,24 @@ verified_asset(){
 }
 download_asset(){
  if [ -n "$mirror" ];then
-  if direct_fetch --max-time 150 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset" && verified_asset;then
-   network_status mirror ok;return 0
-  fi
-  network_status mirror checksum_failed
+  if direct_fetch --max-time 150 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset";then
+   if verified_asset;then network_status mirror ok;return 0;fi
+   network_status mirror checksum_failed
+  else network_status mirror failed;fi
   rm -f "$tmp/$asset"
  fi
- official_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset" && verified_asset
+ if [ -n "$proxy" ];then
+  if proxy_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+   if verified_asset;then network_status proxy ok;return 0;fi
+   network_status proxy checksum_failed
+  else network_status proxy failed;fi
+  rm -f "$tmp/$asset"
+ fi
+ if direct_fetch --max-time 180 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+  if verified_asset;then network_status official ok;return 0;fi
+  network_status official checksum_failed
+ else network_status official failed;fi
+ return 1
 }
 check_update(){
  arch=$(uname -m)

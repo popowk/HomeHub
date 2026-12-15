@@ -82,3 +82,5 @@ CI 新增本地模拟发布：成功安装、SHA256 错误拒绝、启动失败�
 诊断与更新 → 下载加速设置。默认留空，直接走官方 GitHub。支持 HTTP/HTTPS/SOCKS5/SOCKS5H 更新专用代理（例如 OpenWrt 提供的局域网 HTTP/SOCKS 代理，端口以实际配置为准），以及可选自建或可信 HTTPS 下载镜像前缀。也可初始设置 HOMEHUB_UPDATE_PROXY / HOMEHUB_UPDATE_MIRROR；网页保存后以 /data/update-network.json 为准，清空即恢复官方源。暂不支持含用户名密码、查询参数的代理或镜像 URL，不默认接入未经验证的第三方镜像。仅更新流量使用代理，内网服务访问与健康检查不受影响。官方 metadata 和 SHA256SUMS 经代理尝试失败后直连官方，镜像只下载程序二进制（前缀/完整 GitHub URL），校验失败后转官方。保留 TLS 验证、下载大小限制、版本校验和启动回滚。诊断只记录线路类型与状态，不记录代理和镜像地址。旧容器的 supervisor 不会随二进制热更新自动替换，网页会提示是否支持，首次使用自动下载加速需要更新至包含新 supervisor 的镜像。Docker 镜像首次拉取的加速由宿主机 Docker 网络或可信镜像代理配置处理，与应用热更新不同。
 
 Release 写入若反复出现 403，可在仓库 Actions secrets 中设置可选 HOMEHUB_RELEASE_TOKEN（仅该仓库 Contents 写入权限的授权 token）；默认仍使用 GITHUB_TOKEN。不应将 token 写入源码。该权限问题与国内网络加速无关。
+
+下载校验回退同时覆盖镜像、代理及官方直连，最终校验失败不替换当前程序。发布任务另保存7天的编译产物（Actions artifacts，可能需要登录 GitHub），用于 Release API 故障时手动恢复；它们不等同于正式 Release，也不会被自动更新器采用。顶部设置已整合为统一入口。
