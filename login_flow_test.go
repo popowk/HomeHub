@@ -78,3 +78,26 @@ func TestPersistentLoginLifecycle(t *testing.T){
  if w=req(makeApp("1"),"GET","/api/config");w.Code!=401{t.Fatal("expired accepted")}
  for _,e:=range a.recentEvents(){if strings.Contains(e.Detail,"192.168.2.1")||strings.Contains(e.Detail,c.Value){t.Fatal("secret logged")}}
 }
+
+func TestTopLevelNavigationAndAuthDiagnostics(t *testing.T){
+ a:=&App{key:[]byte("test"),password:sha256.Sum256([]byte("1"))}
+ base:="http://192.168.2.1:8098"
+ for _,x:=range []struct{path,method,dest,origin string;want int}{
+  {"/","GET","document","",303},
+  {"/","GET","iframe","",403},
+  {"/","GET","document","null",403},
+  {"/api/config","GET","document","",403},
+  {"/p/nas/","GET","document","",403},
+  {"/","POST","document","",403},
+ }{
+  r:=httptest.NewRequest(x.method,base+x.path,nil);r.Header.Set("Sec-Fetch-Site","cross-site");r.Header.Set("Sec-Fetch-Mode","navigate");r.Header.Set("Sec-Fetch-Dest",x.dest)
+  if x.origin!=""{r.Header.Set("Origin",x.origin)}
+  w:=httptest.NewRecorder();a.ServeHTTP(w,r)
+  if w.Code!=x.want||w.Header().Get("X-HomeHub-Version")!=version{t.Fatal(x,w.Code,w.Header())}
+  if x.want==403&&w.Header().Get("X-HomeHub-Auth-Reason")!="cross_site"{t.Fatal("missing diagnosis")}
+ }
+ w:=loginFlowRequest(a,"null","","","1")
+ if w.Code!=403||w.Header().Get("X-HomeHub-Auth-Reason")!="origin_null"{t.Fatal(w.Code,w.Header())}
+ w=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("GET",base+"/healthz",nil))
+ if w.Code!=200||w.Header().Get("X-HomeHub-Version")!=version{t.Fatal("health version missing")}
+}

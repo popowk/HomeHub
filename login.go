@@ -6,6 +6,7 @@ import(
  "encoding/base64"
  "html"
  "io"
+ "log"
  "net/http"
  "net/url"
  "strings"
@@ -60,6 +61,11 @@ func(a *App) originFailure(r *http.Request)string{
  if site=="same-origin"&&expected!=""&&normalizedOrigin(strings.SplitN(expected,"://",2)[0]+"://"+r.Host,false)==expected{return ""}
  return "origin_missing"
 }
+// Top-level read-only navigation to the portal is safe; all API and
+// proxy requests and all mutations retain the normal origin policy.
+func isHomeNavigation(r *http.Request)bool{
+ return r.Method=="GET"&&r.URL.Path=="/"&&r.Header.Get("Origin")==""&&r.Header.Get("Sec-Fetch-Site")=="cross-site"&&r.Header.Get("Sec-Fetch-Mode")=="navigate"&&r.Header.Get("Sec-Fetch-Dest")=="document"
+}
 func(a *App) sameOrigin(r *http.Request)bool{return a.originFailure(r)==""}
 func(a *App) authDiagnostic(kind,reason string,status int){
  // A bounded set of fixed categories; avoid filling disk on repeated bad cookies.
@@ -68,6 +74,7 @@ func(a *App) authDiagnostic(kind,reason string,status int){
  if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
  if time.Since(a.authDiag[k])<30*time.Second{a.authDiagMu.Unlock();return}
  a.authDiag[k]=time.Now();a.authDiagMu.Unlock()
+ log.Printf("HomeHub auth: %s reason=%s status=%d",kind,reason,status)
  a.event(kind,"",status,0,reason)
 }
 func(a *App) loginPage(w http.ResponseWriter,status int,message string){
@@ -94,10 +101,11 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{w.Header().Set("Allow","GET, POST");a.loginPage(w,405,"不支持此请求方式。");return}
  if reason:=a.originFailure(r);reason!=""{
   a.authDiagnostic("origin_rejected",reason,403)
+  w.Header().Set("X-HomeHub-Auth-Reason",reason)
   message:="登录请求来源校验失败。请使用正确的访问地址；局域网 HTTP 请核对 HTTP 模式、端口及 HOMEHUB_ORIGIN。"
   if reason=="origin_null"{message="浏览器未提供有效的登录来源（Origin 为 null）。请直接在浏览器打开 HomeHub，不要在其他网页的嵌入框中登录，并刷新登录页。"}
   if reason=="origin_missing"{message="浏览器未提供可验证的登录来源。请刷新登录页，或使用正常浏览器窗口重新登录。"}
-  a.loginPage(w,403,message);return
+  a.loginPage(w,403,message+"（诊断代码："+reason+"）");return
  }
  r.Body=http.MaxBytesReader(w,r.Body,8192)
  if r.ParseForm()!=nil{a.loginPage(w,400,"登录表单无效或内容过长，请重新输入。");return}

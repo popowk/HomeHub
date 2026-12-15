@@ -172,11 +172,12 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
 }
 func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
+ w.Header().Set("X-HomeHub-Version",version)
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Referrer-Policy","no-referrer")
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
- if reason:=a.originFailure(r);reason!=""{a.authDiagnostic("origin_rejected",reason,403);http.Error(w,"请求来源校验失败，请通过正确的 HomeHub 地址访问。",403);return}
+ if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authDiagnostic("origin_rejected",reason,403);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  if reason:=a.cookieFailure(r);reason!=""{
   if reason!="cookie_missing"||r.URL.Path=="/"{a.authDiagnostic("cookie_rejected",reason,401)}
   if r.URL.Path=="/"&&r.Method=="GET"{

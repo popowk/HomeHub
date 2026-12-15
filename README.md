@@ -168,3 +168,7 @@ main 推送或手动触发后自动测试、一次构建 linux/amd64 与 linux/a
 ### 监控调度与代理兼容性收尾
 
 服务或监控间隔修改后用缓冲唤醒信号重新采集，不再每5秒检查配置。变更前启动的采集轮次结果在发布前检查配置代次，避免旧状态覆盖新配置；正在运行的轮次仍按原超时上限结束，不并行启动重复轮次。代理 iframe 使用同源 Referrer 策略，内网直连仍不发送 Referrer；代理 Origin/Referer 主机比对归一化默认端口，不移除上游 CSP/X-Frame-Options、不放宽外层 CSRF 校验。持续运行脚本使用独立随机测试卷名称，修复非法名称导致的 CI 失败。
+
+### Forbidden 诊断
+
+新版本 `/healthz` 和 `/login` 返回 `X-HomeHub-Version`（实际运行程序版本，并非镜像标签）；Origin 拒绝返回 `X-HomeHub-Auth-Reason` 固定分类并在容器日志输出脱敏诊断。通过地址栏直接访问，或普通跨站顶层 GET 首页导航允许进入登录流程；API、代理、iframe 与所有写入请求仍保持原有 CSRF 限制。若仍显示旧版英文 Forbidden，检查容器实际启动日志版本、镜像是否重新拉取、持久化更新程序是否回滚以及爱快前置访问限制；不要删除原数据目录或关闭 CSRF。可从局域网电脑运行 `curl --noproxy '*' -i http://192.168.2.1:8098/healthz` 以及 `curl --noproxy '*' -i http://192.168.2.1:8098/login`，无需提供密码或 Cookie。
