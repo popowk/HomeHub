@@ -1,0 +1,14 @@
+package main
+import("net/http/httptest";"strings";"path/filepath";"testing")
+func TestBrowserDiagnostics(t *testing.T){
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),runtimeReady:true,runtimeConfig:RuntimeConfig{true,60,true},services:[]Service{{"nas","NAS","http://192.168.2.5","direct",""}}}
+ send:=func(body string)*httptest.ResponseRecorder{r:=httptest.NewRequest("POST","http://hub/api/diagnostics/browser",strings.NewReader(body));r.Header.Set("Origin","https://hub");w:=httptest.NewRecorder();a.browserDiagnostics(w,r);return w}
+ if w:=send(`[{"kind":"frame_load","service":"nas","detail":"direct","status":0}]`);w.Code!=200{t.Fatal(w.Code,w.Body.String())}
+ for _,body:=range []string{`[{"kind":"javascript","service":"nas","detail":"password=secret","status":0}]`,`[{"kind":"frame_load","service":"unknown","detail":"direct","status":0}]`,`[{"kind":"frame_load","service":"nas","detail":"direct","status":0,"url":"http://secret"}]`}{if w:=send(body);w.Code!=400{t.Fatal(w.Code)}}
+ if es:=a.recentEvents();len(es)!=1||es[0].Kind!="browser_frame_load"{t.Fatal(es)}
+ a.runtimeConfig.VerboseProxy=false
+ if w:=send(`[{"kind":"frame_load","service":"nas","detail":"direct","status":0}]`);w.Code!=409{t.Fatal(w.Code)}
+ w:=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("POST","http://hub/api/diagnostics/browser",nil));if w.Code!=403&&w.Code!=401{t.Fatal(w.Code)}
+ r:=httptest.NewRequest("POST","http://hub/p/nas/login?token=secret",nil);r.Header.Set("Origin","null");a.authRequestDiagnostic(r,"origin_null")
+ es:=a.recentEvents();last:=es[len(es)-1];if last.Kind!="auth_request_rejected"||last.Service!="nas"||!strings.Contains(last.Detail,"scope=proxy")||strings.Contains(last.Detail,"secret"){t.Fatal(last)}
+}

@@ -68,6 +68,9 @@ type App struct {
  durableSessions bool
  sessionRoot []byte
  sessionBinding string
+ browserMu sync.Mutex
+ browserWindow time.Time
+ browserCount int
  authDiagMu sync.Mutex
  authDiag map[string]time.Time
  sessionStreams map[string]*sessionStream
@@ -177,7 +180,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Referrer-Policy","no-referrer")
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
- if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authDiagnostic("origin_rejected",reason,403);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
+ if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  if reason:=a.cookieFailure(r);reason!=""{
   if reason!="cookie_missing"||r.URL.Path=="/"{a.authDiagnostic("cookie_rejected",reason,401)}
   if r.URL.Path=="/"&&r.Method=="GET"{
@@ -196,6 +199,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
  case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
+ case "/api/diagnostics/browser":a.browserDiagnostics(w,r)
  case "/api/probe":a.probe(w,r)
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)

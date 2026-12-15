@@ -32,6 +32,15 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#retryConnection').click();
    await page.locator('#connectionNotice').waitFor({state:'hidden'});
    await page.locator('#openSettings:not([disabled])').waitFor();
+   await page.locator('#openLogs').click();
+   await page.locator('#logCapture:not([disabled])').waitFor();
+   await page.locator('#logCapture').check();
+   await page.locator('#logsState').filter({hasText:'已开启'}).waitFor();
+   await page.locator('#reportIssueButton').click();
+   await page.locator('#logsData').filter({hasText:'browser_user_report'}).waitFor();
+   await page.locator('#logCapture').uncheck();
+   await page.locator('#logsState').filter({hasText:'已关闭'}).waitFor();
+   await page.locator('#logsClose').click();
    // Browser form logout must also work with the homepage referrer policy.
    await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
    assert.equal((await context.request.get(url+'/api/config')).status(),401);

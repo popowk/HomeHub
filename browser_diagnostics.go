@@ -1,0 +1,81 @@
+package main
+
+import (
+ "encoding/json"
+ "io"
+ "net/http"
+ "strings"
+ "time"
+)
+
+type BrowserEvent struct {
+ Kind string `json:"kind"`
+ Service string `json:"service"`
+ Detail string `json:"detail"`
+ Status int `json:"status"`
+}
+var browserDetails=map[string]map[string]bool{
+ "select":{"direct":true,"proxy":true},
+ "frame_start":{"direct":true,"proxy":true},
+ "frame_load":{"direct":true,"proxy":true},
+ "frame_error":{"direct":true,"proxy":true},
+ "frame_timeout":{"direct":true,"proxy":true},
+ "frame_visibility":{"cross_origin_or_blocked":true,"same_origin_document":true},
+ "javascript":{"type_error":true,"reference_error":true,"syntax_error":true,"network_error":true,"security_error":true,"other":true},
+ "promise":{"type_error":true,"reference_error":true,"syntax_error":true,"network_error":true,"security_error":true,"other":true},
+ "resource_error":{"script":true,"link":true,"img":true,"iframe":true,"other":true},
+ "csp":{"frame-src":true,"frame-ancestors":true,"script-src":true,"connect-src":true,"style-src":true,"other":true},
+ "api_error":{"http":true,"timeout":true,"network":true,"invalid_response":true},
+ "connectivity":{"online":true,"offline":true},
+ "capture":{"enabled":true},
+ "user_report":{"frame_refused":true,"blank_page":true,"login_forbidden":true,"redirect_loop":true,"other":true},
+}
+func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
+ if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
+ if !a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.getRuntimeConfig().VerboseProxy{http.Error(w,"Detailed diagnostics disabled",409);return}
+ r.Body=http.MaxBytesReader(w,r.Body,8192)
+ d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
+ var es []BrowserEvent
+ if d.Decode(&es)!=nil||len(es)==0||len(es)>24{http.Error(w,"Invalid events",400);return}
+ var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Invalid events",400);return}
+ a.mu.RLock();ids:=map[string]bool{"":true};for _,s:=range a.services{ids[s.ID]=true};a.mu.RUnlock()
+ for _,e:=range es{
+  if !browserDetails[e.Kind][e.Detail]||!ids[e.Service]||e.Status<0||e.Status>599||(e.Status!=0&&e.Kind!="api_error"){http.Error(w,"Invalid event",400);return}
+ }
+ // Global cap prevents an authenticated page from flooding disk.
+ a.browserMu.Lock()
+ now:=time.Now()
+ if now.Sub(a.browserWindow)>=time.Minute{a.browserWindow=now;a.browserCount=0}
+ if a.browserCount+len(es)>180{a.browserMu.Unlock();http.Error(w,"Too many events",429);return}
+ a.browserCount+=len(es);a.browserMu.Unlock()
+ for _,e:=range es{a.event("browser_"+e.Kind,e.Service,e.Status,0,e.Detail)}
+ w.Header().Set("Content-Type","application/json");w.Write([]byte("{}"))
+}
+
+// Classify the rejection without storing request paths, query strings, origins,
+// user agents, headers, cookies, or arbitrary browser error messages.
+func(a *App) authRequestDiagnostic(r *http.Request,reason string){
+ scope:="other";service:=""
+ switch{
+ case r.URL.Path=="/login":scope="login"
+ case r.URL.Path=="/":scope="home"
+ case strings.HasPrefix(r.URL.Path,"/api/"):scope="api"
+ case strings.HasPrefix(r.URL.Path,"/p/"):
+  scope="proxy"
+  id:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)[0]
+  a.mu.RLock();for _,s:=range a.services{if s.ID==id{service=id;break}};a.mu.RUnlock()
+ }
+ method:="other";switch r.Method{case "GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS":method=r.Method}
+ site:="unknown";switch s:=r.Header.Get("Sec-Fetch-Site");s{case "same-origin","same-site","cross-site","none":site=s}
+ dest:="other";switch s:=r.Header.Get("Sec-Fetch-Dest");s{case "document","iframe","empty","script","style","image":dest=s}
+ detail:=reason+";scope="+scope+";method="+method+";site="+site+";dest="+dest
+ // Keep the existing bounded reason log, and add context in the same event stream.
+ a.authDiagnostic("origin_rejected",reason,403)
+ key:="request:"+reason+":"+scope+":"+method+":"+site+":"+dest
+ a.authDiagMu.Lock()
+ if len(a.authDiag)>1024{for k,t:=range a.authDiag{if strings.HasPrefix(k,"request:")&&time.Since(t)>time.Minute{delete(a.authDiag,k)}}}
+ if len(a.authDiag)>1024||time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
+ a.authDiag[key]=time.Now();a.authDiagMu.Unlock()
+ a.event("auth_request_rejected",service,403,0,detail)
+}

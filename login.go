@@ -100,7 +100,7 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  }
  if r.Method!="POST"{w.Header().Set("Allow","GET, POST");a.loginPage(w,405,"不支持此请求方式。");return}
  if reason:=a.originFailure(r);reason!=""{
-  a.authDiagnostic("origin_rejected",reason,403)
+  a.authRequestDiagnostic(r,reason)
   w.Header().Set("X-HomeHub-Auth-Reason",reason)
   message:="登录请求来源校验失败。请使用正确的访问地址；局域网 HTTP 请核对 HTTP 模式、端口及 HOMEHUB_ORIGIN。"
   if reason=="origin_null"{message="浏览器未提供有效的登录来源（Origin 为 null）。请直接在浏览器打开 HomeHub，不要在其他网页的嵌入框中登录，并刷新登录页。"}

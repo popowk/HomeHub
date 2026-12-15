@@ -9,7 +9,7 @@
 .settings-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.settings-menu button{text-align:left;white-space:normal;padding:14px}.settings-menu small{display:block;margin-top:5px;color:var(--muted);font-weight:400;line-height:1.4}@media(max-width:540px){.settings-menu{grid-template-columns:1fr}}
 .connection-notice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}.connection-notice span{flex:1;min-width:160px}
 </style></head><body>
-<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openSettings" disabled>设置</button><button id="diagnostics">诊断与更新</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
+<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openSettings" disabled>设置</button><button id="diagnostics">诊断与更新</button><button id="openLogs">详细日志</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <nav id="tabs"></nav><div class="bar"><span id="address">统一管理中心</span><span class="grow"></span><button id="switchRoute" hidden>切换访问方式</button><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="probe">测试连接</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a></div>
 <main id="workspace"><section id="overview" class="overview"><h2>家庭服务</h2><p>点击顶部标签切换，原页面状态会保留。状态由后端定期检测，不代表登录或嵌入成功。</p><p id="proxyPolicy" hidden>共享路径代理已关闭。所有设备仅使用内网直连，外部请经 VPN 访问。</p><p id="statusSummary" role="status">等待首次检测…</p><p id="resourceSummary" class="resource-summary">读取 HomeHub 资源状态…</p><div class="cards" id="cards"></div></section></main>
@@ -17,8 +17,9 @@
 <dialog id="editor"><h2>服务设置</h2><p>direct：内网直连；prefix：上游支持 /p/ID/ 路径；strip：去除路径前缀后转发（仅兼容应用）。代理服务与 HomeHub 同源，仅启用自己完全信任的服务；不支持的网页请独立打开或使用 VPN。URL 仅允许私网 IP。</p><p>远程浏览器：选用群晖上独立部署的浏览器组件，需 HTTPS 和额外认证；不直接代理原管理网页。</p><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>高级：JSON 导入导出</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>下载已保存配置</a><button id="showBackups">历史备份</button><button id="exportJson">复制当前编辑内容到文本框</button><button id="importJson">从文本框导入</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份修改前的配置。选择后载入编辑区，确认并保存才生效；当前配置也会自动备份。备份含内网地址，请勿公开分享。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog"><h2>设备资源监控</h2><p>按需配置设备上的 Node Exporter 私网 /metrics 接口。最多8个；留空表示不监控。请限制指标端口仅供 HomeHub 访问。保存后启动下一轮检测，无需重启。</p><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
-<dialog id="runtimeDialog"><h2>运行设置</h2><p>监控与日志按需开启。设置保存在数据目录，无需重启容器。</p><label><input id="monitorEnabled" type="checkbox"> 后台服务在线监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 记录详细代理日志（调试时使用）</label><p>默认仅持久化异常请求，成功请求只计数。关闭详细日志可降低磁盘写入。</p><p id="runtimeMessage" role="status"></p><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
+<dialog id="runtimeDialog"><h2>运行设置</h2><p>监控与日志按需开启。设置保存在数据目录，无需重启容器。</p><label><input id="monitorEnabled" type="checkbox"> 后台服务在线监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 记录详细日志（代理 + 浏览器调试事件）</label><p>默认仅持久化异常请求，成功请求只计数。开启后也采集浏览器诊断事件。关闭可降低磁盘写入。</p><p id="runtimeMessage" role="status"></p><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
 <dialog id="securityDialog"><h2>登录与安全</h2><p id="securitySummary" role="status">读取中…</p><p>密码仅需非空，不限制长度或复杂度。公网访问仍建议使用强密码。</p><p>双重认证默认关闭。需要时在容器环境变量 HOMEHUB_TOTP_SECRET 中设置自己的 Base32 密钥，并使用 HTTPS。未启用时只需原密码。此页面不会显示密钥。</p><p>注销所有会话会使当前及其他设备的 HomeHub 登录失效，并取消代理请求；内网设备独立登录不受影响。</p><details id="passwordDetails" hidden><summary>修改登录密码</summary><p><label>当前密码 <input id="currentPassword" type="password" autocomplete="current-password"></label></p><p><label>新密码 <input id="nextPassword" type="password" autocomplete="new-password"></label></p><p id="passwordOTPRow" hidden><label>动态验证码 <input id="passwordOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="changePassword">保存新密码并重新登录</button><p id="passwordMessage" role="status"></p></details><div class="diagactions"><button id="logoutAll">注销所有会话</button><button id="securityClose">关闭</button></div></dialog>
+<dialog id="logsDialog"><h2>详细日志</h2><p>开启后重现故障，日志按北京时间显示。浏览器内置的跨域拒绝页面及开发者工具中的网络错误无法直接读取；可在开发者工具 Console / Network 中查看并手动复制脱敏内容。</p><div class="diagactions"><label><input id="logCapture" type="checkbox" disabled> 开启详细日志</label><button id="logsRefresh">刷新</button><a class="action" href="/api/diagnostics.zip" download>导出日志 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="diagactions"><select id="logFilter"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option></select><select id="logService"><option value="">全部服务</option></select><select id="reportIssue"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><pre id="logsData" class="diagpre" style="max-height:55vh"></pre></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><p>可导出 ZIP 反馈。诊断只包含服务 ID、代理模式、状态码、响应耗时、错误类型和应用运行信息，不包含密码、Cookie、请求正文、内网 IP 或完整地址。服务 ID 仍可能识别设备，请分享前检查。</p><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="networkSettings">下载加速设置</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><p id="updateStage" role="status"></p><pre id="diagData" class="diagpre"></pre></dialog>
 <dialog id="networkDialog"><h2>下载与更新加速</h2><p>可选：使用自己的 HTTP/SOCKS5 代理或可信 HTTPS 下载镜像。代理仅用于更新，镜像只下载程序；官方校验文件不经镜像。均留空则使用 GitHub 官方源。</p><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><p>镜像须支持「前缀/完整 GitHub 下载 URL」格式；请勿填写陌生公共代理。</p><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择第二个服务</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
@@ -31,8 +32,8 @@ function localAddress(host){return localIPv4(host)||/^\[(?:fc|fd)[0-9a-f]{2}:/i.
 function autoRoute(s){if(routes.has(s.id))return routes.get(s.id);const u=new URL(s.url);return localAddress(location.hostname)&&!(location.protocol==='https:'&&u.protocol==='http:')?'direct':'proxy'}
 function actualRoute(s){if(sharedProxyDisabled)return 'direct';return s.mode==='direct'?'direct':s.mode==='auto'?autoRoute(s):'proxy'}
 function address(s){return actualRoute(s)==='direct'?s.url:'/p/'+s.id+'/'}
-function ensureFrame(s){if(!s||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;f.src=address(s);f.referrerPolicy=actualRoute(s)==='direct'?'no-referrer':'same-origin';if(actualRoute(s)==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');$('workspace').append(f);frames.set(s.id,f)}
-function select(id){active=id;const s=services.find(x=>x.id===id);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+function ensureFrame(s){if(!s||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;const route=actualRoute(s);f.referrerPolicy=route==='direct'?'no-referrer':'same-origin';if(route==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');captureFrame(f,s.id,route);f.src=address(s);$('workspace').append(f);frames.set(s.id,f)}
+function select(id){active=id;const s=services.find(x=>x.id===id);if(s)recordBrowser('select',s.id,actualRoute(s));if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
  $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||services.length<2;$('split').textContent=secondary?'退出分屏':'分屏';
@@ -50,7 +51,7 @@ async function load(){
  try{
   const d=await fetchJSON('/api/config');
   if(!Array.isArray(d.services))throw Error('配置响应异常');
-  services=d.services;sharedProxyDisabled=!!d.shared_proxy_disabled;$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();routes.clear();render();configLoaded=true;$('openSettings').disabled=false;clearConnection();
+  services=d.services;sharedProxyDisabled=!!d.shared_proxy_disabled;readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();routes.clear();render();configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
@@ -94,12 +95,12 @@ $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服�
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
 async function fetchJSON(path,options){
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  try{
   const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
-  if(!r.ok){const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;throw e}
+  if(!r.ok){recordBrowser('api_error','','http',r.status);const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;throw e}
   return await r.json()
- }catch(e){if(e.name==='AbortError')throw Error('连接超时，请重试');if(e instanceof TypeError)throw Error('网络连接失败，请重试');throw e}
+ }catch(e){if(e.name==='AbortError'){recordBrowser('api_error','','timeout');throw Error('连接超时，请重试')}if(e instanceof TypeError){recordBrowser('api_error','','network');throw Error('网络连接失败，请重试')}if(e instanceof SyntaxError)recordBrowser('api_error','','invalid_response');throw e}
  finally{clearTimeout(timeout)}
 }
 function paintStatus(){const labels={reachable:'可连接',restricted:'需要认证或受限',degraded:'服务异常',unreachable:'连接失败',unknown:'等待检测',disabled:'监控已关闭'};let online=0;for(const s of services){const x=statusMap.get(s.id);if(x?.state==='reachable')online++}for(const node of document.querySelectorAll('[data-status-id]')){const x=statusMap.get(node.dataset.statusId);node.textContent=x?labels[x.state]+(x.probe?.status?' · HTTP '+x.probe.status:'')+(x.probe?.duration_ms?' · '+x.probe.duration_ms+'ms':'')+(x.checked_at?' · '+new Date(x.checked_at).toLocaleTimeString():''):'等待检测';node.style.color=x?.state==='reachable'?'#169653':x?.state==='unreachable'?'#d04747':''}$('statusSummary').textContent='服务 '+services.length+' 项 · 可连接 '+online+' 项（其他状态见卡片）'}
@@ -113,7 +114,7 @@ $('runtimeSettings').onclick=async()=>{$('runtimeDialog').showModal();$('runtime
 $('runtimeSettings').addEventListener('click',async()=>{try{const d=await fetchJSON('/api/diagnostics');const n=d.report.notification;$('notifySummary').textContent=n?.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 排队 '+n.queued+(n.durable?' · 持久化补发已启用':''):'Webhook 未启用（可选环境变量）';$('testNotify').hidden=!n?.enabled}catch(e){$('notifySummary').textContent='通知状态暂不可用'}});
 $('testNotify').onclick=async()=>{try{await fetchJSON('/api/notify/test',{method:'POST'});$('notifySummary').textContent='测试通知已入队，发送结果见诊断日志'}catch(e){$('notifySummary').textContent=e.message}};
 $('runtimeClose').onclick=()=>$('runtimeDialog').close();
-$('runtimeSave').onclick=async()=>{const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}$('runtimeSave').disabled=true;try{await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({monitor_enabled:$('monitorEnabled').checked,monitor_seconds:n,verbose_proxy:$('verboseProxy').checked})});$('runtimeDialog').close();refreshStatus()}catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}};
+$('runtimeSave').onclick=async()=>{const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}$('runtimeSave').disabled=true;try{await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({monitor_enabled:$('monitorEnabled').checked,monitor_seconds:n,verbose_proxy:$('verboseProxy').checked})});captureEnabled=$('verboseProxy').checked;$('logCapture').checked=captureEnabled;if(captureEnabled)recordBrowser('capture','','enabled');else browserQueue=[];$('runtimeDialog').close();refreshStatus()}catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}};
 async function refreshDiag(){try{const d=await fetchJSON('/api/diagnostics');$('diagData').textContent=JSON.stringify({运行状态:d.report,最近事件:d.events.slice(-40).reverse()},null,2);$('applyUpdate').hidden=!d.report.update.manual_update_supported;const u=d.report.update;const labels={checking:'检查版本',verifying:'获取官方校验值',downloading:'下载新版',installing:'安装新版',updated:'更新成功',no_update:'已是最新',download_failed:'下载失败',metadata_failed:'版本查询失败',rolled_back:'已回滚',watchdog_rollback:'运行异常已回滚',rejected:'该版本已被拒绝'};const route={proxy:'代理',mirror:'镜像',official:'官方直连'};$('updateStage').textContent='更新状态：'+(labels[u.last_state]||u.last_state||'等待检查')+(u.last_version?' · '+u.last_version:'')+(u.network?.last_route?' · '+(route[u.network.last_route]||u.network.last_route):'')}catch(e){$('diagData').textContent=e.message}}
 $('diagnostics').onclick=()=>{$('diag').showModal();$('updateResult').textContent='自动更新按配置定期执行；检查新版本不会强制重启。';refreshDiag()};
 $('diagClose').onclick=()=>$('diag').close();$('diagRefresh').onclick=refreshDiag;
@@ -148,4 +149,60 @@ $('metricsClose').onclick=()=>$('metricsDialog').close();
 $('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>8){$('metricsMessage').textContent='最多8个设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(targets)});$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};
 for(const [from,to] of [['menuServices','settings'],['menuRuntime','runtimeSettings'],['menuSecurity','security'],['menuNetwork','networkSettings']]){$(from).onclick=()=>{$('settingsMenu').close();$(to).click()}}
 load();
+
+let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logEvents=[],captureStatusLoaded=false;
+function recordBrowser(kind,service,detail,status=0){
+ if(!captureEnabled)return;
+ if(service&&!services.some(s=>s.id===service))service='';
+ if(browserQueue.length>=120)browserQueue.shift();
+ browserQueue.push({kind,service,detail,status});
+}
+function errorKind(e){const types={TypeError:'type_error',ReferenceError:'reference_error',SyntaxError:'syntax_error',NetworkError:'network_error',SecurityError:'security_error'};return types[e?.name]||'other'}
+function resourceKind(e){const k=e?.target?.tagName?.toLowerCase();return ['script','link','img','iframe'].includes(k)?k:'other'}
+function directiveKind(e){const k=e.effectiveDirective||'';for(const n of ['frame-src','frame-ancestors','script-src','connect-src','style-src'])if(k===n||k.startsWith(n+'-'))return n;return 'other'}
+function bindBrowserErrors(win,id){
+ // Only the same-origin document can be observed, and only after load.
+ win.addEventListener('error',e=>{if(e.target&&e.target!==win&&e.target.tagName)recordBrowser('resource_error',id,resourceKind(e));else recordBrowser('javascript',id,errorKind(e.error))},true);
+ win.addEventListener('unhandledrejection',e=>recordBrowser('promise',id,errorKind(e.reason)));
+ win.addEventListener('securitypolicyviolation',e=>recordBrowser('csp',id,directiveKind(e)));
+}
+bindBrowserErrors(window,'');
+window.addEventListener('online',()=>recordBrowser('connectivity','','online'));
+window.addEventListener('offline',()=>recordBrowser('connectivity','','offline'));
+function captureFrame(f,id,route){
+ recordBrowser('frame_start',id,route);
+ let timer=setTimeout(()=>{if(f.isConnected)recordBrowser('frame_timeout',id,route)},15000);
+ f.addEventListener('error',()=>{clearTimeout(timer);recordBrowser('frame_error',id,route)});
+ f.addEventListener('load',()=>{
+  clearTimeout(timer);recordBrowser('frame_load',id,route);
+  try{const doc=f.contentDocument;if(!doc||!f.contentWindow)throw Error('unavailable');recordBrowser('frame_visibility',id,'same_origin_document');bindBrowserErrors(f.contentWindow,id)}catch(e){recordBrowser('frame_visibility',id,'cross_origin_or_blocked')}
+ });
+}
+async function flushBrowser(){
+ if(!captureEnabled||browserSending||!browserQueue.length)return;
+ browserSending=true;const batch=browserQueue.splice(0,24);
+ try{const r=await fetch('/api/diagnostics/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(batch)});
+  if(!r.ok){if(r.status===409){captureEnabled=false;browserQueue=[];$('logCapture').checked=false;}else if(r.status>=500||r.status===429)browserQueue=batch.concat(browserQueue).slice(-120);else if(r.status===401){captureEnabled=false;browserQueue=[];}}
+ }catch(e){browserQueue=batch.concat(browserQueue).slice(-120)}finally{browserSending=false}
+}
+setInterval(()=>{if(captureEnabled&&!document.hidden)flushBrowser()},4000);
+async function readCaptureSetting(){
+ try{const r=await fetch('/api/runtime',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const d=await r.json();captureEnabled=!!d.verbose_proxy;captureStatusLoaded=true;$('logCapture').checked=captureEnabled;$('logCapture').disabled=false}catch(e){}
+}
+function paintLogs(){
+ const mode=$('logFilter').value,service=$('logService').value;
+ const events=logEvents.filter(e=>(!service||e.service===service)&&(mode==='all'||mode==='auth'&&(/auth|login|origin|cookie|session/.test(e.kind))||e.kind.startsWith(mode+'_')));
+ $('logsData').textContent=events.slice(-300).reverse().map(e=>{const ts=new Date(e.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});return [ts,e.kind,e.service||'HomeHub',e.status?'HTTP '+e.status:'',e.duration_ms?e.duration_ms+'ms':'',e.detail||''].filter(Boolean).join(' · ')}).join('\n')||'暂无匹配日志。';
+}
+async function refreshLogs(){
+ if(logsLoading)return;logsLoading=true;
+ try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');logEvents=d.events||[];paintLogs();$('logsState').textContent='详细日志'+(captureEnabled?'已开启':'已关闭')+' · 最近 '+logEvents.length+' 条 · 浏览器 load 事件不代表页面可用。'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false}
+}
+$('openLogs').onclick=async()=>{const s=$('logService');s.replaceChildren(new Option('全部服务',''));for(const x of services)s.add(new Option(x.name,x.id));if(active)s.value=active;$('logsDialog').showModal();await readCaptureSetting();refreshLogs()};
+$('logsClose').onclick=()=>$('logsDialog').close();
+$('logsRefresh').onclick=refreshLogs;
+$('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;
+$('logCapture').onchange=async()=>{const wanted=$('logCapture').checked;$('logCapture').disabled=true;try{const c=await fetchJSON('/api/runtime');await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c,verbose_proxy:wanted})});captureEnabled=wanted;if(wanted)recordBrowser('capture','','enabled');else browserQueue=[];await refreshLogs()}catch(e){$('logCapture').checked=captureEnabled;$('logsState').textContent=e.message}finally{$('logCapture').disabled=false}};
+$('reportIssueButton').onclick=async()=>{if(!captureEnabled){$('logsState').textContent='请先开启详细日志。';return}recordBrowser('user_report',$('logService').value||active,$('reportIssue').value);await refreshLogs()};
+setInterval(()=>{if($('logsDialog').open&&!document.hidden)refreshLogs()},5000);
 </script></body></html>
