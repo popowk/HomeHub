@@ -44,8 +44,8 @@ function adaptiveLaunchBlock(s){
  if(s?.mode!=='adapt')return '';
  if(sharedProxyDisabled)return '共享代理已被管理员关闭；保存的网页代理模式未变。';
  if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:')return '';
- if(adaptiveProxyStatus==='lan_http_unavailable')return '当前请求不符合局域网 HTTP 试验条件：请使用白名单中的电脑直接打开配置的内网 IP 和端口，不要走代理。';
- if(adaptiveProxyStatus==='secure_cookie_disabled')return '未启用安全 Cookie。公网仍需 HTTPS；仅限没有公网入口的可信局域网，可在容器配置中设置 HTTP 客户端白名单。也可以继续使用直连。';
+ if(adaptiveProxyStatus==='lan_http_unavailable')return '当前请求不符合局域网 HTTP 试验条件：请从允许的内网网段或客户端直接打开配置的内网 IP 和端口，不要走代理。';
+ if(adaptiveProxyStatus==='secure_cookie_disabled')return '未启用安全 Cookie。公网仍需 HTTPS；仅限没有公网入口的可信局域网，可在容器配置中明确允许一个内网网段，或设置客户端白名单。也可以继续使用直连。';
  if(adaptiveProxyStatus==='https_origin_required'||location.protocol!=='https:')return '网页代理（试验）只能从 HTTPS 入口访问。请配置 HTTPS，并将 HOMEHUB_ORIGIN 设为实际 HTTPS 地址。局域网 HTTP 可继续用直连。';
  if(adaptiveProxyStatus!=='ready')return '暂时无法确认 HTTPS 配置，请重新载入 HomeHub 后重试。';
  return '';
@@ -208,6 +208,8 @@ function showProbeAdvice(d,s){
  }
  if(d.error==='timeout'||['connection_refused','unreachable'].includes(d.error)){
   if(d.error_stage==='http_response')lines.push('HomeHub 已连接到设备，但设备没有及时返回 HTTP 响应。先核对页面服务是否卡住。');
+  else if(d.route?.selection==='unreachable')lines.push('HomeHub 容器没有找到可用出口。先核对容器网络和路由。');
+  else if(d.route?.selection==='selected')lines.push('HomeHub 容器已选到出口，但 TCP 未成功。仅凭此结果不能判断是防火墙还是目标端口问题。');
   else if(d.error_stage==='tcp_connect'||d.error_stage==null)lines.push('请确认设备后台实际使用的协议和端口，以及 HomeHub 容器到设备的路由、防火墙。');
  }
  if(s&&s.mode==='direct')lines.push('这是 HomeHub 主机侧的检测。当前为直连，请同时用同一浏览器独立打开设备地址，比较是否可访问。');
