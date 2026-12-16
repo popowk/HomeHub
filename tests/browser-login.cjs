@@ -57,6 +57,42 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#logsState').filter({hasText:'日志已清理'}).waitFor();
    assert.equal((await context.request.get(url+'/api/config')).status(),200);
    await page.locator('#logsClose').click();
+   // A disabled adaptive proxy must still give the operator an explicit direct link.
+   const deviceURL='http://192.168.240.2/';
+   let proxyStatus='secure_cookie_disabled';
+   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,
+    services:[{id:'openwrt',name:'OpenWrt',mode:'adapt',url:deviceURL}]}});
+   await page.route('**/api/config',mockDeviceConfig);
+   let sentReferrer, sentCookie;
+   const serveDevice=route=>{
+    const headers=route.request().headers();
+    sentReferrer=headers.referer;sentCookie=headers.cookie;
+    return route.fulfill({body:'Original device page'});
+   };
+   await context.route(deviceURL,serveDevice);
+   await page.reload();
+   const tile=page.locator('.service-tile').filter({hasText:'OpenWrt'});
+   const direct=tile.getByRole('link',{name:'局域网直连'});
+   await direct.waitFor();
+   assert.equal(await direct.getAttribute('href'),deviceURL);
+   assert.equal(await direct.getAttribute('rel'),'noopener noreferrer');
+   assert.equal(await tile.getByRole('button',{name:'进入设备'}).count(),0);
+   assert.equal(await tile.getByRole('button',{name:'测试连接'}).isEnabled(),true);
+   const [devicePage]=await Promise.all([context.waitForEvent('page'),direct.click()]);
+   await devicePage.getByText('Original device page').waitFor();
+   assert.equal(devicePage.url(),deviceURL);
+   assert.equal(sentReferrer,undefined);
+   assert.equal(sentCookie,undefined);
+   assert.equal(await page.getByRole('link',{name:'局域网直连'}).count(),1);
+   await devicePage.close();
+   proxyStatus='lan_http_ready';
+   await page.reload();
+   await tile.getByRole('button',{name:'进入设备'}).waitFor();
+   assert.equal(await direct.count(),0);
+   assert.equal(await tile.getByRole('link',{name:'独立打开'}).getAttribute('href'),'/p/openwrt/');
+   await context.unroute(deviceURL,serveDevice);
+   await page.unroute('**/api/config',mockDeviceConfig);
+
    // Browser form logout must also work with the homepage referrer policy.
    await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
    assert.equal((await context.request.get(url+'/api/config')).status(),401);
