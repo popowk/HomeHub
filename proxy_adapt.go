@@ -1,0 +1,165 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+)
+
+const maxAdaptiveHTML = 768 * 1024
+const adaptiveMode = "adapt"
+
+type preservedProxyBody struct {
+	io.Reader
+	io.Closer
+}
+
+// Rewrite only static URLs that point to the selected device. Neither Referer
+// nor a program-wide last device participates in selecting the upstream.
+func scopeAdaptiveURL(raw string, target *url.URL, base string) (string, bool) {
+	value := strings.TrimSpace(raw)
+	if value == "" || strings.ContainsAny(value, "\\\r\n\x00") {
+		return raw, false
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Opaque != "" || u.User != nil {
+		return raw, false
+	}
+	if u.Host == "" {
+		if u.IsAbs() || !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") {
+			return raw, false
+		}
+		if u.Path == base || strings.HasPrefix(u.Path, base+"/") {
+			return raw, false
+		}
+	} else if !strings.EqualFold(u.Host, target.Host) || u.Scheme != "" && !strings.EqualFold(u.Scheme, target.Scheme) {
+		return raw, false
+	}
+	scoped, err := rewriteLocation(value, target, target, base, adaptiveMode)
+	if err != nil {
+		return raw, false
+	}
+	return scoped, scoped != raw
+}
+
+func validAdaptivePath(p string) bool {
+	if strings.ContainsAny(p, "\\\r\n\x00") {
+		return false
+	}
+	for _, segment := range strings.Split(p, "/") {
+		if segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+func adaptiveURLAttribute(tag, attr string) bool {
+	switch attr {
+	case "href":
+		return tag == "a" || tag == "area" || tag == "base" || tag == "link"
+	case "src":
+		switch tag {
+		case "script", "img", "iframe", "audio", "video", "source", "track", "embed", "input":
+			return true
+		}
+	case "action":
+		return tag == "form"
+	case "formaction":
+		return tag == "button" || tag == "input"
+	case "poster":
+		return tag == "video"
+	case "data":
+		return tag == "object"
+	}
+	return false
+}
+
+// Parse HTML tokens, not arbitrary Javascript or CSS. Preserve raw script
+// content, comments, document text, and every unchanged token as received.
+func adaptDeviceHTML(input []byte, target *url.URL, base string) ([]byte, bool) {
+	if !utf8.Valid(input) {
+		return input, false
+	}
+	z := html.NewTokenizer(bytes.NewReader(input))
+	z.SetMaxBuf(maxAdaptiveHTML + 1)
+	var output bytes.Buffer
+	var changed bool
+	for {
+		switch tt := z.Next(); tt {
+		case html.ErrorToken:
+			if z.Err() != io.EOF || !changed {
+				return input, false
+			}
+			output.Write(z.Raw())
+			return output.Bytes(), true
+		case html.StartTagToken, html.SelfClosingTagToken:
+			// Token() may normalize its backing bytes. Snapshot the raw tag
+			// first so unchanged HTML is passed through byte for byte.
+			raw := bytes.Clone(z.Raw())
+			t := z.Token()
+			dirty := false
+			for i, attr := range t.Attr {
+				if attr.Namespace != "" || !adaptiveURLAttribute(t.Data, attr.Key) {
+					continue
+				}
+				if next, ok := scopeAdaptiveURL(attr.Val, target, base); ok {
+					t.Attr[i].Val, dirty = next, true
+				}
+			}
+			if dirty {
+				changed = true
+				output.WriteString(t.String())
+			} else {
+				output.Write(raw)
+			}
+		default:
+			output.Write(z.Raw())
+		}
+	}
+}
+
+func adaptDeviceResponse(resp *http.Response, target *url.URL, base string) error {
+	if resp.Body == nil || resp.StatusCode != http.StatusOK || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
+		resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
+		return nil
+	}
+	mimeType, params, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || mimeType != "text/html" {
+		return nil
+	}
+	switch strings.ToLower(params["charset"]) {
+	case "", "utf-8", "utf8", "us-ascii":
+	default:
+		return nil
+	}
+	body := resp.Body
+	b, err := io.ReadAll(io.LimitReader(body, maxAdaptiveHTML+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > maxAdaptiveHTML {
+		// A larger page stays untouched and streams without being buffered
+		// in its entirety. Preserve the original body's Close semantics.
+		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
+		return nil
+	}
+	next, changed := adaptDeviceHTML(b, target, base)
+	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
+	if changed {
+		resp.ContentLength = int64(len(next))
+		resp.TransferEncoding = nil
+		resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
+		for _, h := range []string{"Etag", "Digest", "Content-Digest", "Repr-Digest", "Content-MD5", "Last-Modified", "Accept-Ranges"} {
+			resp.Header.Del(h)
+		}
+	}
+	return nil
+}
