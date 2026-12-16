@@ -103,6 +103,7 @@ type Probe struct {
  DurationMS int64 `json:"duration_ms"`
  Error string `json:"error,omitempty"`
  ErrorStage string `json:"error_stage,omitempty"`
+ Route *probeRouteResult `json:"route,omitempty"`
  TLSProblem string `json:"tls_problem,omitempty"`
  FrameOptions string `json:"frame_options"`
  CSPFrameAncestors bool `json:"csp_frame_ancestors"`
@@ -130,6 +131,7 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
  if p.ErrorStage!=""{detail+=";stage="+p.ErrorStage}
  if p.TLSProblem!=""{detail+=";certificate="+p.TLSProblem}
+ if p.ErrorStage=="tcp_connect"{p.Route=probeRoute(r.Context(),s.URL);if p.Route!=nil{detail+=";route="+p.Route.Selection+";source="+p.Route.Source+";relation="+p.Route.TargetRelation}}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
