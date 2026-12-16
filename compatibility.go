@@ -44,14 +44,14 @@ func analyzeCompatibility(s Service,p Probe,resp *http.Response)*CompatibilityRe
   }
  }
  add:=func(v string){c.Issues=append(c.Issues,v)}
- if p.FrameOptions=="deny"{add("frame_denied")}
+ if s.Mode!=adaptiveMode&&p.FrameOptions=="deny"{add("frame_denied")}
  if p.FrameOptions=="sameorigin"&&s.Mode=="direct"{add("frame_sameorigin")}
- if p.CSPFrameAncestors{add("csp_frame_ancestors")}
+ if s.Mode!=adaptiveMode&&p.CSPFrameAncestors{add("csp_frame_ancestors")}
  if p.AuthChallenge{add("http_auth_challenge")}
  if p.Redirect=="other_host"||p.Redirect=="invalid"{add("external_or_invalid_redirect")}
  if c.RootReferences>0&&s.Mode!="direct"&&s.Mode!="prefix"{add("absolute_resource_paths")}
  if p.Status>=400{add("http_error")}
- if len(c.Issues)>0{c.Level="review";c.Recommendation="direct_vpn_or_remote_browser"}else if p.Status>=200&&p.Status<400{c.Level="no_known_header_issue";c.Recommendation="manual_login_test"}
+ if len(c.Issues)>0{c.Level="review";c.Recommendation="direct_vpn_or_remote_browser";if s.Mode==adaptiveMode{c.Recommendation="manual_login_test"}}else if p.Status>=200&&p.Status<400{c.Level="no_known_header_issue";c.Recommendation="manual_login_test"}
  return c
 }
 func (a *App) rememberCompatibility(s Service,c CompatibilityReport){

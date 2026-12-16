@@ -12,6 +12,7 @@ import (
  "io"
  "net"
  "net/http"
+ "net/http/httptrace"
  "net/url"
  "os"
  "path/filepath"
@@ -19,6 +20,7 @@ import (
  "strconv"
  "strings"
  "sync"
+ "sync/atomic"
  "time"
 )
 
@@ -100,6 +102,8 @@ type Probe struct {
  Status int `json:"status,omitempty"`
  DurationMS int64 `json:"duration_ms"`
  Error string `json:"error,omitempty"`
+ ErrorStage string `json:"error_stage,omitempty"`
+ TLSProblem string `json:"tls_problem,omitempty"`
  FrameOptions string `json:"frame_options"`
  CSPFrameAncestors bool `json:"csp_frame_ancestors"`
  Redirect string `json:"redirect,omitempty"`
@@ -124,9 +128,37 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if s.ID==""{http.NotFound(w,r);return}
  start:=time.Now();p:=a.probeDevice(r.Context(),s,true)
  detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
+ if p.ErrorStage!=""{detail+=";stage="+p.ErrorStage}
+ if p.TLSProblem!=""{detail+=";certificate="+p.TLSProblem}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
+}
+// Stage is inferred from successful transport milestones, not from raw error
+// text or timing. Export these fixed categories only.
+type probeTrace struct{
+ handshake, connected, wrote atomic.Bool
+}
+func (t *probeTrace) trace()*httptrace.ClientTrace{
+ return &httptrace.ClientTrace{
+  TLSHandshakeStart:func(){t.handshake.Store(true)},
+  GotConn:func(httptrace.GotConnInfo){t.connected.Store(true)},
+  WroteRequest:func(info httptrace.WroteRequestInfo){if info.Err==nil{t.wrote.Store(true)}},
+ }
+}
+func (t *probeTrace) stage()string{
+ switch {case t.wrote.Load():return "http_response";case t.connected.Load():return "http_send";case t.handshake.Load():return "tls_handshake";default:return "tcp_connect"}
+}
+func tlsCertificateProblem(e error)string{
+ var host x509.HostnameError
+ var ca x509.UnknownAuthorityError
+ var invalid x509.CertificateInvalidError
+ switch {
+ case errors.As(e,&host):return "address_mismatch"
+ case errors.As(e,&ca):return "untrusted_issuer"
+ case errors.As(e,&invalid)&&invalid.Reason==x509.Expired:return "certificate_time"
+ default:return "other"
+ }
 }
 func runProbe(parent context.Context,s Service) Probe {return runProbeMode(parent,s,false)}
 func runProbeMode(parent context.Context,s Service,deep bool) Probe {return runProbeTrusted(parent,s,deep,nil)}
@@ -134,13 +166,15 @@ func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Confi
  // No cookies, auth, credentials or redirect following; only a configured target.
  ctx,cancel:=context.WithTimeout(parent,8*time.Second);defer cancel()
  request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{return Probe{Service:s.ID,Error:"invalid_target",FrameOptions:"unknown"}}
+ trace:=&probeTrace{}
+ request=request.WithContext(httptrace.WithClientTrace(ctx,trace.trace()))
  request.Header.Set("User-Agent","HomeHub-Diagnostic")
  tr:=&http.Transport{Proxy:nil,TLSClientConfig:trust,DialContext:(&net.Dialer{Timeout:4*time.Second}).DialContext,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  start:=time.Now();resp,e:=client.Do(request)
  p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
- if e!=nil{p.Error=errorClass(e)}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
+ if e!=nil{p.Error=errorClass(e);p.ErrorStage=trace.stage();if p.Error=="tls_certificate"{p.TLSProblem=tlsCertificateProblem(e)}}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
  return p
 }
 func (a *App) diagnosticReport() map[string]any{
