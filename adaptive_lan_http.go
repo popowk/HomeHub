@@ -96,38 +96,72 @@ func forwardingMetadata(h http.Header) bool {
 	return false
 }
 
-func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
-	if a.secure || !a.lanHTTPAdaptConfigured() || r.TLS != nil || forwardingMetadata(r.Header) {
-		return false
+// Return fixed reasons from the same checks which authorize LAN HTTP.
+func (a *App) lanHTTPAdaptDecision(r *http.Request) string {
+	if a.secure {
+		return "secure_cookie_enabled"
+	}
+	if !a.lanHTTPAdaptConfigured() {
+		if a.lanHTTPClientConfigInvalid || a.lanHTTPSubnetConfigInvalid {
+			return "invalid_lan_config"
+		}
+		return "not_configured"
+	}
+	if r.TLS != nil {
+		return "request_uses_tls"
+	}
+	if forwardingMetadata(r.Header) {
+		return "forwarding_headers_present"
 	}
 	origin, err := url.Parse(a.origin)
 	if err != nil || origin.Scheme != "http" || origin.User != nil || origin.Opaque != "" ||
 		origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" {
-		return false
+		return "origin_not_private_http"
 	}
 	listenerIP, listenerPort, ok := privateHTTPAuthority(origin.Host)
 	if !ok {
-		return false
+		return "origin_not_private_http"
 	}
 	hostIP, hostPort, ok := privateHTTPAuthority(r.Host)
 	if !ok || hostIP != listenerIP || hostPort != listenerPort {
-		return false
+		return "request_host_mismatch"
 	}
-	// Use the remote address supplied by the server socket, never a client or
-	// proxy header. A deployment that replaces the browser peer with a bridge
-	// or reverse proxy must not put that substitute on an allowed network.
+	// Evaluate only the socket peer, never an address supplied by headers.
 	rawPeer, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return false
+		return "invalid_socket_peer"
 	}
 	peer, ok := privateIPv4(rawPeer)
-	if !ok || peer == listenerIP {
-		return false
+	if !ok {
+		return "peer_not_private_ipv4"
+	}
+	if peer == listenerIP {
+		return "peer_is_listener"
 	}
 	if _, allowed := a.lanHTTPAdaptClients[peer]; allowed {
-		return true
+		return "allowed_client"
 	}
-	// Subnet opt-in is separate and may authorize only the portal's explicit
-	// LAN network. Do not grant adjacent private networks from the same host.
-	return a.lanHTTPAdaptSubnet.Contains(listenerIP) && a.lanHTTPAdaptSubnet.Contains(peer)
+	if a.lanHTTPAdaptSubnet.IsValid() {
+		if !a.lanHTTPAdaptSubnet.Contains(listenerIP) {
+			return "origin_outside_configured_subnet"
+		}
+		if a.lanHTTPAdaptSubnet.Contains(peer) {
+			return "allowed_subnet"
+		}
+		return "peer_outside_configured_subnet"
+	}
+	return "peer_not_allowlisted"
+}
+
+func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
+	decision := a.lanHTTPAdaptDecision(r)
+	return decision == "allowed_client" || decision == "allowed_subnet"
+}
+
+func (a *App) adaptiveDiagnostic(r *http.Request) map[string]any {
+	return map[string]any{
+		"status": a.adaptiveProxyStatus(r), "lan_http_decision": a.lanHTTPAdaptDecision(r),
+		"subnet_configured": a.lanHTTPAdaptSubnet.IsValid(), "clients_configured": len(a.lanHTTPAdaptClients) > 0,
+		"subnet_config_invalid": a.lanHTTPSubnetConfigInvalid, "clients_config_invalid": a.lanHTTPClientConfigInvalid,
+	}
 }
