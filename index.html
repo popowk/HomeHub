@@ -45,13 +45,13 @@ function adaptiveLaunchBlock(s){
  if(sharedProxyDisabled)return '共享代理已被管理员关闭；保存的网页代理模式未变。';
  if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:')return '';
  if(adaptiveProxyStatus==='lan_http_unavailable')return '当前请求不符合局域网 HTTP 试验条件：请从允许的内网网段或客户端直接打开配置的内网 IP 和端口，不要走代理。';
- if(adaptiveProxyStatus==='secure_cookie_disabled')return '未启用安全 Cookie。公网仍需 HTTPS；仅限没有公网入口的可信局域网，可在容器配置中明确允许一个内网网段，或设置客户端白名单。也可以继续使用直连。';
- if(adaptiveProxyStatus==='https_origin_required'||location.protocol!=='https:')return '网页代理（试验）只能从 HTTPS 入口访问。请配置 HTTPS，并将 HOMEHUB_ORIGIN 设为实际 HTTPS 地址。局域网 HTTP 可继续用直连。';
+ if(adaptiveProxyStatus==='secure_cookie_disabled')return '未启用安全 Cookie。公网仍需 HTTPS；仅限没有公网入口的可信局域网，可在容器配置中明确允许一个内网网段，或设置客户端白名单。';
+ if(adaptiveProxyStatus==='https_origin_required'||location.protocol!=='https:')return '网页代理（试验）只能从 HTTPS 入口访问。请配置 HTTPS，并将 HOMEHUB_ORIGIN 设为实际 HTTPS 地址。';
  if(adaptiveProxyStatus!=='ready')return '暂时无法确认 HTTPS 配置，请重新载入 HomeHub 后重试。';
  return '';
 }
 function ensureFrame(s){if(!s||s.mode==='adapt'||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;const route=actualRoute(s);f.referrerPolicy=route==='direct'?'no-referrer':'same-origin';if(route==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');captureFrame(f,s.id,route);f.src=address(s);$('workspace').append(f);frames.set(s.id,f)}
-function select(id){const s=services.find(x=>x.id===id);if(s?.mode==='adapt'){const block=adaptiveLaunchBlock(s);if(block){showConnection(block);return}location.assign(address(s));return}active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(s)recordBrowser('select',s.id,actualRoute(s));if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+function select(id){const s=services.find(x=>x.id===id);if(s?.mode==='adapt'){const block=adaptiveLaunchBlock(s);if(block){showConnection(block+' 可在设备卡片点「局域网直连」。');return}location.assign(address(s));return}active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(s)recordBrowser('select',s.id,actualRoute(s));if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
  $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||services.filter(x=>x.mode!=='adapt').length<2;$('split').textContent=secondary?'退出分屏':'分屏';
@@ -77,9 +77,13 @@ function render(){
    const open=document.createElement('button');open.textContent='进入设备';open.onclick=()=>select(s.id);
    const external=document.createElement('a');external.className='action';external.textContent='独立打开';external.target='_blank';external.rel='noopener noreferrer';external.href=address(s);
    const block=adaptiveLaunchBlock(s);
-   if(block){open.disabled=true;external.hidden=true;open.title=block}
+   if(block){
+    external.textContent='局域网直连';external.href=s.url;
+    external.title='在新标签页直接打开设备，需能访问该局域网，不经过 HomeHub';
+   }
    const test=document.createElement('button');test.type='button';test.textContent='测试连接';test.onclick=()=>testDevice(s.id);
-   actions.append(open,external,test);tile.append(head,addr,state,metric);
+   if(!block)actions.append(open);
+   actions.append(external,test);tile.append(head,addr,state,metric);
    if(block){const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='网页代理（试验）暂不可用：'+block;tile.append(hint)}else if(s.mode==='adapt'&&adaptiveProxyStatus==='lan_http_ready'){const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='局域网 HTTP 试验 · 密码和会话为明文，请勿对公网开放。';tile.append(hint)}
    tile.append(actions);$('cards').append(tile)
   }
