@@ -66,6 +66,25 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.52.0
           npx playwright install --with-deps chromium firefox webkit
           node tests/browser-login.cjs
+      - name: Prepare isolated pilot downloads
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/single-port-device-pages-pilot'
+        run: |
+          set -euo pipefail
+          mkdir -p pilot
+          docker tag homehub-test:latest homehub:device-pilot
+          docker save homehub:device-pilot | gzip -n > pilot/homehub-device-pilot-amd64.tar.gz
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=0.1.0-device-pilot" -o pilot/homehub-linux-$arch .
+          done
+          (cd pilot && sha256sum homehub-* > SHA256SUMS)
+      - name: Upload short-lived pilot download (not a release)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/single-port-device-pages-pilot'
+        uses: actions/upload-artifact@v4
+        with:
+          name: homehub-device-pilot
+          path: pilot/
+          if-no-files-found: error
+          retention-days: 5
       - if: always()
         run: |
           docker logs homehub-test || true
