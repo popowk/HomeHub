@@ -208,6 +208,8 @@ function showProbeAdvice(d,s){
  }
  if(d.error==='timeout'||['connection_refused','unreachable'].includes(d.error)){
   if(d.error_stage==='http_response')lines.push('HomeHub 已连接到设备，但设备没有及时返回 HTTP 响应。先核对页面服务是否卡住。');
+  else if(d.route?.selection==='unreachable')lines.push('HomeHub 容器没有找到可用出口。先核对容器网络和路由。');
+  else if(d.route?.selection==='selected')lines.push('HomeHub 容器已选到出口，但 TCP 未成功。仅凭此结果不能判断是防火墙还是目标端口问题。');
   else if(d.error_stage==='tcp_connect'||d.error_stage==null)lines.push('请确认设备后台实际使用的协议和端口，以及 HomeHub 容器到设备的路由、防火墙。');
  }
  if(s&&s.mode==='direct')lines.push('这是 HomeHub 主机侧的检测。当前为直连，请同时用同一浏览器独立打开设备地址，比较是否可访问。');
