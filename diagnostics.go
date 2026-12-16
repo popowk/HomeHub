@@ -21,6 +21,7 @@ import (
  "strings"
  "sync"
  "sync/atomic"
+ "syscall"
  "time"
 )
 
@@ -104,6 +105,8 @@ type Probe struct {
  Error string `json:"error,omitempty"`
  ErrorStage string `json:"error_stage,omitempty"`
  Route *probeRouteResult `json:"route,omitempty"`
+ TCPResult string `json:"tcp_result,omitempty"`
+ TLSNameShape string `json:"tls_name_shape,omitempty"`
  TLSProblem string `json:"tls_problem,omitempty"`
  FrameOptions string `json:"frame_options"`
  CSPFrameAncestors bool `json:"csp_frame_ancestors"`
@@ -131,6 +134,9 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
  if p.ErrorStage!=""{detail+=";stage="+p.ErrorStage}
  if p.TLSProblem!=""{detail+=";certificate="+p.TLSProblem}
+ if p.TLSNameShape!=""{detail+=";tls_name_shape="+p.TLSNameShape}
+ if p.TCPResult!=""{detail+=";tcp="+p.TCPResult}
+ if s.Mode==adaptiveMode{detail+=";adaptive="+a.adaptiveProxyStatus(r)+";lan_http="+a.lanHTTPAdaptDecision(r)}
  if p.ErrorStage=="tcp_connect"{p.Route=probeRoute(r.Context(),s.URL);if p.Route!=nil{detail+=";route="+p.Route.Selection+";source="+p.Route.Source+";relation="+p.Route.TargetRelation}}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
@@ -162,6 +168,32 @@ func tlsCertificateProblem(e error)string{
  default:return "other"
  }
 }
+// Never serialize certificate names, raw certificate bytes or socket errors.
+func tlsNameShape(e error) string {
+ var v *tls.CertificateVerificationError
+ var h x509.HostnameError
+ var leaf *x509.Certificate
+ if errors.As(e,&v)&&len(v.UnverifiedCertificates)>0{leaf=v.UnverifiedCertificates[0]}else if errors.As(e,&h){leaf=h.Certificate}
+ if leaf==nil{return ""}
+ dns,ip:=len(leaf.DNSNames)>0,len(leaf.IPAddresses)>0
+ switch{case dns&&ip:return "dns_and_ip_san";case dns:return "dns_san_only";case ip:return "ip_san_only";default:return "no_dns_or_ip_san"}
+}
+
+func tcpFailureResult(e error) string {
+ switch{
+ case errors.Is(e,syscall.ECONNREFUSED):return "refused"
+ case errors.Is(e,syscall.ENETUNREACH):return "network_unreachable"
+ case errors.Is(e,syscall.EHOSTUNREACH):return "host_unreachable"
+ case errors.Is(e,syscall.EACCES)||errors.Is(e,syscall.EPERM):return "local_permission_denied"
+ case errors.Is(e,syscall.ETIMEDOUT):return "kernel_timeout"
+ case errors.Is(e,context.Canceled):return "canceled"
+ default:
+  var n net.Error
+  if errors.Is(e,context.DeadlineExceeded)||errors.As(e,&n)&&n.Timeout(){return "no_connection_before_deadline"}
+  return "other"
+ }
+}
+
 func runProbe(parent context.Context,s Service) Probe {return runProbeMode(parent,s,false)}
 func runProbeMode(parent context.Context,s Service,deep bool) Probe {return runProbeTrusted(parent,s,deep,nil)}
 func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Config) Probe {
@@ -176,7 +208,7 @@ func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Confi
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  start:=time.Now();resp,e:=client.Do(request)
  p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
- if e!=nil{p.Error=errorClass(e);p.ErrorStage=trace.stage();if p.Error=="tls_certificate"{p.TLSProblem=tlsCertificateProblem(e)}}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
+ if e!=nil{p.Error=errorClass(e);p.ErrorStage=trace.stage();if p.Error=="tls_certificate"{p.TLSProblem=tlsCertificateProblem(e);p.TLSNameShape=tlsNameShape(e)};if p.ErrorStage=="tcp_connect"{p.TCPResult=tcpFailureResult(e)}}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
  return p
 }
 func (a *App) diagnosticReport() map[string]any{
@@ -229,7 +261,7 @@ func validRelease(s string)bool{
 func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{http.Error(w,"Forbidden",403);return}
- report:=a.diagnosticReport();events:=a.recentEvents()
+ report:=a.diagnosticReport();report["adaptive_proxy"]=a.adaptiveDiagnostic(r);events:=a.recentEvents()
  if r.URL.Path=="/api/diagnostics"{
   w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events});return
  }
