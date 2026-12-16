@@ -117,6 +117,13 @@ func (a *App) upstreamTransport()*http.Transport{
  a.transportOnce.Do(func(){a.proxyTransport=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,ResponseHeaderTimeout:90*time.Second,TLSHandshakeTimeout:10*time.Second,IdleConnTimeout:45*time.Second,MaxIdleConns:32,MaxIdleConnsPerHost:4}})
  return a.proxyTransport
 }
+// Check existing requirements without changing the proxy security boundary.
+func (a *App) adaptiveProxyStatus(r *http.Request) string {
+ if a.disableSharedProxy{return "shared_proxy_disabled"}
+ if !a.secure{return "secure_cookie_disabled"}
+ if !strings.HasPrefix(a.expectedOrigin(r),"https://"){return "https_origin_required"}
+ return "ready"
+}
 func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if a.disableSharedProxy{http.Error(w,"Shared-origin proxy disabled by administrator",403);return}
  if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
@@ -127,7 +134,10 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
  if s.Mode==adaptiveMode{
-  if !a.secure||!strings.HasPrefix(a.expectedOrigin(r),"https://"){http.Error(w,"Adaptive device pages require HTTPS HomeHub configuration",403);return}
+  if status:=a.adaptiveProxyStatus(r);status!="ready"{
+   w.Header().Set("X-HomeHub-Adapt-Reason",status)
+   http.Error(w,"网页代理（试验）需要 HTTPS 入口和安全 Cookie。先配置 HTTPS，并使用 HOMEHUB_INSECURE_HTTP=0、HOMEHUB_ORIGIN=https://你的入口。局域网 HTTP 可在设备管理中继续使用直连。",403);return
+  }
   if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
  }
  if s.Mode=="browser"&&!a.secure{http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
@@ -236,7 +246,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r)});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
