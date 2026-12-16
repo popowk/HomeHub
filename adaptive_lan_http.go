@@ -11,6 +11,34 @@ import (
 )
 
 const lanHTTPClientEnv = "HOMEHUB_LAN_HTTP_ADAPT_CLIENTS"
+const lanHTTPSubnetEnv = "HOMEHUB_LAN_HTTP_ADAPT_SUBNET"
+
+var lanPrivateIPv4Ranges = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+}
+
+func parseLANHTTPSubnet(raw string) (netip.Prefix, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return netip.Prefix{}, nil
+	}
+	subnet, err := netip.ParsePrefix(value)
+	if err == nil && subnet.Addr().Is4() && subnet == subnet.Masked() {
+		for _, network := range lanPrivateIPv4Ranges {
+			// Check the entire range, not just the first address.
+			if subnet.Bits() >= network.Bits() && network.Contains(subnet.Addr()) {
+				return subnet, nil
+			}
+		}
+	}
+	return netip.Prefix{}, errors.New("invalid private LAN HTTP subnet")
+}
+
+func (a *App) lanHTTPAdaptConfigured() bool {
+	return len(a.lanHTTPAdaptClients) > 0 || a.lanHTTPAdaptSubnet.IsValid()
+}
 
 func privateIPv4(raw string) (netip.Addr, bool) {
 	ip, err := netip.ParseAddr(raw)
@@ -69,7 +97,7 @@ func forwardingMetadata(h http.Header) bool {
 }
 
 func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
-	if a.secure || len(a.lanHTTPAdaptClients) == 0 || r.TLS != nil || forwardingMetadata(r.Header) {
+	if a.secure || !a.lanHTTPAdaptConfigured() || r.TLS != nil || forwardingMetadata(r.Header) {
 		return false
 	}
 	origin, err := url.Parse(a.origin)
@@ -87,7 +115,7 @@ func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
 	}
 	// Use the remote address supplied by the server socket, never a client or
 	// proxy header. A deployment that replaces the browser peer with a bridge
-	// or reverse proxy cannot opt that substitute address into the allowlist.
+	// or reverse proxy must not put that substitute on an allowed network.
 	rawPeer, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
@@ -96,6 +124,10 @@ func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
 	if !ok || peer == listenerIP {
 		return false
 	}
-	_, allowed := a.lanHTTPAdaptClients[peer]
-	return allowed
+	if _, allowed := a.lanHTTPAdaptClients[peer]; allowed {
+		return true
+	}
+	// Subnet opt-in is separate and may authorize only the portal's explicit
+	// LAN network. Do not grant adjacent private networks from the same host.
+	return a.lanHTTPAdaptSubnet.Contains(listenerIP) && a.lanHTTPAdaptSubnet.Contains(peer)
 }
