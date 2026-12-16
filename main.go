@@ -63,6 +63,7 @@ type App struct {
  key []byte
  secure bool
  lanHTTPAdaptClients map[netip.Addr]struct{}
+ lanHTTPAdaptSubnet netip.Prefix
  origin string
  authMu sync.Mutex
  sessions map[string]time.Time
@@ -123,7 +124,7 @@ func (a *App) adaptiveProxyStatus(r *http.Request) string {
  if a.disableSharedProxy{return "shared_proxy_disabled"}
  if !a.secure{
   if a.allowLANHTTPAdapt(r){return "lan_http_ready"}
-  if len(a.lanHTTPAdaptClients)>0{return "lan_http_unavailable"}
+  if a.lanHTTPAdaptConfigured(){return "lan_http_unavailable"}
   return "secure_cookie_disabled"
  }
  if !strings.HasPrefix(a.expectedOrigin(r),"https://"){return "https_origin_required"}
@@ -141,7 +142,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if s.Mode==adaptiveMode{
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
    w.Header().Set("X-HomeHub-Adapt-Reason",status)
-   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确设置 HTTP 客户端白名单并直接访问，不支持从反向代理进入。",403);return
+   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；不支持从反向代理进入。",403);return
   }
   if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
  }
@@ -280,7 +281,9 @@ func main(){
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  clients,clientErr:=parseLANHTTPClients(os.Getenv(lanHTTPClientEnv))
- if clientErr!=nil{log.Print("HomeHub LAN HTTP pilot disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}
+ if clientErr!=nil{log.Print("HomeHub LAN HTTP client list disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}
+ subnet,subnetErr:=parseLANHTTPSubnet(os.Getenv(lanHTTPSubnetEnv))
+ if subnetErr!=nil{log.Print("HomeHub LAN HTTP subnet disabled: invalid subnet")}else{a.lanHTTPAdaptSubnet=subnet}
  if a.origin!=""&&normalizedOrigin(a.origin,false)==""{log.Print("HOMEHUB_ORIGIN 格式无效，应为 http(s)://主机[:端口]；登录将拒绝错误来源");a.event("auth_config_warning","",0,0,"invalid_origin")}
  if a.origin!=""&&normalizedOrigin(a.origin,false)!=""&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")&&a.secure{log.Print("HOMEHUB_ORIGIN 为 HTTP，但安全 Cookie 已启用；请检查 HTTPS 反代或局域网 HTTP 配置");a.event("auth_config_warning","",0,0,"http_secure_cookie_mismatch")}
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
