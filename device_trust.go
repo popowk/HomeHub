@@ -17,6 +17,9 @@ type deviceTrust struct{
  host string
  roots *x509.CertPool
  transport *http.Transport
+ nameTransport *http.Transport
+ tlsEndpoint string
+ tlsName string
  state string
 }
 func readDeviceRoots(path string)(*x509.CertPool,string){
@@ -41,35 +44,61 @@ func readDeviceRoots(path string)(*x509.CertPool,string){
  if count==0{return nil,"invalid"}
  return pool,"configured"
 }
-// Load once at startup. Host binding prevents a later configuration edit from
-// transferring trust to a different device using the same service ID.
+// Load once at startup. CA roots retain their existing literal-IP scope.
+// A TLS name is stricter: it must match both service ID and HTTPS authority.
 func(a *App) loadDeviceTrust(){
  a.privateTrust=map[string]*deviceTrust{}
  if a.file==""{return}
+ names,err:=parseDeviceTLSNames(os.Getenv(deviceTLSNamesEnv))
+ if err!=nil{a.event("device_tls_names_invalid","",0,0,"invalid_name_bindings")}
  for _,s:=range a.services{
   u,e:=url.Parse(s.URL);if e!=nil{continue}
   roots,state:=readDeviceRoots(filepath.Join(filepath.Dir(a.file),"upstream-ca",s.ID+".pem"))
-  if state==""{continue}
-  t:=&deviceTrust{host:u.Hostname(),roots:roots,state:state}
-  if roots!=nil{
-   tr:=a.upstreamTransport().Clone()
-   tr.TLSClientConfig=&tls.Config{RootCAs:roots,MinVersion:tls.VersionTLS12}
-   t.transport=tr
-  }
+  t:=a.deviceTrustFor(s.URL,u,roots,state,names[s.ID])
+  if t.state==""{continue}
   a.privateTrust[s.ID]=t
   if state=="invalid"{a.event("device_ca_invalid",s.ID,0,0,"invalid_certificate_file")}
  }
 }
+// TLS options are constructed independently of the target dial address.
+func(a *App) deviceTrustFor(rawURL string,u *url.URL, roots *x509.CertPool,state string,binding deviceTLSNameBinding)*deviceTrust{
+ t:=&deviceTrust{host:u.Hostname(),roots:roots,state:state}
+ if roots!=nil{
+  tr:=a.upstreamTransport().Clone()
+  tr.TLSClientConfig=&tls.Config{RootCAs:roots,MinVersion:tls.VersionTLS12}
+  t.transport=tr
+ }
+ if binding.ServerName!=""&&state!="invalid"{
+  if fixedDeviceHTTPSAuthority(rawURL)==binding.Endpoint{
+   t.tlsEndpoint,t.tlsName=binding.Endpoint,binding.ServerName
+   tr:=a.upstreamTransport().Clone()
+   // Dial still uses the original IP in the request URL. This is only
+   // the TLS SNI and certificate verification name.
+   tr.TLSClientConfig=&tls.Config{RootCAs:roots,MinVersion:tls.VersionTLS12,ServerName:t.tlsName}
+   t.nameTransport=tr
+   t.state="tls_name_configured"
+  }else if t.state==""{t.state="tls_name_endpoint_mismatch"}
+ }
+ return t
+}
 func(a *App) deviceTLS(id,rawURL string)*tls.Config{
  t:=a.privateTrust[id]
- if t==nil||t.roots==nil{return nil}
+ if t==nil{return nil}
  u,e:=url.Parse(rawURL)
  if e!=nil||u.Scheme!="https"||u.Hostname()!=t.host{return nil}
- return &tls.Config{RootCAs:t.roots,MinVersion:tls.VersionTLS12}
+ name:=""
+ if t.tlsName!=""&&fixedDeviceHTTPSAuthority(rawURL)==t.tlsEndpoint{name=t.tlsName}
+ if t.roots==nil&&name==""{return nil}
+ return &tls.Config{RootCAs:t.roots,MinVersion:tls.VersionTLS12,ServerName:name}
 }
 func(a *App) transportFor(s Service)*http.Transport{
  t:=a.privateTrust[s.ID]
- if t!=nil&&t.transport!=nil&&a.deviceTLS(s.ID,s.URL)!=nil{return t.transport}
+ if t!=nil {
+  if cfg:=a.deviceTLS(s.ID,s.URL);cfg!=nil{
+   if cfg.ServerName!=""&&t.nameTransport!=nil{return t.nameTransport}
+   if t.transport!=nil{return t.transport}
+  }
+ }
  return a.upstreamTransport()
 }
 func(a *App) probeDevice(ctx context.Context,s Service,deep bool)Probe{
@@ -81,6 +110,7 @@ func(a *App) deviceTrustSummary()map[string]string{
  for _,s:=range a.services{
   t:=a.privateTrust[s.ID];if t==nil{continue}
   u,e:=url.Parse(s.URL);if e!=nil||u.Hostname()!=t.host{out[s.ID]="host_changed";continue}
+  if t.tlsName!=""&&fixedDeviceHTTPSAuthority(s.URL)!=t.tlsEndpoint{out[s.ID]="tls_name_endpoint_changed";continue}
   out[s.ID]=t.state
  }
  return out
