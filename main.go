@@ -90,7 +90,7 @@ func validate(ss []Service) error {
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
   ip,e:=netip.ParseAddr(u.Hostname())
   if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
-  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser"&&s.Mode!="auto" {return errors.New("invalid mode")}
+  if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser"&&s.Mode!="auto"&&s.Mode!=adaptiveMode {return errors.New("invalid mode")}
   if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
   if len(s.URL)>2048||strings.ContainsAny(s.URL,"\r\n\t\\"){return errors.New("invalid target URL")}
  }
@@ -126,6 +126,10 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
+ if s.Mode==adaptiveMode{
+  if !a.secure||!strings.HasPrefix(a.expectedOrigin(r),"https://"){http.Error(w,"Adaptive device pages require HTTPS HomeHub configuration",403);return}
+  if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
+ }
  if s.Mode=="browser"&&!a.secure{http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
  target,_:=url.Parse(s.URL)
@@ -139,9 +143,13 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
-   if s.Mode=="strip"||s.Mode=="browser"||s.Mode=="auto"{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
+   if s.Mode=="strip"||s.Mode=="browser"||s.Mode=="auto"||s.Mode==adaptiveMode{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
    pr.Out.URL.RawPath=""
    if r.URL.RawPath!=""{if s.Mode=="prefix"{pr.Out.URL.RawPath=r.URL.RawPath}else if strings.HasPrefix(r.URL.RawPath,base+"/"){pr.Out.URL.RawPath=strings.TrimPrefix(r.URL.RawPath,base)}}
+   if s.Mode==adaptiveMode{
+    // Let Go negotiate/decompress gzip itself; never rewrite compressed bytes.
+    pr.Out.Header.Del("Accept-Encoding")
+   }
    pr.Out.Header.Del("Authorization")
    pr.Out.Header.Del("Cookie")
    for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
@@ -170,6 +178,9 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
+   if s.Mode==adaptiveMode{
+    if e:=adaptDeviceResponse(resp,target,base);e!=nil{return e}
+   }
    a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
    if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
    return nil

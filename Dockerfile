@@ -1,9 +1,9 @@
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 ARG VERSION=dev
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
-COPY go.mod *.go index.html ./
+COPY go.mod go.sum *.go index.html ./
 RUN go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /homehub .
 FROM alpine:3.22
 ARG VERSION=dev
