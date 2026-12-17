@@ -50,6 +50,7 @@ config.confirm=()=>false;
 assert.equal(config.confirmDirect(sameHost),false,'other port requires explicit confirmation');
 config.adaptiveProxyStatus='lan_http_ready';
 assert.equal(config.address(sameHost),'/p/router/');
+assert.equal(config.address({...device,mode:'auto'}),'/p/router/','available proxy wins over LAN direct');
 assert.equal(config.address({...device,mode:'adapt'}),'/p/router/');
 config.sharedProxyDisabled=true;
 assert.equal(config.address(device),device.url);
@@ -65,3 +66,7 @@ assert.equal(config.address({...device,mode:'browser'}),'');
 config.location={hostname:'hub.test',protocol:'https:',origin:'https://hub.test'};
 assert.equal(config.address(device),'');
 console.log('three device routes and public-ingress isolation passed');
+
+assert.ok(!/id="pin(?:Fingerprint|Verified|Apply)"/.test(html),'no manual certificate enrollment controls');
+assert.match(html,/button\.hidden=!saved\?\.tls_pin/,'recovery only appears on already pinned devices');
+assert.match(html,/previous:saved\.tls_pin\|\|'',remove:true/,'recovery only removes an existing saved pin');

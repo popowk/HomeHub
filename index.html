@@ -17,7 +17,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 /* Compact labels, optional help, less empty space. */
 .help{margin:12px 0;color:var(--muted);font-size:12px}.help summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}.help p{font-size:12px;margin:6px 0 10px}.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings-menu button{min-height:48px;padding:12px}.settings-menu button strong{font-weight:550}.overview{padding-top:20px}.summary-grid{margin-top:16px}.tile-metrics:empty{display:none}.service-tile{gap:8px}.service-edit{margin:8px 0}.service-edit .diagactions{justify-content:flex-end}dialog [role=status]:empty{display:none}#updateResult:empty,#notifySummary:empty{display:none}.log-filters{margin:8px 0}.log-toolbar{margin:8px 0}#diagData{max-height:46vh}.bar.is-overview{display:none}.bar:not(.is-overview){min-height:42px}.diagactions button[id$="Save"],#save,#applyUpdate{background:var(--soft);color:var(--accent)}@media(max-width:540px){.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-menu button{white-space:normal;min-height:44px}}
 .service-edit details>label{margin:8px 0}.service-edit label[hidden]{display:none}.service-edit .nav-status{font-size:12px;color:var(--muted);line-height:1.5}
-#devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice,#pinCurrent{overflow-wrap:anywhere}#pinCurrent{font-size:12px;font-family:monospace;color:var(--muted)}#pinMessage{color:var(--bad)}
+#devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice{overflow-wrap:anywhere}#pinMessage{color:var(--bad)}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -25,13 +25,10 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu"><h2>设置</h2><div class="settings-menu"><button id="menuServices"><strong>设备管理</strong></button><button id="menuRuntime"><strong>运行设置</strong></button><button id="menuSecurity"><strong>登录与安全</strong></button><button id="menuNetwork"><strong>更新加速</strong></button><button id="menuMetrics"><strong>资源监控</strong></button></div><p><button id="closeSettings">关闭</button></p></dialog>
 <dialog id="devicePinDialog">
- <h2>证书验证</h2><p id="pinDevice"></p><p id="pinCurrent"></p>
- <p>仅对这台设备固定证书。请从可信渠道核对 SHA-256，不能只凭浏览器警告确认。换证后需重新核对。直连仍由浏览器校验。</p>
- <label>证书 SHA-256 指纹<input id="pinFingerprint" spellcheck="false" maxlength="95" autocomplete="off" placeholder="64 位十六进制，可带冒号"></label>
- <label><input id="pinVerified" type="checkbox"> 已独立核对这台设备的证书指纹</label>
+ <h2>恢复默认验证</h2><p id="pinDevice"></p><p>仅移除之前为这台设备保存的证书固定设置。</p>
  <p><label>HomeHub 管理密码<input id="pinPassword" type="password" autocomplete="off"></label>
  <label id="pinOTPRow" hidden>动态验证码<input id="pinOTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label></p>
- <div class="diagactions"><button id="pinApply">确认并固定</button><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
+ <div class="diagactions"><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
  <p id="pinMessage" role="status"></p>
 </dialog>
 <dialog id="editor"><h2>设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
@@ -76,9 +73,7 @@ function proxyBlock(s){
 }
 function actualRoute(s){
  if(s.mode==='direct')return directAvailable(s)?'direct':'blocked';
- // A server-side TCP timeout does not imply the LAN browser cannot reach the device.
- // Never automatically disclose a host-scoped HomeHub Cookie to another port.
- if(s.mode==='auto'&&directAvailable(s)&&!sharedHost(s))return 'direct';
+ // Prefer the in-tab proxy; direct access remains an explicitly labeled fallback.
  if(!proxyBlock(s))return 'proxy';
  return directAvailable(s)?'direct':'blocked';
 }
@@ -111,8 +106,8 @@ function adaptiveSetupAdvice(status){
  return '请使用已配置的 HTTPS 入口，并核对反向代理转发的主机和端口。';
 }
 function probeActionAdvice(d){
- if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '设备证书与固定指纹不一致，已拒绝连接。请确认是否换证，独立核对新指纹后再修改，不要直接信任当前返回值。';
- if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可更换含设备 IP 的证书，或在「管理设备 → 证书验证」固定已独立核对的指纹。也可在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '设备证书与固定指纹不一致，已拒绝连接。请确认是否换证，换证后应使用能正常验证的新证书；不要直接信任当前返回值。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可改用与证书匹配的设备域名，或更换含设备 IP 的证书。也可在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
  if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
  return '';
 }
@@ -126,12 +121,11 @@ function select(id){
  const s=services.find(x=>x.id===id);
  if(s){
   const block=adaptiveLaunchBlock(s);
-  if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「局域网直连」。':''));return}
+  if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「新标签页直连」。':''));return}
   const route=actualRoute(s);
   recordBrowser('select',s.id,route);
   if(route==='direct'){
-   if(confirmDirect(s))window.open(s.url,'_blank','noopener,noreferrer');
-   return
+   showConnection('当前无法在此标签页代理设备。可在设备卡片选择「新标签页直连」。');return
   }
   if(!legacyFrame(s)){location.assign(address(s));return}
  }
@@ -168,8 +162,8 @@ function render(){
    const route=actualRoute(s);
    const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
    const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=()=>select(s.id);
-   if(route==='direct'&&!sharedHost(s)){
-    external.classList.add('open-device');external.textContent=open.textContent;directLink(external,s);actions.append(external)
+   if(route==='direct'){
+    external.classList.add('open-device');external.textContent='新标签页直连';directLink(external,s);actions.append(external)
    }else actions.append(open);
    if(route==='blocked'){
     const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='当前入口暂不能打开该设备。';actions.append(hint)
@@ -230,16 +224,13 @@ function addPinControl(card,actions,s){
  const idField=card.querySelector('[data-field="id"]'),urlField=card.querySelector('[data-field="url"]');
  function update(){
   const saved=services.find(old=>old.id===s.id.trim()&&old.url===s.url.trim());
-  button.hidden=!/^https:\/\//i.test(s.url.trim());
+  button.hidden=!saved?.tls_pin;
   button.disabled=!saved;
-  button.textContent=saved?.tls_pin?'证书验证 · 已固定':'证书验证';
-  button.title=saved?'':'请先保存设备地址';
+  button.textContent='恢复默认验证';
   idField.readOnly=urlField.readOnly=!!saved?.tls_pin;
-  button.onclick=()=>{if(!saved)return;
+  button.onclick=()=>{if(!saved?.tls_pin)return;
    pinSelection={saved,draftRow:s};
    $('pinDevice').textContent=saved.name+' · '+saved.url;
-   $('pinCurrent').textContent=saved.tls_pin?'已固定：'+saved.tls_pin:'当前使用系统或已配置的证书验证';
-   $('pinRemove').hidden=!saved.tls_pin;
    $('pinOTPRow').hidden=!pinOTPRequired;
    $('pinMessage').textContent='';
    $('devicePinDialog').showModal()
@@ -248,32 +239,29 @@ function addPinControl(card,actions,s){
  idField.addEventListener('input',update);urlField.addEventListener('input',update);update()
 }
 $('pinCancel').onclick=()=>$('devicePinDialog').close();
-$('devicePinDialog').onclose=()=>{pinSelection=null;$('pinPassword').value='';$('pinOTP').value='';$('pinFingerprint').value='';$('pinVerified').checked=false};
-$('devicePinDialog').oncancel=e=>{if($('pinApply').disabled)e.preventDefault()};
-async function savePin(remove){
- if(!pinSelection||$('pinApply').disabled)return;
+$('devicePinDialog').onclose=()=>{pinSelection=null;$('pinPassword').value='';$('pinOTP').value=''};
+$('devicePinDialog').oncancel=e=>{if($('pinRemove').disabled)e.preventDefault()};
+async function clearSavedPin(){
+ if(!pinSelection||$('pinRemove').disabled)return;
  const {saved,draftRow}=pinSelection;
- const fingerprint=remove?'':$('pinFingerprint').value.trim(),verified=$('pinVerified').checked;
  const password=$('pinPassword').value,otp=$('pinOTP').value.trim();
- if(!remove&&(!verified||!(/^[0-9a-f]{64}$/i.test(fingerprint)||/^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i.test(fingerprint)))){$('pinMessage').textContent='请填写并独立核对完整 SHA-256 指纹';return}
  if(!password||(pinOTPRequired&&!otp)){$('pinMessage').textContent='请填写管理密码和所需的验证码';return}
- if(remove&&!confirm('解除此设备的固定指纹，恢复原证书验证？'))return;
- const buttons=[$('pinApply'),$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
+ if(!confirm('解除此设备的固定指纹，恢复原证书验证？'))return;
+ const buttons=[$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
  try{
-  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,previous:saved.tls_pin||'',fingerprint,verified,remove,password,otp})});
+  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,previous:saved.tls_pin||'',remove:true,password,otp})});
   if(!response.ok)throw Error((await response.text()).slice(0,160));
   const data=await response.json();
   for(const row of [saved,draftRow]){
    if(data.tls_pin){row.tls_pin=data.tls_pin;row.tls_pin_target=data.tls_pin_target}
    else {delete row.tls_pin;delete row.tls_pin_target}
   }
-  $('devicePinDialog').close();editRows();$('message').textContent=remove?'已恢复原证书验证':'指纹已固定，请测试连接';
+  $('devicePinDialog').close();editRows();$('message').textContent='已恢复原证书验证';
   statusMap.delete(saved.id);paintStatus()
  }catch(e){$('pinMessage').textContent=e.message}
  finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
 }
-$('pinApply').onclick=()=>savePin(false);
-$('pinRemove').onclick=()=>savePin(true);
+$('pinRemove').onclick=clearSavedPin;
 function editRows(){
  const root=$('serviceRows');root.replaceChildren();
  draft.forEach((s,i)=>{

@@ -38,7 +38,7 @@ func normalizedOrigin(raw string,referer bool)string{
 func(a *App) expectedOrigin(r *http.Request)string{
  if origin,reason:=a.publicOrigin(r);origin!=""||reason!=""{return origin}
  if a.origin!=""{return normalizedOrigin(a.origin,false)}
- scheme:="http";if a.secure{scheme="https"}
+ scheme:="http";if a.secure||r.TLS!=nil{scheme="https"}
  return normalizedOrigin(scheme+"://"+r.Host,false)
 }
 func(a *App) originFailure(r *http.Request)string{
@@ -104,7 +104,7 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  if reason:=a.originFailure(r);reason!=""{
   a.authRequestDiagnostic(r,reason)
   w.Header().Set("X-HomeHub-Auth-Reason",reason)
-  message:="登录请求来源校验失败。请用原来的局域网入口登录，在「设置 → 登录与安全」配置实际的 HTTPS 外部入口。"
+  message:="登录页和提交地址不一致。请在当前地址刷新登录页后重试；如果仍失败，请导出诊断日志。"
   switch reason{
   case "external_host_mismatch":message="反代传入的主机与已保存的外部入口不一致。请核对外部域名和端口。"
   case "external_proxy_untrusted":message="请求没有经过已登记的反代。请核对反代连接 HomeHub 时使用的源 IP。"
@@ -133,6 +133,6 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  a.failures=0
  a.event("login_success","",200,0,"")
  s:=until.Format(time.RFC3339)+"."+sid
- http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:a.requestUsesSecureCookies(r),SameSite:http.SameSiteStrictMode,MaxAge:43200,Expires:until})
+ http.SetCookie(w,&http.Cookie{Name:cookieName,Value:s+"."+a.sign(s),Path:"/",HttpOnly:true,Secure:r.TLS!=nil||a.requestUsesSecureCookies(r),SameSite:http.SameSiteStrictMode,MaxAge:43200,Expires:until})
  http.Redirect(w,r,"/",303)
 }
