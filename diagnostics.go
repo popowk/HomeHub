@@ -162,6 +162,7 @@ func tlsCertificateProblem(e error)string{
  var ca x509.UnknownAuthorityError
  var invalid x509.CertificateInvalidError
  switch {
+ case errors.Is(e,errDevicePinMismatch):return "pin_mismatch"
  case errors.As(e,&host):return "address_mismatch"
  case errors.As(e,&ca):return "untrusted_issuer"
  case errors.As(e,&invalid)&&invalid.Reason==x509.Expired:return "certificate_time"
