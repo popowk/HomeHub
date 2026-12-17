@@ -163,7 +163,9 @@ func (a *App) allowLANHTTPAdapt(r *http.Request) bool {
 }
 
 func (a *App) adaptiveDiagnostic(r *http.Request) map[string]any {
+	_, reason := a.appLANSetup(r, a.appLANSettings())
 	return map[string]any{
+		"lan_http_setup": appLANSetupDiagnostic(r, reason),
 		"status": a.adaptiveProxyStatus(r), "lan_http_decision": a.lanHTTPAdaptDecision(r),
 		"subnet_configured": a.lanHTTPAdaptSubnet.IsValid() || a.appLANSettings().Subnet!="", "clients_configured": len(a.lanHTTPAdaptClients) > 0,
 		"subnet_config_invalid": a.lanHTTPSubnetConfigInvalid, "clients_config_invalid": a.lanHTTPClientConfigInvalid,

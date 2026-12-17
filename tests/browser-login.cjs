@@ -59,9 +59,9 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#logsClose').click();
    // A disabled adaptive proxy must still give the operator an explicit direct link.
    const deviceURL='http://192.168.240.2/';
-   let proxyStatus='secure_cookie_disabled',lanEntry=true;
+   let proxyStatus='secure_cookie_disabled',lanEntry=true,loopbackSetup=false;
    let deviceMode='adapt';
-   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,device_top_nav:{origin_ready:proxyStatus==='lan_http_ready'},
+   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,loopback_lan_setup:loopbackSetup,device_top_nav:{origin_ready:proxyStatus==='lan_http_ready'},
     services:[{id:'openwrt',name:'OpenWrt',mode:deviceMode,url:deviceURL}]}});
    await page.route('**/api/config',mockDeviceConfig);
    // Navigation is a device setting, not a grant of HTTP proxy access.
@@ -128,6 +128,32 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#tabs button[data-id="openwrt"]').click();
    assert.equal(page.url(),url+'/');
    assert.equal(await page.locator('iframe').count(),0);
+   assert.equal(await page.locator('#lanHTTPSettings').isVisible(),false,'An unverified loopback entry must not offer LAN setup');
+
+   // A verified local alias offers a link to the configured LAN portal,
+   // not an enable form, direct device access, or automatic navigation.
+   if(new URL(url).hostname==='127.0.0.1'){
+    const trustedLAN='http://192.168.240.1:8098';
+    let aliasPosts=0;
+    const aliasSettings=route=>{
+     if(route.request().method()!=='GET')aliasPosts++;
+     return route.fulfill({json:{settings:{},available:true,setup:{reason:'loopback_entry'},lan_entry_url:trustedLAN}});
+    };
+    await page.route(url+'/api/lan-http',aliasSettings);
+    loopbackSetup=true;await page.reload();
+    await tile.getByRole('button',{name:'检查页内代理'}).click();
+    await page.locator('#appLANCode').filter({hasText:'loopback_entry'}).waitFor();
+    assert.equal(await tile.locator('a[href]').count(),0);
+    assert.equal(await page.locator('iframe').count(),0);
+    assert.equal(page.url(),url+'/');
+    assert.equal(await page.locator('#appLANEntry').getAttribute('href'),trustedLAN);
+    assert.equal(await page.locator('#appLANSave').isVisible(),false);
+    assert.equal(await page.locator('#appLANPassword').isVisible(),false);
+    assert.equal(aliasPosts,0);
+    await page.locator('#appLANClose').click();
+    await page.unroute(url+'/api/lan-http',aliasSettings);
+    loopbackSetup=false;await page.reload();
+   }
 
    // Editing unrelated fields must not silently convert legacy services.
    await page.locator('#overviewManage').click();
@@ -168,14 +194,19 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const suggestion={origin:new URL(localHub).origin,subnet:'192.168.240.0/27'};
    const posts=[];
    await page.route(localHub+'api/lan-http',route=>{
-    if(route.request().method()==='GET')return route.fulfill({json:{settings:{origin:'',subnet:''},available:true,suggestion:lanEntry?suggestion:null}});
+    if(route.request().method()==='GET')return route.fulfill({json:{settings:{origin:'',subnet:''},available:true,
+     setup:{reason:lanEntry?'ready':'peer_outside_auto_scope'},suggestion:lanEntry?suggestion:null}});
     posts.push(route.request().postDataJSON());proxyStatus='lan_http_ready';
     return route.fulfill({json:suggestion});
    });
    const setup=tile.getByRole('button',{name:'启用页内代理'});
    await setup.click();
-   await page.locator('#appLANMessage').filter({hasText:'无法确认'}).waitFor();
+   await page.locator('#appLANCode').filter({hasText:'peer_outside_auto_scope'}).waitFor();
+   assert.match(await page.locator('#appLANMessage').textContent(),/可能是跨网段访问或容器改写/);
    assert.equal(await page.locator('#appLANSave').isVisible(),false);
+   assert.equal(await page.locator('#appLANPassword').isVisible(),false);
+   assert.equal(page.url(),localHub);
+   assert.equal(posts.length,0);
    await page.locator('#appLANClose').click();
    lanEntry=true;
    await page.reload();

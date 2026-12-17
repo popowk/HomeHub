@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -103,27 +102,67 @@ func (a *App) loadAppLAN() error {
 	return a.setAppLAN(c, false)
 }
 
-func (a *App) appLANRequest(r *http.Request, c lanHTTPSettings) (ip netip.Addr, ok bool) {
-	listen, listenPort, subnet, valid := c.parse()
-	if !valid || a.disableSharedProxy || a.secure || r.TLS != nil || forwardingMetadata(r.Header) || a.appLANManagedByEnv() ||
-		(a.origin != "" && normalizedOrigin(a.origin, false) != c.Origin) {
-		return netip.Addr{}, false
+// Only an empty reason indicates success. An unsaved suggestion does
+// not grant trust; the same checks run when saving and on proxy requests.
+func (a *App) appLANRequest(r *http.Request, c lanHTTPSettings) (netip.Addr, string) {
+	if a.disableSharedProxy {
+		return netip.Addr{}, "shared_proxy_disabled"
+	}
+	if a.secure || r.TLS != nil {
+		return netip.Addr{}, "https_entry"
+	}
+	if a.lanHTTPClientConfigInvalid || a.lanHTTPSubnetConfigInvalid {
+		return netip.Addr{}, "invalid_container_lan_policy"
+	}
+	if a.appLANManagedByEnv() {
+		return netip.Addr{}, "managed_by_container"
+	}
+	if forwardingMetadata(r.Header) {
+		return netip.Addr{}, "forwarding_headers_present"
 	}
 	host, port, valid := privateHTTPAuthority(r.Host)
-	if !valid || host != listen || port != listenPort {
-		return netip.Addr{}, false
+	if !valid {
+		switch lanIPKind(requestHostIP(r.Host)) {
+		case "loopback":
+			return netip.Addr{}, "loopback_entry"
+		case "private_ipv4":
+			return netip.Addr{}, "invalid_entry_port"
+		default:
+			return netip.Addr{}, "entry_not_private_ipv4"
+		}
 	}
-	raw, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return netip.Addr{}, false
+	listen, listenPort, subnet, valid := c.parse()
+	if !valid {
+		return netip.Addr{}, "invalid_lan_scope"
 	}
-	peer, valid := privateIPv4(raw)
-	return peer, valid && peer != listen && subnet.Contains(peer)
+	if a.origin != "" && normalizedOrigin(a.origin, false) != c.Origin {
+		return netip.Addr{}, "configured_origin_mismatch"
+	}
+	if host != listen || port != listenPort {
+		return netip.Addr{}, "request_host_mismatch"
+	}
+	peer := lanRemoteIP(r.RemoteAddr)
+	if !peer.IsValid() {
+		return netip.Addr{}, "invalid_socket_peer"
+	}
+	if peer.IsLoopback() {
+		return netip.Addr{}, "peer_is_loopback"
+	}
+	if !peer.Is4() || !peer.IsPrivate() {
+		return netip.Addr{}, "peer_not_private_ipv4"
+	}
+	if peer == listen {
+		return netip.Addr{}, "peer_is_listener"
+	}
+	if !subnet.Contains(peer) {
+		return netip.Addr{}, "peer_outside_configured_subnet"
+	}
+	return peer, ""
 }
 
 func (a *App) trustedLANHTTPOrigin(r *http.Request) string {
 	c := a.appLANSettings()
-	if _, ok := a.appLANRequest(r, c); ok {
+	if _, reason := a.appLANRequest(r, c); reason == "" {
 		return c.Origin
 	}
 	return ""
@@ -131,27 +170,34 @@ func (a *App) trustedLANHTTPOrigin(r *http.Request) string {
 
 // Offer the smallest prefix containing the direct socket peer and portal, not
 // an asserted LAN netmask. This never persists a policy or authorizes a request.
-func (a *App) appLANSuggestion(r *http.Request) *lanHTTPSettings {
-	host, _, ok := privateHTTPAuthority(r.Host)
-	if !ok || !a.localDeviceEntry(r) {
-		return nil
+func (a *App) appLANSetup(r *http.Request, current lanHTTPSettings) (*lanHTTPSettings, string) {
+	if current != (lanHTTPSettings{}) {
+		_, reason := a.appLANRequest(r, current)
+		return nil, reason
 	}
-	c := lanHTTPSettings{
-		Origin: normalizedOrigin("http://"+r.Host, false),
-		Subnet: netip.PrefixFrom(host, 24).Masked().String(),
+	host, _, valid := privateHTTPAuthority(r.Host)
+	var c lanHTTPSettings
+	if valid {
+		c = lanHTTPSettings{Origin: normalizedOrigin("http://"+r.Host, false), Subnet: netip.PrefixFrom(host, 24).Masked().String()}
 	}
-	peer, ok := a.appLANRequest(r, c)
-	if !ok {
-		return nil
+	peer, reason := a.appLANRequest(r, c)
+	if reason == "peer_outside_configured_subnet" {
+		reason = "peer_outside_auto_scope"
+	}
+	if reason != "" {
+		return nil, reason
+	}
+	if c.Origin != a.expectedOrigin(r) {
+		return nil, "configured_origin_mismatch"
 	}
 	for bits := 31; bits >= 24; bits-- {
 		p := netip.PrefixFrom(host, bits).Masked()
 		if p.Contains(peer) {
 			c.Subnet = p.String()
-			return &c
+			return &c, ""
 		}
 	}
-	return nil
+	return nil, "peer_outside_auto_scope"
 }
 
 func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
@@ -159,11 +205,23 @@ func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		current := a.appLANSettings()
 		out := map[string]any{"settings": current, "managed_by_env": a.appLANManagedByEnv(), "available": !a.secure && !a.disableSharedProxy, "totp_required": len(a.totpSecret) > 0}
-		if current == (lanHTTPSettings{}) {
-			if suggestion := a.appLANSuggestion(r); suggestion != nil {
-				out["suggestion"] = suggestion
-			}
+		suggestion, reason := a.appLANSetup(r, current)
+		diagnostic := appLANSetupDiagnostic(r, reason)
+		out["setup"] = diagnostic
+		if reason == "peer_outside_configured_subnet" || reason == "request_host_mismatch" {
+			// Another client on this same /24 can propose an updated scope.
+			// This must not inherit evidence from the saved allowed subnet.
+			suggestion, _ = a.appLANSetup(r, lanHTTPSettings{})
 		}
+		if suggestion != nil {
+			out["suggestion"] = suggestion
+		}
+		// Only link to the configured address from the authenticated
+		// loopback portal, never to a forwarded or request-chosen host.
+		if reason == "loopback_entry" && a.loopbackPortalOrigin(r) != "" {
+			out["lan_entry_url"] = normalizedOrigin(a.origin, false)
+		}
+		a.recordLANSetupFailure("lan_http_setup_blocked", 0, diagnostic)
 		_ = json.NewEncoder(w).Encode(out)
 		return
 	}
@@ -186,12 +244,14 @@ func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Settings != (lanHTTPSettings{}) {
-		if !req.LANOnly {
-			http.Error(w, "LAN-only confirmation required", 400)
-			return
+		reason := "lan_only_confirmation_required"
+		if req.LANOnly {
+			_, reason = a.appLANRequest(r, req.Settings)
 		}
-		if _, ok := a.appLANRequest(r, req.Settings); !ok {
-			http.Error(w, "Use the exact private HTTP address from that trusted subnet. Proxy forwarding or container policy may prevent this setting.", 400)
+		if reason != "" {
+			a.recordLANSetupFailure("lan_http_save_rejected", 400, appLANSetupDiagnostic(r, reason))
+			w.Header().Set("X-HomeHub-LAN-Reason", reason)
+			http.Error(w, "LAN HTTP settings rejected", 400)
 			return
 		}
 	}

@@ -109,7 +109,7 @@ func TestAppLANSuggestionOnlyForDirectEligiblePrivateRequest(t *testing.T) {
 			if c.change != nil {
 				c.change(a, r)
 			}
-			got := a.appLANSuggestion(r)
+			got, _ := a.appLANSetup(r, lanHTTPSettings{})
 			if c.expected == "" {
 				if got != nil {
 					t.Fatal("unsafe suggestion", got)
