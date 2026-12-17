@@ -105,6 +105,7 @@ type Probe struct {
  Error string `json:"error,omitempty"`
  ErrorStage string `json:"error_stage,omitempty"`
  Route *probeRouteResult `json:"route,omitempty"`
+ TCPConnect *tcpConnectEvidence `json:"tcp_connect_evidence,omitempty"`
  TCPPath *tcpPathSummary `json:"tcp_path,omitempty"`
  TCPResult string `json:"tcp_result,omitempty"`
  TLSNameShape string `json:"tls_name_shape,omitempty"`
@@ -137,6 +138,7 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if p.TLSProblem!=""{detail+=";certificate="+p.TLSProblem}
  if p.TLSNameShape!=""{detail+=";tls_name_shape="+p.TLSNameShape}
  if p.TCPResult!=""{detail+=";tcp="+p.TCPResult}
+ detail+=p.TCPConnect.logDetail()
  if adaptiveDeviceMode(s.Mode){detail+=";adaptive="+a.adaptiveProxyStatus(r)+";lan_http="+a.lanHTTPAdaptDecision(r)}
  if p.ErrorStage=="tcp_connect"{p.Route=probeRoute(r.Context(),s.URL);if p.Route!=nil{detail+=";route="+p.Route.Selection+";source="+p.Route.Source+";relation="+p.Route.TargetRelation}}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
@@ -210,13 +212,19 @@ func runProbeObserved(parent context.Context,s Service,deep bool,trust *tls.Conf
  request.Header.Set("User-Agent","HomeHub-Diagnostic")
  dialer:=net.Dialer{Timeout:4*time.Second}
  dial:=dialer.DialContext
- if observed!=nil{dial=observed.observe(dialer)}
+ if observed==nil{observed=&probeSource{}}
+ dial=observed.observe(dialer)
  tr:=&http.Transport{Proxy:nil,TLSClientConfig:trust,DialContext:dial,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  start:=time.Now();resp,e:=client.Do(request)
  p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
  if e!=nil{p.Error=errorClass(e);p.ErrorStage=trace.stage();if p.Error=="tls_certificate"{p.TLSProblem=tlsCertificateProblem(e);p.TLSNameShape=tlsNameShape(e)};if p.ErrorStage=="tcp_connect"{p.TCPResult=tcpFailureResult(e)}}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
+ if tcpTimeout(p){
+  evidence:=unknownTCPConnectEvidence()
+  p.TCPConnect=&evidence
+  if sample:=observed.Load();sample!=nil&&sample.connect!=nil{p.TCPConnect=sample.connect}
+ }
  return p
 }
 func (a *App) diagnosticReport() map[string]any{
