@@ -47,6 +47,7 @@ type App struct {
  runtimeMu sync.RWMutex
  runtimeConfig RuntimeConfig
  localLANHTTP lanHTTPSettings
+ publicEntry externalEntry
  runtimeReady bool
  compatibilityMu sync.Mutex
  compatibility map[string]compatibilityEntry
@@ -125,7 +126,7 @@ func (a *App) upstreamTransport()*http.Transport{
 // Check existing requirements without changing the proxy security boundary.
 func (a *App) adaptiveProxyStatus(r *http.Request) string {
  if a.disableSharedProxy{return "shared_proxy_disabled"}
- if !a.secure{
+ if !a.requestUsesSecureCookies(r){
   if a.allowLANHTTPAdapt(r){return "lan_http_ready"}
   if a.lanHTTPAdaptConfigured(){return "lan_http_unavailable"}
   return "secure_cookie_disabled"
@@ -149,7 +150,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   }
   if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
  }
- if s.Mode=="browser"&&!a.secure{http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
+ if s.Mode=="browser"&&!a.requestUsesSecureCookies(r){http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
  target,_:=url.Parse(s.URL)
  base:="/p/"+s.ID
@@ -174,7 +175,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
    adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
    pr.SetXForwarded()
-   if a.secure{pr.Out.Header.Set("X-Forwarded-Proto","https")}
+   if a.requestUsesSecureCookies(r){pr.Out.Header.Set("X-Forwarded-Proto","https")}
    pr.Out.Header.Set("X-Forwarded-Prefix",base)
   },
   ModifyResponse:func(resp *http.Response)error{
@@ -193,7 +194,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    }
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
    if a.getRuntimeConfig().VerboseProxy{a.proxyLoginTrace(s,r,resp,cs)}
-   for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.secure;c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
    // An upstream must not clear every other application's browser state.
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
@@ -250,6 +251,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)
  case "/api/lan-http":a.appLANHTTPSettings(w,r)
+ case "/api/external-entry":a.externalEntrySettings(w,r)
  case "/api/resources":a.resources(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
  case "/api/device-metrics/settings":a.deviceMetricsSettings(w,r)
@@ -275,7 +277,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
-  e:=a.revokeSession(r);a.expireCookie(w);if e!=nil{http.Error(w,"会话已在当前进程注销，但磁盘保存失败，请检查数据目录。",500);return};a.event("logout","",200,0,"")
+  e:=a.revokeSession(r);a.expireCookie(w,r);if e!=nil{http.Error(w,"会话已在当前进程注销，但磁盘保存失败，请检查数据目录。",500);return};a.event("logout","",200,0,"")
   http.Redirect(w,r,"/login",303)
  default:http.NotFound(w,r)
  }
@@ -309,6 +311,7 @@ func main(){
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  if err:=a.loadAppLAN();err!=nil{log.Print("HomeHub LAN HTTP settings ignored: invalid saved configuration")}
+ if err:=a.loadExternalEntry();err!=nil{log.Print("HomeHub external entry ignored: invalid saved configuration")}
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()

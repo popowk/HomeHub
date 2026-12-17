@@ -87,6 +87,6 @@ func (a *App) changePassword(w http.ResponseWriter,r *http.Request){
  for id:=range a.sessionStreams{a.cancelSessionLocked(id)}
  a.sessions=make(map[string]time.Time)
  e:=a.persistRevocationLocked();a.authMu.Unlock()
- a.expireCookie(w);if e!=nil{http.Error(w,"密码已修改，当前会话已注销，但会话文件保存失败。",500);return};a.event("password_changed","",200,0,"")
+ a.expireCookie(w,r);if e!=nil{http.Error(w,"密码已修改，当前会话已注销，但会话文件保存失败。",500);return};a.event("password_changed","",200,0,"")
  w.Header().Set("Content-Type","application/json");_,_=w.Write([]byte("{}"))
 }

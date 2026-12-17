@@ -56,12 +56,13 @@ func (a *App) revokeSession(r *http.Request)error{
  a.authMu.Lock();defer a.authMu.Unlock();a.cancelSessionLocked(p[1]);delete(a.sessions,p[1])
  return a.persistRevocationLocked()
 }
-func (a *App) expireCookie(w http.ResponseWriter){
- http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:a.secure,SameSite:http.SameSiteStrictMode})
+func (a *App) expireCookie(w http.ResponseWriter,req ...*http.Request){
+ secure:=a.secure;if len(req)>0{secure=a.requestUsesSecureCookies(req[0])}
+ http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:secure,SameSite:http.SameSiteStrictMode})
 }
 func (a *App) authSummary()map[string]any{
  a.authMu.Lock();defer a.authMu.Unlock();a.pruneSessions(time.Now())
- return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"origin_configured":a.origin!="","origin_valid":a.origin==""||normalizedOrigin(a.origin,false)!="","http_secure_cookie_mismatch":a.secure&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")}
+ return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"external_entry_configured":a.externalEntryConfig().Origin!="","origin_configured":a.origin!="","origin_valid":a.origin==""||normalizedOrigin(a.origin,false)!="","http_secure_cookie_mismatch":a.secure&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")}
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
@@ -70,6 +71,6 @@ func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
  e:=a.revokeAllSessions()
- a.expireCookie(w);if e!=nil{http.Error(w,"当前会话已注销，但磁盘保存失败。",500);return};a.event("logout_all","",200,0,"")
+ a.expireCookie(w,r);if e!=nil{http.Error(w,"当前会话已注销，但磁盘保存失败。",500);return};a.event("logout_all","",200,0,"")
  w.Header().Set("Content-Type","application/json");fmt.Fprintln(w,"{}")
 }
