@@ -23,6 +23,16 @@ assert.match(ctx.probeActionAdvice({error:'tls_certificate',tls_problem:'address
 assert.equal(ctx.probeActionAdvice({error:'tls_certificate',tls_problem:'address_mismatch',tls_name_shape:'ip_san_only'}),'');
 assert.match(ctx.probeActionAdvice({error:'timeout',error_stage:'tcp_connect',route:{selection:'selected'}}),/不能确认/);
 assert.equal(ctx.probeActionAdvice({status:200}),'');
+Object.assign(ctx,{URL,localAddress:host=>host==='192.168.2.1'});
+const ikuai={id:'ikuai',url:'https://192.168.2.1:443'};
+const dnsFailure={error:'tls_certificate',tls_problem:'address_mismatch',tls_name_shape:'dns_san_only'};
+assert.equal(ctx.offerIKuai(ikuai,dnsFailure),true);
+assert.match(ctx.probeActionAdvice(dnsFailure,ikuai),/爱快/);
+for(const change of [{id:'nas'},{tls_pin:'saved'},{ikuai_tls_target:'configured'},{url:'https://192.168.2.1:8443'},{url:'http://192.168.2.1'},{url:'https://router.test'}]){
+ assert.equal(ctx.offerIKuai({...ikuai,...change},dnsFailure),false);
+}
+assert.equal(ctx.offerIKuai(ikuai,{...dnsFailure,tls_problem:'untrusted_issuer'}),false);
+assert.equal(ctx.offerIKuai(ikuai,{status:200}),false);
 console.log('adaptive proxy and connection guidance passed');
 
 
@@ -68,5 +78,5 @@ assert.equal(config.address(device),'');
 console.log('three device routes and public-ingress isolation passed');
 
 assert.ok(!/id="pin(?:Fingerprint|Verified|Apply)"/.test(html),'no manual certificate enrollment controls');
-assert.match(html,/button\.hidden=!saved\?\.tls_pin/,'recovery only appears on already pinned devices');
-assert.match(html,/previous:saved\.tls_pin\|\|'',remove:true/,'recovery only removes an existing saved pin');
+assert.match(html,/button\.hidden=!saved\?\.tls_pin/,'recovery appears for saved certificate settings');
+assert.match(html,/previous:saved\.tls_pin\|\|'',remove:true/,'leaf pin recovery can only remove the existing saved pin');

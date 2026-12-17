@@ -39,6 +39,7 @@ type Service struct {
  TopNav string `json:"top_nav,omitempty"`
  TLSPin string `json:"tls_pin,omitempty"`
  TLSPinTarget string `json:"tls_pin_target,omitempty"`
+ IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
  mu sync.RWMutex
