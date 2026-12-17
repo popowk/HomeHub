@@ -7,7 +7,9 @@ import(
  "html"
  "io"
  "log"
+ "net"
  "net/http"
+ "net/netip"
  "net/url"
  "strings"
  "time"
@@ -37,9 +39,25 @@ func normalizedOrigin(raw string,referer bool)string{
 }
 func(a *App) expectedOrigin(r *http.Request)string{
  if origin,reason:=a.publicOrigin(r);origin!=""||reason!=""{return origin}
+ if alias:=a.loopbackPortalOrigin(r);alias!=""{return alias}
  if a.origin!=""{return normalizedOrigin(a.origin,false)}
  scheme:="http";if a.secure||r.TLS!=nil{scheme="https"}
  return normalizedOrigin(scheme+"://"+r.Host,false)
+}
+// A browser on the same machine may use the local port mapping instead of the
+// private-IP URL. This exception applies to the portal only, not device proxy trust.
+func(a *App) loopbackPortalOrigin(r *http.Request)string{
+ if a.secure||r.TLS!=nil||forwardingMetadata(r.Header)||strings.HasPrefix(r.URL.Path,"/p/"){return ""}
+ if r.Header.Get("Sec-Fetch-Site")!="same-origin"{return ""}
+ configured:=normalizedOrigin(a.origin,false)
+ authority,ok:=strings.CutPrefix(configured,"http://");if !ok{return ""}
+ _,port,ok:=privateHTTPAuthority(authority);if !ok||port==80{return ""}
+ if r.Host!="127.0.0.1:"+strings.SplitN(authority,":",2)[1]{return ""}
+ peer,_,err:=net.SplitHostPort(r.RemoteAddr);if err!=nil{return ""}
+ ip,err:=netip.ParseAddr(peer);if err!=nil||ip.Zone()!=""{return ""}
+ ip=ip.Unmap()
+ if !ip.IsLoopback()&&!(ip.Is4()&&ip.IsPrivate()){return ""}
+ return "http://"+r.Host
 }
 func(a *App) originFailure(r *http.Request)string{
  if _,reason:=a.publicOrigin(r);reason!=""{return reason}
