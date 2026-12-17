@@ -29,7 +29,7 @@ func TestAdaptiveProxyStatusPreservesSavedModeAndBlocksInsecureUpstream(t *testi
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			before := requests.Load()
-			a := &App{services: []Service{{"nas", "Fixture NAS", upstream.URL, adaptiveMode, ""}}, key: []byte("fixture-key"), secure: c.secure, origin: c.origin}
+			a := &App{services: []Service{{ID: "nas", Name: "Fixture NAS", URL: upstream.URL, Mode: adaptiveMode}}, key: []byte("fixture-key"), secure: c.secure, origin: c.origin}
 			until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 			a.addSession("fixture", until)
 			token := until.Format(time.RFC3339) + ".fixture"

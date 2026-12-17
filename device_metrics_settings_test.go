@@ -1,7 +1,7 @@
 package main
 import("testing";"path/filepath";"os";"net/http/httptest";"strings")
 func TestDeviceMetricsSettings(t *testing.T){
- a:=&App{file:filepath.Join(t.TempDir(),"services.json"),origin:"http://hub",services:[]Service{{"nas","NAS","http://192.168.2.5","direct",""}}}
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),origin:"http://hub",services:[]Service{{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct"}}}
  m:=&DeviceMetrics{a:a,targets:map[string]string{},wake:make(chan struct{},1)}
  a.metrics=m
  r:=httptest.NewRequest("POST","http://hub/api/device-metrics/settings",strings.NewReader("{\"nas\":\"http://192.168.2.5:9100/metrics\"}"))

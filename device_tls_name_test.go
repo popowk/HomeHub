@@ -83,7 +83,7 @@ func TestVerifiedTLSDeviceNameUsesSamePrivateEndpointForProbeAndProxy(t *testing
 	upstream.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	upstream.StartTLS()
 	defer upstream.Close()
-	s := Service{"ikuai", "Fixture", upstream.URL, "strip", ""}
+	s := Service{ID: "ikuai", Name: "Fixture", URL: upstream.URL, Mode: "strip"}
 	dir := t.TempDir()
 	set := func(name string, ca []byte) *App {
 		roots := x509.NewCertPool()
@@ -152,7 +152,7 @@ func TestConfiguredTLSNameCannotSurvivePrivateEndpointChange(t *testing.T) {
 	if _, err := parseDeviceTLSNames(`{"ikuai":{"endpoint":"https://127.0.0.1:443","server_name":"router.home.test"}}`); err == nil {
 		t.Fatal("public config accepted test-only loopback")
 	}
-	s := Service{"ikuai", "Fixture", first, "strip", ""}
+	s := Service{ID: "ikuai", Name: "Fixture", URL: first, Mode: "strip"}
 	a := &App{services: []Service{s}, file: filepath.Join(t.TempDir(), "services.json")}
 	a.loadDeviceTrust()
 	if cfg := a.deviceTLS(s.ID, first); cfg == nil || cfg.ServerName != dnsName {

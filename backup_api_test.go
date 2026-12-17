@@ -8,7 +8,7 @@ func TestShortPassword(t *testing.T){
 }
 func TestBackupAPI(t *testing.T){
  a:=&App{file:filepath.Join(t.TempDir(),"services.json")}
- for _,n:=range []string{"old","new"}{if e:=a.save([]Service{{"nas",n,"http://192.168.2.5","direct",""}});e!=nil{t.Fatal(e)}}
+ for _,n:=range []string{"old","new"}{if e:=a.save([]Service{{ID: "nas", Name: n, URL: "http://192.168.2.5", Mode: "direct"}});e!=nil{t.Fatal(e)}}
  w:=httptest.NewRecorder();a.listBackups(w,httptest.NewRequest("GET","http://hub/api/config/backups",nil))
  var out []backupInfo;if e:=json.Unmarshal(w.Body.Bytes(),&out);e!=nil||len(out)!=1{t.Fatal(w.Body.String(),e)}
  w=httptest.NewRecorder();a.readBackup(w,httptest.NewRequest("GET","http://hub/api/config/backup?id="+out[0].ID,nil))

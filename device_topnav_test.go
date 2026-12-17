@@ -48,7 +48,7 @@ func TestDeviceTopNavigationOnlyOnOptedInTopLevelPages(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	a := &App{origin: "https://hub.test", secure: true, key: []byte("fixture-key"), services: []Service{{"openwrt", `Router < & "`, upstream.URL, adaptiveMode, ""}, {"nas", "NAS", upstream.URL, adaptiveMode, ""}}}
+	a := &App{origin: "https://hub.test", secure: true, key: []byte("fixture-key"), services: []Service{{ID: "openwrt", Name: `Router < & "`, URL: upstream.URL, Mode: adaptiveMode}, {ID: "nas", Name: "NAS", URL: upstream.URL, Mode: adaptiveMode}}}
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	a.addSession("fixture", until)
 	token := until.Format(time.RFC3339) + ".fixture"

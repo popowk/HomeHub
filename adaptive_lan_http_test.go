@@ -73,7 +73,7 @@ func TestAdaptiveLANHTTPOnlyAllowsAuthenticatedDirectListedClients(t *testing.T)
 		{"keep origin validation", "http://192.168.2.1:8098", "192.168.2.1:8098", "192.168.2.10:20341", "https://other.example.test", "", true, "", 403},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
-			a := &App{services: []Service{{"nas", "Fixture", upstream.URL, adaptiveMode, ""}}, key: []byte("fixture-key"), origin: fixture.origin, lanHTTPAdaptClients: clients}
+			a := &App{services: []Service{{ID: "nas", Name: "Fixture", URL: upstream.URL, Mode: adaptiveMode}}, key: []byte("fixture-key"), origin: fixture.origin, lanHTTPAdaptClients: clients}
 			until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 			a.addSession("fixture", until)
 			token := until.Format(time.RFC3339) + ".fixture"

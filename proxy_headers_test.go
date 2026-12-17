@@ -16,7 +16,7 @@ func TestUpstreamHeaders(t *testing.T){
  r.Header.Set("Referer","https://hub.example/api/config");h=r.Header.Clone();adaptUpstreamHeaders(h,u,"/p/nas","strip",r);if h.Get("Referer")!=""{t.Fatal("cross-service referrer")}
 }
 func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
- s:=Service{"nas","NAS","http://192.168.2.5:5000","auto",""}
+ s:=Service{ID: "nas", Name: "NAS", URL: "http://192.168.2.5:5000", Mode: "auto"}
  if e:=validate([]Service{s});e!=nil{t.Fatal(e)}
  a:=&App{services:[]Service{s},secure:true,origin:"https://hub.example"}
  r:=httptest.NewRequest("GET","https://hub.example/p/nas/ws",nil);r.Header.Set("Upgrade","websocket");r.Header.Set("Origin","https://evil.example")
@@ -33,7 +33,7 @@ func TestProxyDefaultPortNormalization(t *testing.T){
 }
 
 func TestProxyPathEscapeTrace(t *testing.T){
- a:=&App{file:filepath.Join(t.TempDir(),"services.json"),origin:"http://hub",services:[]Service{{"nas","NAS","http://192.168.2.5:5000","strip",""}}}
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),origin:"http://hub",services:[]Service{{ID: "nas", Name: "NAS", URL: "http://192.168.2.5:5000", Mode: "strip"}}}
  r:=httptest.NewRequest("POST","http://hub/webapi/auth.cgi?password=secret",nil);r.Header.Set("Referer","http://hub/p/nas/webman/index?token=private")
  a.proxyPathDiagnostic(r)
  es:=a.recentEvents();if len(es)!=1||es[0].Kind!="proxy_path_escape"||es[0].Service!="nas"||es[0].Detail!="request_left_service_prefix"{t.Fatal(es)}

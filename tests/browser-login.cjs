@@ -59,10 +59,30 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#logsClose').click();
    // A disabled adaptive proxy must still give the operator an explicit direct link.
    const deviceURL='http://192.168.240.2/';
-   let proxyStatus='secure_cookie_disabled';
-   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,
-    services:[{id:'openwrt',name:'OpenWrt',mode:'adapt',url:deviceURL}]}});
+   let proxyStatus='secure_cookie_disabled',lanEntry=true;
+   let deviceMode='adapt';
+   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,
+    services:[{id:'openwrt',name:'OpenWrt',mode:deviceMode,url:deviceURL}]}});
    await page.route('**/api/config',mockDeviceConfig);
+   // Navigation is a device setting, not a grant of HTTP proxy access.
+   await page.reload();
+   await page.locator('#overviewManage:not([disabled])').click();
+   const navigation=page.locator('#serviceRows [data-field="top_nav"]').first();
+   const access=page.locator('#serviceRows [data-field="mode"]').first();
+   assert.equal(await navigation.inputValue(),'');
+   await navigation.selectOption('on');
+   await page.locator('#serviceRows .nav-status').filter({hasText:'网页代理未就绪'}).waitFor();
+   await page.locator('#editor details').last().locator('summary').click();
+   await page.locator('#exportJson').click();
+   assert.equal(JSON.parse(await page.locator('#config').inputValue())[0].top_nav,'on');
+   await navigation.selectOption('off');
+   await page.locator('#importJson').click();
+   assert.equal(await navigation.inputValue(),'on');
+   await access.selectOption('direct');
+   assert.equal(await navigation.isVisible(),false);
+   await access.selectOption('adapt');
+   assert.equal(await navigation.inputValue(),'');
+   await page.locator('#cancel').click();
    let sentReferrer, sentCookie;
    const serveDevice=route=>{
     const headers=route.request().headers();
@@ -93,6 +113,40 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert.equal(await direct.count(),0);
    await page.locator('#adaptiveSummary').filter({hasText:'已启用局域网 HTTP 代理'}).waitFor();
    assert.equal(await tile.getByRole('link',{name:'独立打开'}).getAttribute('href'),'/p/openwrt/');
+   // The Auto setting does not send a public browser to its own private IPs.
+   deviceMode='auto';
+   await page.reload();
+   await direct.waitFor();
+   assert.equal(await tile.getByRole('link',{name:'改用代理'}).getAttribute('href'),'/p/openwrt/');
+   lanEntry=false;
+   await page.reload();
+   await tile.locator('.tile-pilot-hint').waitFor();
+   assert.equal(await tile.locator('a[href]').count(),0);
+   assert.equal(await tile.getByRole('button',{name:'进入设备'}).count(),0);
+   await page.locator('#tabs button[data-id="openwrt"]').click();
+   assert.equal(page.url(),url+'/');
+   assert.equal(await page.locator('iframe').count(),0);
+
+   // Editing unrelated fields must not silently convert legacy services.
+   await page.locator('#overviewManage').click();
+   const editor=page.locator('#editor');
+   const modes=['strip','prefix','browser','adapt','auto','direct'];
+   const old=modes.map((mode,i)=>({id:'service-'+i,name:'Service '+i,mode,url:deviceURL}));
+   await editor.locator('#config').evaluate(node=>{node.parentElement.open=true});
+   await editor.locator('#config').fill(JSON.stringify(old));
+   await editor.locator('#importJson').click();
+   const selects=editor.locator('#serviceRows [data-field=mode]');
+   assert.deepEqual(await selects.first().locator('option').allTextContents(),['自动','局域网','代理']);
+   assert.deepEqual(await selects.evaluateAll(ns=>ns.map(n=>n.value)),['adapt','adapt','adapt','adapt','auto','direct']);
+   await editor.locator('#serviceRows input').nth(1).fill('Renamed');
+   await editor.locator('#exportJson').click();
+   assert.deepEqual(JSON.parse(await editor.locator('#config').inputValue()).map(s=>s.mode),modes);
+   await selects.first().selectOption('auto');
+   await editor.locator('#addService').click();
+   assert.equal(await selects.last().inputValue(),'auto');
+   await editor.locator('#exportJson').click();
+   assert.equal(JSON.parse(await editor.locator('#config').inputValue())[0].mode,'auto');
+   await editor.locator('#cancel').click();
    await context.unroute(deviceURL,serveDevice);
    await page.unroute('**/api/config',mockDeviceConfig);
 

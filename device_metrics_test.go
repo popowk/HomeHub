@@ -20,7 +20,7 @@ func TestMetricsRejectTruncatedResponse(t *testing.T){
  if _,_,e:=parseNodeMetrics(strings.NewReader(raw),"nas",time.Now());e==nil{t.Fatal("oversized response accepted")}
 }
 func TestMetricsConfigurationInvalidation(t *testing.T){
- s:=Service{"nas","NAS","http://192.168.2.5","direct",""}
+ s:=Service{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct"}
  endpoint:="http://192.168.2.5:9100/metrics"
  a:=&App{services:[]Service{s}}
  m:=&DeviceMetrics{a:a,targets:map[string]string{"nas":endpoint},snapshot:map[string]DeviceMetric{"nas":{ID:"nas",State:"ok"}},snapshotServices:map[string]string{"nas":s.URL+"\n"+endpoint},previous:map[string]cpuSample{"nas":{100,80,1}},previousTargets:map[string]string{"nas":s.URL+"\n"+endpoint},wake:make(chan struct{},1)}
