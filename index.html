@@ -103,7 +103,15 @@ function actualRoute(s){
 }
 function address(s){
  const route=actualRoute(s);
- return route==='direct'?s.url:route==='proxy'?'/p/'+s.id+'/':'';
+ if(route==='direct')return s.url;
+ if(route!=='proxy')return '';
+ // Device settings already validated the bookmark; it only selects the first
+ // document. The proxy origin and all resource paths remain unchanged.
+ const base='/p/'+s.id;
+ if(s.mode==='auto'||s.mode==='adapt'){
+  try{return base+(new URL(s.url).pathname||'/')}catch{return ''}
+ }
+ return base+'/';
 }
 function adaptiveLaunchBlock(s){
  if(!s?.id||actualRoute(s)!=='blocked')return '';

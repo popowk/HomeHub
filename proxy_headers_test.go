@@ -1,6 +1,7 @@
 package main
 import("path/filepath";"net/http";"net/http/httptest";"net/url";"testing")
 func TestUpstreamHeaders(t *testing.T){
+ a:=&App{}
  r:=httptest.NewRequest("POST","https://hub.example/p/nas/webman/index",nil)
  r.Header.Set("Origin","https://hub.example")
  r.Header.Set("Referer","https://hub.example/p/nas/webman/index?secret=1")
@@ -9,11 +10,11 @@ func TestUpstreamHeaders(t *testing.T){
  r.Header.Set("X-Forwarded-For","fake")
  r.Header.Set("X-Requested-With","XMLHttpRequest")
  h:=r.Header.Clone();u,_:=url.Parse("http://192.168.2.5:5000")
- adaptUpstreamHeaders(h,u,"/p/nas","auto",r)
+ a.adaptUpstreamHeaders(h,u,"/p/nas","auto",r)
  if h.Get("Origin")!="http://192.168.2.5:5000"||h.Get("Referer")!="http://192.168.2.5:5000/webman/index"{t.Fatal(h)}
  for _,k:=range []string{"Cf-Access-Jwt-Assertion","X-Auth-Request-User","X-Forwarded-For"}{if h.Get(k)!=""{t.Fatal("forwarded identity header",k)}}
  if h.Get("X-Requested-With")==""{t.Fatal("lost application header")}
- r.Header.Set("Referer","https://hub.example/api/config");h=r.Header.Clone();adaptUpstreamHeaders(h,u,"/p/nas","strip",r);if h.Get("Referer")!=""{t.Fatal("cross-service referrer")}
+ r.Header.Set("Referer","https://hub.example/api/config");h=r.Header.Clone();a.adaptUpstreamHeaders(h,u,"/p/nas","strip",r);if h.Get("Referer")!=""{t.Fatal("cross-service referrer")}
 }
 func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
  s:=Service{ID: "nas", Name: "NAS", URL: "http://192.168.2.5:5000", Mode: "auto"}
@@ -24,11 +25,12 @@ func TestAutoModeAndCrossOriginUpgrade(t *testing.T){
 }
 
 func TestProxyDefaultPortNormalization(t *testing.T){
+ a:=&App{}
  r:=httptest.NewRequest("POST","https://hub.example:443/p/nas/index",nil)
  r.Header.Set("Origin","https://HUB.example")
  r.Header.Set("Referer","https://hub.example/p/nas/index")
  h:=r.Header.Clone();u,_:=url.Parse("http://192.168.2.5:5000")
- adaptUpstreamHeaders(h,u,"/p/nas","strip",r)
+ a.adaptUpstreamHeaders(h,u,"/p/nas","strip",r)
  if h.Get("Origin")!="http://192.168.2.5:5000"||h.Get("Referer")!="http://192.168.2.5:5000/index"{t.Fatal(h)}
 }
 

@@ -105,7 +105,9 @@ func validate(ss []Service) error {
   ip,e:=netip.ParseAddr(u.Hostname())
   if e!=nil||!ip.IsPrivate()||ip.Zone()!="" {return errors.New("only literal RFC1918 or IPv6 ULA addresses allowed")}
   if s.Mode!="direct"&&s.Mode!="strip"&&s.Mode!="prefix"&&s.Mode!="browser"&&s.Mode!="auto"&&s.Mode!=adaptiveMode {return errors.New("invalid mode")}
-  if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
+  if adaptiveDeviceMode(s.Mode){
+   if !validDeviceLandingPath(u)||strings.ContainsAny(s.URL,"?#"){return errors.New("自动或代理模式只支持固定入口路径，例如 /dashboard；不支持查询、编码字符或相对路径")}
+  }else if s.Mode!="direct"&&u.Path!=""&&u.Path!="/" {return errors.New("proxy target must use its root path")}
   if len(s.URL)>2048||strings.ContainsAny(s.URL,"\r\n\t\\"){return errors.New("invalid target URL")}
  }
  return nil
@@ -166,6 +168,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if s.Mode=="browser"&&!a.requestUsesSecureCookies(r){http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
  target,_:=url.Parse(s.URL)
+ // The saved path is only the browser's landing page, never an upstream base path.
+ if adaptiveDeviceMode(s.Mode){target.Path="";target.RawPath=""}
  base:="/p/"+s.ID
  // A blanket no-referrer policy makes some native POST forms send Origin:null.
  // Use same-origin only as the default; an explicit upstream policy remains authoritative.
@@ -186,7 +190,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    pr.Out.Header.Del("Authorization")
    pr.Out.Header.Del("Cookie")
    for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
-   adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
+   a.adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
    pr.SetXForwarded()
    if a.requestUsesSecureCookies(r){pr.Out.Header.Set("X-Forwarded-Proto","https")}
    pr.Out.Header.Set("X-Forwarded-Prefix",base)

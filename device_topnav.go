@@ -192,7 +192,7 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 			found = true
 			currentAttr = " aria-current=\"page\""
 		}
-		fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\"%s>%s</a>", html.EscapeString(origin+"/p/"+entry.ID+"/"), currentAttr, html.EscapeString(entry.Name))
+		fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\"%s>%s</a>", html.EscapeString(origin+deviceLaunchPath(entry)), currentAttr, html.EscapeString(entry.Name))
 	}
 	if !found {
 		return nil
