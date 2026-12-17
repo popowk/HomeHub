@@ -105,6 +105,7 @@ type Probe struct {
  Error string `json:"error,omitempty"`
  ErrorStage string `json:"error_stage,omitempty"`
  Route *probeRouteResult `json:"route,omitempty"`
+ TCPPath *tcpPathSummary `json:"tcp_path,omitempty"`
  TCPResult string `json:"tcp_result,omitempty"`
  TLSNameShape string `json:"tls_name_shape,omitempty"`
  TLSProblem string `json:"tls_problem,omitempty"`
@@ -198,13 +199,19 @@ func tcpFailureResult(e error) string {
 func runProbe(parent context.Context,s Service) Probe {return runProbeMode(parent,s,false)}
 func runProbeMode(parent context.Context,s Service,deep bool) Probe {return runProbeTrusted(parent,s,deep,nil)}
 func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Config) Probe {
+ return runProbeObserved(parent,s,deep,trust,nil)
+}
+func runProbeObserved(parent context.Context,s Service,deep bool,trust *tls.Config,observed *probeSource) Probe {
  // No cookies, auth, credentials or redirect following; only a configured target.
  ctx,cancel:=context.WithTimeout(parent,8*time.Second);defer cancel()
  request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{return Probe{Service:s.ID,Error:"invalid_target",FrameOptions:"unknown"}}
  trace:=&probeTrace{}
  request=request.WithContext(httptrace.WithClientTrace(ctx,trace.trace()))
  request.Header.Set("User-Agent","HomeHub-Diagnostic")
- tr:=&http.Transport{Proxy:nil,TLSClientConfig:trust,DialContext:(&net.Dialer{Timeout:4*time.Second}).DialContext,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
+ dialer:=net.Dialer{Timeout:4*time.Second}
+ dial:=dialer.DialContext
+ if observed!=nil{dial=observed.observe(dialer)}
+ tr:=&http.Transport{Proxy:nil,TLSClientConfig:trust,DialContext:dial,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
  start:=time.Now();resp,e:=client.Do(request)
