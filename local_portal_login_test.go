@@ -66,6 +66,9 @@ func TestLocalPortalAliasPreservesOriginAndProxyBoundaries(t *testing.T) {
 			if out.Code != step.code {
 				t.Fatalf("%+v: %d", step, out.Code)
 			}
+			if step.path == "/api/config" && !strings.Contains(out.Body.String(), "\"loopback_lan_setup\":true") {
+				t.Fatal("verified alias did not expose its setup help")
+			}
 		}
 		if a.adaptiveProxyStatus(r) == "lan_http_ready" || a.requestUsesSecureCookies(r) {
 			t.Fatal("local alias unexpectedly granted proxy trust")
