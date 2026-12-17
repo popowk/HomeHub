@@ -20,7 +20,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <nav id="tabs" aria-label="设备导航"></nav><div class="bar is-overview"><span id="address">统一管理中心</span><button id="switchRoute" hidden>切换访问方式</button><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><details id="moreMenu"><summary>更多 ▾</summary><div class="more-actions"><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button></div></details></div>
-<main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。外部访问请使用 VPN。</p><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
+<main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu"><h2>设置</h2><div class="settings-menu"><button id="menuServices"><strong>设备管理</strong></button><button id="menuRuntime"><strong>运行设置</strong></button><button id="menuSecurity"><strong>登录与安全</strong></button><button id="menuNetwork"><strong>更新加速</strong></button><button id="menuMetrics"><strong>资源监控</strong></button></div><p><button id="closeSettings">关闭</button></p></dialog>
 <dialog id="editor"><h2>设备管理</h2><details class="help"><summary>访问模式说明</summary><p>仅支持私网 IP。直连：浏览器访问设备；自动：内网直连、外网代理；去前缀：转发原始路径；保留前缀：上游须支持 /p/ID/。网页代理（试验）：默认要求 HTTPS，可信局域网可单独开放 HTTP；仅适配静态资源路径和表单。代理与 HomeHub 同源，仅添加完全可信的服务。远程浏览器需 HTTPS 和独立认证。</p></details><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
@@ -45,9 +45,20 @@ function adaptiveLaunchBlock(s){
  if(sharedProxyDisabled)return '共享代理已被管理员关闭；保存的网页代理模式未变。';
  if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:')return '';
  if(adaptiveProxyStatus==='lan_http_unavailable')return '当前请求不符合局域网 HTTP 试验条件：请从允许的内网网段或客户端直接打开配置的内网 IP 和端口，不要走代理。';
- if(adaptiveProxyStatus==='secure_cookie_disabled')return '未启用安全 Cookie。公网仍需 HTTPS；仅限没有公网入口的可信局域网，可在容器配置中明确允许一个内网网段，或设置客户端白名单。';
+ if(adaptiveProxyStatus==='secure_cookie_disabled')return '此入口未启用 HTTPS，也未配置局域网 HTTP 代理。';
  if(adaptiveProxyStatus==='https_origin_required'||location.protocol!=='https:')return '网页代理（试验）只能从 HTTPS 入口访问。请配置 HTTPS，并将 HOMEHUB_ORIGIN 设为实际 HTTPS 地址。';
  if(adaptiveProxyStatus!=='ready')return '暂时无法确认 HTTPS 配置，请重新载入 HomeHub 后重试。';
+ return '';
+}
+function adaptiveSetupAdvice(status){
+ if(status==='secure_cookie_disabled')return '仅在没有公网入口的可信局域网：在原容器设置 HOMEHUB_LAN_HTTP_ADAPT_SUBNET 为实际局域网网段，核对 HOMEHUB_ORIGIN 与内网访问地址一致，保留 /data 后保存应用。无需重新下载镜像。公网入口请使用 HTTPS。';
+ if(status==='lan_http_unavailable')return '核对浏览器是否直接访问配置的内网地址，以及客户端和入口是否在获准网段。不要把公网反代加入白名单。';
+ if(status==='lan_http_ready')return 'HTTP 不加密密码和会话。只允许在没有公网入口的可信局域网使用。';
+ return '如果需要公网代理，请在现有入口启用 HTTPS 并核对 HOMEHUB_ORIGIN；当前可使用局域网直连。';
+}
+function probeActionAdvice(d){
+ if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可给设备换含该 IP 的证书，或由管理员核验设备证书后，在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
+ if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
  return '';
 }
 function ensureFrame(s){if(!s||s.mode==='adapt'||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;const route=actualRoute(s);f.referrerPolicy=route==='direct'?'no-referrer':'same-origin';if(route==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');captureFrame(f,s.id,route);f.src=address(s);$('workspace').append(f);frames.set(s.id,f)}
@@ -60,6 +71,12 @@ function select(id){const s=services.find(x=>x.id===id);if(s?.mode==='adapt'){co
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
 function button(s){const b=document.createElement('button');b.textContent=s.id?serviceIcon(s)+' '+s.name:s.name;b.dataset.id=s.id;const block=adaptiveLaunchBlock(s);if(block)b.title=block;b.onclick=()=>select(s.id);return b}
 function render(){
+ const adaptive=services.find(s=>s.mode==='adapt');
+ const block=adaptiveLaunchBlock(adaptive);
+ const lanReady=!!adaptive&&adaptiveProxyStatus==='lan_http_ready'&&!block;
+ $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||(!block&&!lanReady);
+ $('adaptiveSummary').textContent=block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理';
+ $('adaptiveAdvice').textContent=adaptiveSetupAdvice(adaptiveProxyStatus);
  secondary='';for(const f of frames.values())f.remove();frames.clear();
  $('tabs').replaceChildren(button({id:'',name:'总览'}));$('cards').replaceChildren();
  const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
@@ -84,7 +101,6 @@ function render(){
    const test=document.createElement('button');test.type='button';test.textContent='测试连接';test.onclick=()=>testDevice(s.id);
    if(!block)actions.append(open);
    actions.append(external,test);tile.append(head,addr,state,metric);
-   if(block){const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='网页代理（试验）暂不可用：'+block;tile.append(hint)}else if(s.mode==='adapt'&&adaptiveProxyStatus==='lan_http_ready'){const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='局域网 HTTP 试验 · 密码和会话为明文，请勿对公网开放。';tile.append(hint)}
    tile.append(actions);$('cards').append(tile)
   }
  }
@@ -205,12 +221,14 @@ function showProbeAdvice(d,s){
  const blocked=adaptiveLaunchBlock(s);if(blocked)lines.push('网页代理（试验）暂不可用：'+blocked);
  if(d.error)lines.push('HomeHub 主机检测：'+probeFailure(d));
  else if(d.status)lines.push('HomeHub 主机收到 HTTP '+d.status+'（不代表浏览器可访问或已登录）');
- if(d.error==='tls_certificate'){
+ const actionAdvice=probeActionAdvice(d);
+ if(actionAdvice)lines.push(actionAdvice);
+ else if(d.error==='tls_certificate'){
   if(d.tls_problem==='address_mismatch')lines.push('请在设备上安装包含当前 IP 地址的有效证书；仅导入 CA 不能解决地址不匹配。');
   else if(d.tls_problem==='certificate_time')lines.push('核对两端时钟和设备证书有效期；必要时在设备上更新证书。');
   else lines.push('请核验设备证书来源。使用私有 CA 时，可为此设备配置已验证的 CA；不要关闭 TLS 校验。');
  }
- if(d.error==='timeout'||['connection_refused','unreachable'].includes(d.error)){
+ if(!actionAdvice&&(d.error==='timeout'||['connection_refused','unreachable'].includes(d.error))){
   if(d.error_stage==='http_response')lines.push('HomeHub 已连接到设备，但设备没有及时返回 HTTP 响应。先核对页面服务是否卡住。');
   else if(d.route?.selection==='unreachable')lines.push('HomeHub 容器没有找到可用出口。先核对容器网络和路由。');
   else if(d.route?.selection==='selected')lines.push('HomeHub 容器已选到出口，但 TCP 未成功。仅凭此结果不能判断是防火墙还是目标端口问题。');
