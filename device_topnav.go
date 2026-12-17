@@ -14,6 +14,18 @@ var errTopNavLimit = errors.New("最多为 8 台设备开启顶部导航（含�
 
 const deviceTopNavEnv = "HOMEHUB_DEVICE_TOP_NAV"
 const deviceTopNavCSSPath = "/.homehub/device-top-nav.css"
+const deviceTopNavJSPath = "/.homehub/device-top-nav.js"
+
+// A private HTTP document may have no Fetch Metadata at all. Only activate
+// the inert template in an actual top-level window; never weaken device CSP.
+const deviceTopNavJS = `(() => {
+  const script = document.currentScript;
+  const template = script && script.previousElementSibling;
+  if (!(template instanceof HTMLTemplateElement) || !template.hasAttribute('data-homehub-top-nav')) return;
+  if (window.top === window.self) template.replaceWith(template.content);
+  else template.remove();
+  script.remove();
+})();`
 
 const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2147483000;isolation:isolate;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.55rem .75rem;background:#182334;color:#fff;font:14px system-ui,sans-serif}
 #homehub-device-top-nav a{display:inline-block;padding:.3rem .55rem;color:#fff;text-decoration:underline}
@@ -21,8 +33,9 @@ const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2
 #homehub-device-top-nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}`
 
 type deviceTopNav struct {
-	markup string
-	added  bool
+	markup  string
+	added   bool
+	guarded bool
 }
 
 func parseDeviceTopNav(raw string) (map[string]bool, bool) {
@@ -108,13 +121,51 @@ func (a *App) deviceTopNavStyleAvailable(r *http.Request) bool {
 	return false
 }
 
+// Called only after login and proxy authorization. These browser hints are
+// for rendering, not access control. Never reinterpret explicit Fetch Metadata.
+func (a *App) lanDocumentCandidate(r *http.Request, origin string) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		return false
+	}
+	for _, key := range []string{"Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site", "Sec-Fetch-User", "X-Requested-With", "Sec-Purpose", "Purpose"} {
+		if len(r.Header.Values(key)) != 0 {
+			return false
+		}
+	}
+	first, _, _ := strings.Cut(r.Header.Get("Accept"), ",")
+	if !strings.EqualFold(strings.TrimSpace(first), "text/html") || r.Header.Get("Upgrade-Insecure-Requests") != "1" {
+		return false
+	}
+	if ref := r.Referer(); ref != "" && normalizedOrigin(ref, true) != origin {
+		return false
+	}
+	return a.adaptiveProxyStatus(r) == "lan_http_ready"
+}
+
+func (a *App) serveDeviceTopNavJS(w http.ResponseWriter, r *http.Request) {
+	if a.adaptiveProxyStatus(r) != "lan_http_ready" || !a.deviceTopNavStyleAvailable(r) {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	if r.Method == http.MethodGet {
+		fmt.Fprint(w, deviceTopNavJS)
+	}
+}
+
 func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav {
-	// Only explicit top-level visits, never fetch(), iframes or subresources.
-	if !a.wantsTopNav(current) || r.Header.Get("Sec-Fetch-Dest") != "document" || r.Header.Get("Sec-Fetch-Mode") != "navigate" {
+	if !a.wantsTopNav(current) {
 		return nil
 	}
 	origin := a.deviceTopNavOrigin(r)
-	if origin == "" {
+	guarded := r.Header.Get("Sec-Fetch-Dest") != "document" || r.Header.Get("Sec-Fetch-Mode") != "navigate"
+	if origin == "" || (guarded && !a.lanDocumentCandidate(r, origin)) {
 		return nil
 	}
 	a.mu.RLock()
@@ -127,6 +178,9 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 	}
 	var b strings.Builder
 	found := false
+	if guarded {
+		b.WriteString(`<template data-homehub-top-nav>`)
+	}
 	fmt.Fprintf(&b, "<link rel=\"stylesheet\" href=\"%s\"><nav id=\"homehub-device-top-nav\" aria-label=\"HomeHub 设备导航\">", html.EscapeString(origin+deviceTopNavCSSPath))
 	fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\">HomeHub 总览</a>", html.EscapeString(origin+"/"))
 	for _, entry := range a.services {
@@ -144,7 +198,10 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 		return nil
 	}
 	b.WriteString("</nav>")
-	return &deviceTopNav{markup: b.String()}
+	if guarded {
+		fmt.Fprintf(&b, `</template><script defer src="%s"></script>`, html.EscapeString(origin+deviceTopNavJSPath))
+	}
+	return &deviceTopNav{markup: b.String(), guarded: guarded}
 }
 
 func noTransform(h http.Header) bool {

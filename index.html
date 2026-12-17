@@ -18,6 +18,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 .help{margin:12px 0;color:var(--muted);font-size:12px}.help summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}.help p{font-size:12px;margin:6px 0 10px}.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings-menu button{min-height:48px;padding:12px}.settings-menu button strong{font-weight:550}.overview{padding-top:20px}.summary-grid{margin-top:16px}.tile-metrics:empty{display:none}.service-tile{gap:8px}.service-edit{margin:8px 0}.service-edit .diagactions{justify-content:flex-end}dialog [role=status]:empty{display:none}#updateResult:empty,#notifySummary:empty{display:none}.log-filters{margin:8px 0}.log-toolbar{margin:8px 0}#diagData{max-height:46vh}.bar.is-overview{display:none}.bar:not(.is-overview){min-height:42px}.diagactions button[id$="Save"],#save,#applyUpdate{background:var(--soft);color:var(--accent)}@media(max-width:540px){.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-menu button{white-space:normal;min-height:44px}}
 .service-edit details>label{margin:8px 0}.service-edit label[hidden]{display:none}.service-edit .nav-status{font-size:12px;color:var(--muted);line-height:1.5}
 #devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice{overflow-wrap:anywhere}#pinMessage{color:var(--bad)}
+#lanHTTPSettings{width:min(460px,94vw)}#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}#lanHTTPSettings p{line-height:1.55}#appLANHint{color:var(--muted)}.tile-actions .setup-proxy{flex-basis:100%}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -34,7 +35,23 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <dialog id="editor"><h2>设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog"><h2>资源监控</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
-<dialog id="runtimeDialog"><h2>运行设置</h2><label><input id="monitorEnabled" type="checkbox"> 服务监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 详细日志</label><p id="runtimeMessage" role="status"></p><details id="lanHTTPSettings" hidden><summary>高级网络设置</summary><p>仅限没有公网入口的可信局域网。HTTP 不加密，公网仍需 HTTPS。</p><p><label>开启局域网代理 <input id="appLANEnabled" type="checkbox"></label></p><p><label>HomeHub 入口 <input id="appLANOrigin" type="url" placeholder="http://192.168.2.1:8098"></label></p><p><label>允许网段 <input id="appLANSubnet" placeholder="192.168.2.0/24"></label></p><p><label><input id="appLANAck" type="checkbox"> 确认该入口没有公网端口转发或反代</label></p><p><label>登录密码 <input id="appLANPassword" type="password" autocomplete="current-password"></label></p><p id="appLANOTPRow" hidden><label>动态验证码 <input id="appLANOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="appLANSave">保存局域网代理</button><p id="appLANMessage" role="status"></p></details><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
+<dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
+ <h2 id="appLANHeading">局域网网页代理</h2>
+ <div id="appLANFields" hidden>
+  <p id="appLANEnableRow"><label><input id="appLANEnabled" type="checkbox"> 启用局域网网页代理</label></p>
+  <div id="appLANScope">
+   <p id="appLANHint">根据入口和直连客户端建议，可调整允许网段。仅限可信局域网，HTTP 不加密。</p>
+   <p><label>HomeHub 入口 <input id="appLANOrigin" type="url"></label></p>
+   <p><label>允许网段 <input id="appLANSubnet" spellcheck="false"></label></p>
+   <p><label><input id="appLANAck" type="checkbox"> 确认该入口没有公网端口转发或反代</label></p>
+  </div>
+  <p><label>HomeHub 登录密码 <input id="appLANPassword" type="password" autocomplete="current-password"></label></p>
+  <p id="appLANOTPRow" hidden><label>动态验证码 <input id="appLANOTP" inputmode="numeric" autocomplete="one-time-code"></label></p>
+ </div>
+ <p id="appLANMessage" role="status"></p>
+ <div class="diagactions"><button id="appLANSave" hidden>保存</button><button id="appLANClose">取消</button></div>
+</dialog>
+<dialog id="runtimeDialog"><h2>运行设置</h2><label><input id="monitorEnabled" type="checkbox"> 服务监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 详细日志</label><p id="runtimeMessage" role="status"></p><button id="appLANManage">局域网网页代理</button><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
 <dialog id="securityDialog"><h2>登录与安全</h2><p id="securitySummary" role="status">读取中…</p><details class="help"><summary>安全说明</summary><p>密码非空即可，公网请使用强密码。可在 HTTPS 模式下设置 HOMEHUB_TOTP_SECRET（Base32）启用双重认证。注销所有会话会取消 HomeHub 代理请求，不影响设备独立登录。</p></details><details id="externalEntryDetails" hidden><summary>HTTPS 外部入口</summary><p>仅接受通过登记反代访问的这个 HTTPS 域名及端口。保存后需要重新登录。</p><p><label>外部入口 <input id="externalEntryURL" type="url" placeholder="https://home.example.com"></label></p><p><label>反代连接 HomeHub 的源 IP <input id="externalEntryPeer" placeholder="反代机器的局域网 IP"></label></p><p><label>登录密码 <input id="externalEntryPassword" type="password" autocomplete="current-password"></label></p><p id="externalEntryOTPRow" hidden><label>动态验证码 <input id="externalEntryOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="externalEntrySave">保存外部入口</button><p id="externalEntryMessage" role="status"></p></details><details id="passwordDetails" hidden><summary>修改登录密码</summary><p><label>当前密码 <input id="currentPassword" type="password" autocomplete="current-password"></label></p><p><label>新密码 <input id="nextPassword" type="password" autocomplete="new-password"></label></p><p id="passwordOTPRow" hidden><label>动态验证码 <input id="passwordOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="changePassword">保存密码</button><p id="passwordMessage" role="status"></p></details><div class="diagactions"><button id="logoutAll">注销所有会话</button><button id="securityClose">关闭</button></div></dialog>
 <dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><button id="logsClear">清理日志</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部服务</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="networkSettings">下载加速设置</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><p id="updateStage" role="status"></p><details class="help"><summary>运行详情</summary><pre id="diagData" class="diagpre"></pre></details><details class="help"><summary>导出说明</summary><p>诊断已过滤密码、Cookie、请求正文和内网地址，但服务 ID 可能识别设备，分享前请检查。</p></details></dialog>
@@ -71,6 +88,9 @@ function proxyBlock(s){
  if(adaptiveProxyStatus==='secure_cookie_disabled')return '在局域网内，请用 HomeHub 的内网 IP 打开此页后再试。';
  return '无法确认代理入口，请核对 HTTPS 地址和端口。';
 }
+function canSetupLAN(s){
+ return navMode(s)&&!sharedProxyDisabled&&adaptiveProxyStatus==='secure_cookie_disabled'&&location.protocol==='http:'&&localIPv4(location.hostname);
+}
 function actualRoute(s){
  if(s.mode==='direct')return directAvailable(s)?'direct':'blocked';
  // Prefer the in-tab proxy; direct access remains an explicitly labeled fallback.
@@ -100,7 +120,7 @@ function directLink(link,s){
  }
 }
 function adaptiveSetupAdvice(status){
- if(status==='secure_cookie_disabled')return '仅在没有公网入口的可信局域网：打开「设置 → 运行设置 → 局域网 HTTP 网页代理」，核对当前入口与网段。若已由 HOMEHUB_LAN_HTTP_ADAPT_SUBNET 管理，沿用该设置。公网请使用 HTTPS。';
+ if(status==='secure_cookie_disabled')return '仅在没有公网入口的可信局域网：打开「设置 → 运行设置 → 局域网网页代理」，核对当前入口与网段。若已由 HOMEHUB_LAN_HTTP_ADAPT_SUBNET 管理，沿用该设置。公网请使用 HTTPS。';
  if(status==='lan_http_unavailable')return '核对浏览器是否直接访问配置的内网地址，以及客户端和入口是否在获准网段。不要把公网反代加入白名单。';
  if(status==='lan_http_ready')return 'HTTP 不加密密码和会话。只允许在没有公网入口的可信局域网使用。';
  return '请使用已配置的 HTTPS 入口，并核对反向代理转发的主机和端口。';
@@ -120,6 +140,7 @@ function ensureFrame(s){
 function select(id){
  const s=services.find(x=>x.id===id);
  if(s){
+  if(canSetupLAN(s)){openLANSetup(s);return}
   const block=adaptiveLaunchBlock(s);
   if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「新标签页直连」。':''));return}
   const route=actualRoute(s);
@@ -162,10 +183,14 @@ function render(){
    const route=actualRoute(s);
    const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
    const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=()=>select(s.id);
+   const setup=canSetupLAN(s);
+   if(setup){
+    open.classList.add('setup-proxy');open.textContent='启用页内代理';actions.append(open)
+   }
    if(route==='direct'){
-    external.classList.add('open-device');external.textContent='新标签页直连';directLink(external,s);actions.append(external)
-   }else actions.append(open);
-   if(route==='blocked'){
+    if(!setup)external.classList.add('open-device');external.textContent='新标签页直连';directLink(external,s);actions.append(external)
+   }else if(!setup)actions.append(open);
+   if(route==='blocked'&&!setup){
     const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='当前入口暂不能打开该设备。';actions.append(hint)
    }
    const test=document.createElement('button');test.type='button';test.textContent='测试连接';test.onclick=()=>testDevice(s.id);
@@ -202,7 +227,10 @@ function addTopNavSetting(card,s){
  label.textContent='顶部导航';field.dataset.field='top_nav';note.className='nav-status';note.setAttribute('role','status');
  field.add(new Option('默认',''));field.add(new Option('开启','on'));field.add(new Option('关闭','off'));
  field.value=s.top_nav||'';label.append(field,note);card.append(label);
+ const setup=document.createElement('button');setup.type='button';setup.dataset.field='setup-proxy';setup.textContent='启用页内代理';
+ setup.onclick=()=>openLANSetup();card.append(setup);
  const update=()=>{
+  setup.hidden=!canSetupLAN(s);
   label.hidden=!navMode(s);
   if(label.hidden){delete s.top_nav;field.value=''}
   const inherited=navSettings.defaults?.includes(s.id.trim());
@@ -212,6 +240,7 @@ function addTopNavSetting(card,s){
   note.textContent=navSettings.over_limit?'已超过 8 台，请减少后保存':enabled&&blocked?blocked+'，导航暂不显示':enabled&&s.mode==='auto'?'仅通过网页代理访问时显示':'';
   note.hidden=!note.textContent;
  };
+ field.addEventListener('proxychange',update);
  field.onchange=()=>{if(field.value)s.top_nav=field.value;else delete s.top_nav;update()};
  card.querySelector('[data-field="mode"]').addEventListener('input',update);
  card.querySelector('[data-field="id"]').addEventListener('input',update);
@@ -326,27 +355,59 @@ async function refreshResources(){try{const d=await fetchJSON('/api/resources');
 $('runtimeSettings').onclick=async()=>{$('runtimeDialog').showModal();$('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;try{const d=await fetchJSON('/api/runtime');$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('verboseProxy').checked=d.verbose_proxy;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}};
 $('runtimeSettings').addEventListener('click',async()=>{try{const d=await fetchJSON('/api/diagnostics');const n=d.report.notification;$('notifySummary').textContent=n?.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 排队 '+n.queued+(n.durable?' · 持久化补发已启用':''):'Webhook 未启用';$('testNotify').hidden=!n?.enabled}catch(e){$('notifySummary').textContent='通知状态暂不可用'}});
 $('testNotify').onclick=async()=>{try{await fetchJSON('/api/notify/test',{method:'POST'});$('notifySummary').textContent='测试通知已入队，发送结果见诊断日志'}catch(e){$('notifySummary').textContent=e.message}};
-$('runtimeSettings').addEventListener('click',async()=>{
- $('lanHTTPSettings').hidden=true;$('appLANPassword').value='';$('appLANOTP').value='';$('appLANAck').checked=false;
+let lanSetupSequence=0,lanSetupTarget=null;
+function clearLANSecrets(){
+ $('appLANPassword').value='';$('appLANOTP').value='';$('appLANAck').checked=false;
+}
+$('appLANManage').onclick=()=>openLANSetup(null,true);
+$('appLANEnabled').onchange=()=>{$('appLANScope').hidden=!$('appLANEnabled').checked;clearLANSecrets()};
+$('appLANClose').onclick=()=>$('lanHTTPSettings').close();
+$('lanHTTPSettings').onclose=()=>{lanSetupSequence++;lanSetupTarget=null;clearLANSecrets()};
+$('lanHTTPSettings').oncancel=e=>{if($('appLANClose').disabled)e.preventDefault()};
+async function openLANSetup(target=null,manage=false){
+ const dialog=$('lanHTTPSettings'),message=$('appLANMessage'),sequence=++lanSetupSequence;
+ lanSetupTarget=target;clearLANSecrets();$('appLANFields').hidden=true;$('appLANSave').hidden=true;
+ message.textContent='正在检查当前入口…';dialog.showModal();
  try{
-  const d=await fetchJSON('/api/lan-http');if(!d.available||d.managed_by_env)return;
-  $('appLANEnabled').checked=!!d.settings.origin;$('appLANOrigin').value=d.settings.origin||location.origin;
-  $('appLANSubnet').value=d.settings.subnet||'';$('appLANOTPRow').hidden=!d.totp_required;
-  $('appLANMessage').textContent='';$('lanHTTPSettings').hidden=false
- }catch{}
-});
+  const d=await fetchJSON('/api/lan-http');
+  if(sequence!==lanSetupSequence||!dialog.open)return;
+  if(d.managed_by_env){message.textContent='入口由容器管理，无法在此修改。';return}
+  if(!d.available){message.textContent='当前入口不支持局域网 HTTP 代理。';return}
+  const saved=!!d.settings.origin,suggested=!saved&&d.suggestion?.origin===location.origin;
+  const privateHTTP=location.protocol==='http:'&&localIPv4(location.hostname);
+  if(!saved&&!suggested&&!(manage&&privateHTTP)){
+   message.textContent='无法确认当前入口和客户端在同一网段。请用局域网 IP 直连 HomeHub，检查容器是否保留客户端地址。';return
+  }
+  const scope=saved?d.settings:suggested?d.suggestion:{origin:location.origin,subnet:''};
+  $('appLANEnabled').checked=saved||!manage;$('appLANEnableRow').hidden=!manage;$('appLANScope').hidden=!$('appLANEnabled').checked;
+  $('appLANOrigin').value=scope.origin;$('appLANOrigin').readOnly=!manage;
+  $('appLANSubnet').value=scope.subnet;$('appLANOTPRow').hidden=!d.totp_required;
+  const hint=suggested?'根据入口和直连客户端建议，可调整允许网段。':saved?'':'未能识别同一网段，请核对入口和直连客户端。';
+  $('appLANHint').textContent=hint+'此设置适用于所有代理设备。仅限可信局域网，HTTP 不加密。';
+  $('appLANSave').textContent=manage?'保存':target?'启用并打开':'确认启用';
+  $('appLANFields').hidden=false;$('appLANSave').hidden=false;message.textContent='';
+ }catch(e){if(sequence===lanSetupSequence)message.textContent=e.message}
+}
 $('appLANSave').onclick=async()=>{
  const enabled=$('appLANEnabled').checked,password=$('appLANPassword').value,otp=$('appLANOTP').value;
- if(!password){$('appLANMessage').textContent='请输入登录密码';return}
- if(enabled&&(!$('appLANAck').checked||!$('appLANSubnet').value.trim())){$('appLANMessage').textContent='请填网段并确认没有公网入口';return}
+ const message=$('appLANMessage'),target=lanSetupTarget;
+ if(enabled&&(!$('appLANAck').checked||!$('appLANSubnet').value.trim())){message.textContent='请核对允许网段并确认没有公网入口';return}
+ if(!password){message.textContent='请输入登录密码';return}
+ if(!$('appLANOTPRow').hidden&&!otp){message.textContent='请输入动态验证码';return}
  const settings=enabled?{origin:$('appLANOrigin').value.trim(),subnet:$('appLANSubnet').value.trim()}:{origin:'',subnet:''};
- $('appLANSave').disabled=true;
+ $('appLANSave').disabled=true;$('appLANClose').disabled=true;message.textContent='正在保存…';
  try{
   await fetchJSON('/api/lan-http',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings,password,otp,lan_only:$('appLANAck').checked})});
-  $('appLANMessage').textContent=enabled?'已启用，只允许该局域网内登录后访问':'已关闭';
-  try{await load()}catch{}
- }catch(e){$('appLANMessage').textContent=e.message}
- finally{$('appLANPassword').value='';$('appLANOTP').value='';$('appLANSave').disabled=false}
+  await load();
+  for(const field of $('serviceRows').querySelectorAll('[data-field="top_nav"]'))field.dispatchEvent(new Event('proxychange'));
+  if(!$('connectionNotice').hidden||(enabled&&adaptiveProxyStatus!=='lan_http_ready')){
+   message.textContent='设置已保存，当前入口尚未确认可用。请关闭后刷新页面。';return
+  }
+  $('lanHTTPSettings').close();
+  if($('editor').open)$('message').textContent='页内代理已启用，设备修改请另行保存。';
+  if(target&&enabled&&services.some(s=>s.id===target.id&&s.url===target.url&&navMode(s)&&actualRoute(s)==='proxy'))select(target.id);
+ }catch(e){message.textContent=e.status===401?'密码或动态验证码不正确，或登录已失效':e.status===400?'请检查入口和允许网段是否匹配当前连接':e.message}
+ finally{clearLANSecrets();$('appLANSave').disabled=false;$('appLANClose').disabled=false}
 };
 $('runtimeClose').onclick=()=>$('runtimeDialog').close();
 $('runtimeSave').onclick=async()=>{const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}$('runtimeSave').disabled=true;try{await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({monitor_enabled:$('monitorEnabled').checked,monitor_seconds:n,verbose_proxy:$('verboseProxy').checked})});captureEnabled=$('verboseProxy').checked;$('logCapture').checked=captureEnabled;if(captureEnabled)recordBrowser('capture','','enabled');else browserQueue=[];$('runtimeDialog').close();refreshStatus()}catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}};

@@ -215,7 +215,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
     var nav *deviceTopNav
     if allowNav{nav=a.buildDeviceTopNav(r,s)}
     if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
-    if nav!=nil{if nav.added{detail+=";top_nav=added"}else{detail+=";top_nav=skipped"}}
+    if nav!=nil{if !nav.added{detail+=";top_nav=skipped"}else if nav.guarded{detail+=";top_nav=guarded"}else{detail+=";top_nav=added"}}
    }
    a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
    if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
@@ -251,6 +251,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
+ case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
   if r.Method!="GET"&&r.Method!="HEAD"{w.Header().Set("Allow","GET, HEAD");http.Error(w,"Method not allowed",405);return}
