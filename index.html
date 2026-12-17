@@ -26,7 +26,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu"><h2>设置</h2><div class="settings-menu"><button id="menuServices"><strong>设备管理</strong></button><button id="menuRuntime"><strong>运行设置</strong></button><button id="menuSecurity"><strong>登录与安全</strong></button><button id="menuNetwork"><strong>更新加速</strong></button><button id="menuMetrics"><strong>资源监控</strong></button></div><p><button id="closeSettings">关闭</button></p></dialog>
 <dialog id="devicePinDialog">
- <h2>恢复默认验证</h2><p id="pinDevice"></p><p>仅移除之前为这台设备保存的证书固定设置。</p>
+ <h2 id="pinHeading">恢复默认验证</h2><p id="pinDevice"></p><p id="pinHelp"></p>
  <p><label>HomeHub 管理密码<input id="pinPassword" type="password" autocomplete="off"></label>
  <label id="pinOTPRow" hidden>动态验证码<input id="pinOTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label></p>
  <div class="diagactions"><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
@@ -125,7 +125,15 @@ function adaptiveSetupAdvice(status){
  if(status==='lan_http_ready')return 'HTTP 不加密密码和会话。只允许在没有公网入口的可信局域网使用。';
  return '请使用已配置的 HTTPS 入口，并核对反向代理转发的主机和端口。';
 }
-function probeActionAdvice(d){
+function offerIKuai(s,d){
+ if(s?.id!=='ikuai'||s.tls_pin||s.ikuai_tls_target||d?.error!=='tls_certificate'||d.tls_problem!=='address_mismatch'||d.tls_name_shape!=='dns_san_only')return false;
+ try{
+  const u=new URL(s.url);
+  return u.protocol==='https:'&&!u.port&&localAddress(u.hostname)&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password
+ }catch{return false}
+}
+function probeActionAdvice(d,s){
+ if(offerIKuai(s,d))return '爱快证书不含内网 IP。可改按爱快域名验证，仍连接原地址。';
  if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '设备证书与固定指纹不一致，已拒绝连接。请确认是否换证，换证后应使用能正常验证的新证书；不要直接信任当前返回值。';
  if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可改用与证书匹配的设备域名，或更换含设备 IP 的证书。也可在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
  if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
@@ -194,7 +202,11 @@ function render(){
     const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='当前入口暂不能打开该设备。';actions.append(hint)
    }
    const test=document.createElement('button');test.type='button';test.textContent='测试连接';test.onclick=()=>testDevice(s.id);
-   actions.append(test);tile.append(head,addr,state,metric);
+   actions.append(test);
+   if(s.id==='ikuai'){
+    const fix=ikuaiButton(s);fix.dataset.ikuaiId=s.id;fix.className='setup-proxy';fix.hidden=true;actions.append(fix)
+   }
+   tile.append(head,addr,state,metric);
    tile.append(actions);$('cards').append(tile)
   }
  }
@@ -247,50 +259,64 @@ function addTopNavSetting(card,s){
  update();
 }
 let pinOTPRequired=false,pinSelection=null;
+function ikuaiButton(s){
+ const b=document.createElement('button');b.type='button';b.textContent='使用爱快证书';
+ b.onclick=()=>openCertificate(s,null,true);
+ return b
+}
+function openCertificate(saved,draftRow,enable){
+ pinSelection={saved,draftRow,enable};
+ $('pinHeading').textContent=enable?'使用爱快证书':'恢复默认验证';
+ $('pinHelp').textContent=enable?'请确认这是你的爱快网关。仅验证 ikuai.work 的有效证书，仍连接上面的内网地址，不会访问公网。此名称可能由多台爱快设备共用。':'仅移除此设备的证书设置，恢复原有验证。';
+ $('pinRemove').textContent=enable?'验证并使用':'恢复默认验证';
+ $('pinDevice').textContent=saved.name+' · '+saved.url;
+ $('pinOTPRow').hidden=!pinOTPRequired;
+ $('pinMessage').textContent='';
+ $('devicePinDialog').showModal()
+}
 function addPinControl(card,actions,s){
  const button=document.createElement('button');
  button.type='button';button.dataset.field='device-pin';actions.append(button);
  const idField=card.querySelector('[data-field="id"]'),urlField=card.querySelector('[data-field="url"]');
  function update(){
   const saved=services.find(old=>old.id===s.id.trim()&&old.url===s.url.trim());
-  button.hidden=!saved?.tls_pin;
+  button.hidden=!saved?.tls_pin&&!saved?.ikuai_tls_target;
   button.disabled=!saved;
   button.textContent='恢复默认验证';
-  idField.readOnly=urlField.readOnly=!!saved?.tls_pin;
-  button.onclick=()=>{if(!saved?.tls_pin)return;
-   pinSelection={saved,draftRow:s};
-   $('pinDevice').textContent=saved.name+' · '+saved.url;
-   $('pinOTPRow').hidden=!pinOTPRequired;
-   $('pinMessage').textContent='';
-   $('devicePinDialog').showModal()
-  }
+  idField.readOnly=urlField.readOnly=!button.hidden;
+  button.onclick=()=>{if(!button.hidden)openCertificate(saved,s,false)}
  }
  idField.addEventListener('input',update);urlField.addEventListener('input',update);update()
 }
 $('pinCancel').onclick=()=>$('devicePinDialog').close();
 $('devicePinDialog').onclose=()=>{pinSelection=null;$('pinPassword').value='';$('pinOTP').value=''};
 $('devicePinDialog').oncancel=e=>{if($('pinRemove').disabled)e.preventDefault()};
-async function clearSavedPin(){
+async function changeDeviceCertificate(){
  if(!pinSelection||$('pinRemove').disabled)return;
- const {saved,draftRow}=pinSelection;
+ const {saved,draftRow,enable}=pinSelection;
  const password=$('pinPassword').value,otp=$('pinOTP').value.trim();
  if(!password||(pinOTPRequired&&!otp)){$('pinMessage').textContent='请填写管理密码和所需的验证码';return}
- if(!confirm('解除此设备的固定指纹，恢复原证书验证？'))return;
+ if(!enable&&!confirm('恢复此设备的默认验证？'))return;
+ const change=enable||saved.ikuai_tls_target?{use_ikuai:enable}:{previous:saved.tls_pin||'',remove:true};
+ $('pinMessage').textContent=enable?'正在验证设备证书…':'正在保存…';
  const buttons=[$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
  try{
-  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,previous:saved.tls_pin||'',remove:true,password,otp})});
+  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,...change,password,otp})});
   if(!response.ok)throw Error((await response.text()).slice(0,160));
   const data=await response.json();
-  for(const row of [saved,draftRow]){
+  for(const row of [saved,draftRow].filter(Boolean)){
+   if(data.ikuai_tls_target)row.ikuai_tls_target=data.ikuai_tls_target;else delete row.ikuai_tls_target;
    if(data.tls_pin){row.tls_pin=data.tls_pin;row.tls_pin_target=data.tls_pin_target}
    else {delete row.tls_pin;delete row.tls_pin_target}
   }
-  $('devicePinDialog').close();editRows();$('message').textContent='已恢复原证书验证';
-  statusMap.delete(saved.id);paintStatus()
+  $('devicePinDialog').close();
+  statusMap.delete(saved.id);paintStatus();
+  if(draftRow){editRows();$('message').textContent='已恢复默认验证'}
+  else testDevice(saved.id)
  }catch(e){$('pinMessage').textContent=e.message}
  finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
 }
-$('pinRemove').onclick=clearSavedPin;
+$('pinRemove').onclick=changeDeviceCertificate;
 function editRows(){
  const root=$('serviceRows');root.replaceChildren();
  draft.forEach((s,i)=>{
@@ -344,6 +370,9 @@ function paintStatus(){
  for(const s of services){const x=statusMap.get(s.id);if(x?.state==='reachable')online++;else if(['restricted','degraded','unreachable'].includes(x?.state))issue++}
  $('countAll').textContent=services.length;$('countOnline').textContent=online;$('countIssue').textContent=issue;$('countUnknown').textContent=services.length-online-issue;
  for(const node of document.querySelectorAll('[data-status-id]')){const x=statusMap.get(node.dataset.statusId);node.dataset.state=x?.state||'unknown';node.textContent=x?(x.probe?.error?'主机检测：':'')+(labels[x.state]||x.state)+(x.probe?.status?' · HTTP '+x.probe.status:'')+(x.probe?.error?' · '+probeFailure(x.probe):'')+(x.probe?.duration_ms?' · '+x.probe.duration_ms+'ms':'')+(x.checked_at?' · '+new Date(x.checked_at).toLocaleTimeString():''):'等待检测'}
+ for(const b of document.querySelectorAll('[data-ikuai-id]')){
+  const s=services.find(row=>row.id===b.dataset.ikuaiId);b.hidden=!offerIKuai(s,statusMap.get(b.dataset.ikuaiId)?.probe)
+ }
  $('statusSummary').textContent='';
 }
 let polling=false;async function refreshStatus(){if(polling||document.hidden)return;if(!configLoaded){await load();return}polling=true;try{const data=await fetchJSON('/api/status');statusMap=new Map(data.map(x=>[x.id,x]));paintStatus();clearConnection();refreshResources();refreshDeviceMetrics()}catch(e){showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)}finally{polling=false}}
@@ -445,7 +474,7 @@ function showProbeAdvice(d,s){
  const blocked=adaptiveLaunchBlock(s);if(blocked)lines.push(blocked);
  if(d.error)lines.push('HomeHub 主机检测：'+probeFailure(d));
  else if(d.status)lines.push('HomeHub 主机收到 HTTP '+d.status+'（不代表浏览器可访问或已登录）');
- const actionAdvice=probeActionAdvice(d);
+ const actionAdvice=probeActionAdvice(d,s);
  if(actionAdvice)lines.push(actionAdvice);
  else if(d.error==='tls_certificate'){
   if(d.tls_problem==='address_mismatch')lines.push('请在设备上安装包含当前 IP 地址的有效证书；仅导入 CA 不能解决地址不匹配。');
@@ -461,6 +490,7 @@ function showProbeAdvice(d,s){
  if(s&&actualRoute(s)==='direct')lines.push('连接测试来自 HomeHub 主机，浏览器直连不依赖此结果。');
  if(d.compatibility){for(const issue of d.compatibility.issues)if(issues[issue])lines.push(issues[issue]);if(d.compatibility.level==='no_known_header_issue'&&canFrame(s))lines.push('未发现明显嵌入限制。')}
  const root=$('probeAdvice');root.replaceChildren();for(const line of lines){const p=document.createElement('p');p.textContent=line;root.append(p)}
+ if(offerIKuai(s,d))root.append(ikuaiButton(s))
 }
 $('probeClose').onclick=()=>$('probeDialog').close();
 $('security').onclick=async()=>{$('securityDialog').showModal();$('securitySummary').textContent='读取中…';try{const d=await fetchJSON('/api/security');$('securitySummary').textContent='双重认证：'+(d.totp_enabled?'已启用':'未启用（可选）')+' · 有效会话：'+d.active_sessions+' · 有效期：'+d.session_lifetime_hours+'小时'+(d.web_password_supported?'':' · 网页改密码需新版容器')+(d.persistent_sessions?' · 重启保留会话':' · 重启需重新登录');$('passwordDetails').hidden=!d.web_password_supported;$('passwordOTPRow').hidden=!d.totp_enabled}catch(e){$('securitySummary').textContent=e.message}};

@@ -50,6 +50,9 @@ func canonicalPin(raw string) string {
 }
 
 func validDevicePin(s Service) bool {
+	if s.IKuaiTLSTarget != "" {
+		return s.TLSPin == "" && s.TLSPinTarget == "" && s.IKuaiTLSTarget == iKuaiTLSBinding(s)
+	}
 	if s.TLSPin == "" {
 		return s.TLSPinTarget == ""
 	}
@@ -61,7 +64,7 @@ func validDevicePin(s Service) bool {
 func (a *App) preservePinsLocked(next []Service) error {
 	old := make(map[string]Service)
 	for _, s := range a.services {
-		if s.TLSPin != "" {
+		if s.TLSPin != "" || s.IKuaiTLSTarget != "" {
 			old[s.ID] = s
 		}
 	}
@@ -71,16 +74,20 @@ func (a *App) preservePinsLocked(next []Service) error {
 		if (s.TLSPin != "" || s.TLSPinTarget != "") && (s.TLSPin != prev.TLSPin || s.TLSPinTarget != prev.TLSPinTarget) {
 			return errors.New("请在设备的「证书验证」中单独核对并设置指纹")
 		}
-		if prev.TLSPin != "" {
+		if s.IKuaiTLSTarget != "" && s.IKuaiTLSTarget != prev.IKuaiTLSTarget {
+			return errors.New("请在设备卡片上选择「使用爱快证书」")
+		}
+		if prev.TLSPin != "" || prev.IKuaiTLSTarget != "" {
 			s.TLSPin, s.TLSPinTarget = prev.TLSPin, prev.TLSPinTarget
+			s.IKuaiTLSTarget = prev.IKuaiTLSTarget
 			if !validDevicePin(*s) {
-				return errors.New("修改地址前请先在「证书验证」中解除固定")
+				return errors.New("修改地址前请先在设备高级选项中恢复默认验证")
 			}
 			delete(old, s.ID)
 		}
 	}
 	if len(old) > 0 {
-		return errors.New("删除设备或修改设备 ID 前请先在「证书验证」中解除固定")
+		return errors.New("删除设备或修改设备 ID 前请先在设备高级选项中恢复默认验证")
 	}
 	return nil
 }
@@ -89,6 +96,17 @@ func (a *App) preservePinsLocked(next []Service) error {
 // corresponding connection test, never metrics, the updater, or webhooks.
 func (a *App) devicePageTLS(s Service) *tls.Config {
 	cfg := a.deviceTLS(s.ID, s.URL)
+	if s.IKuaiTLSTarget != "" {
+		if !a.canUseIKuaiTLS(s) {
+			// Reject stale or conflicting persisted profiles, even across restarts.
+			return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: x509.NewCertPool()}
+		}
+		if cfg == nil {
+			cfg = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		cfg.ServerName = iKuaiTLSName
+		return cfg
+	}
 	if s.TLSPin == "" && s.TLSPinTarget == "" {
 		return cfg
 	}
@@ -129,6 +147,7 @@ func (a *App) devicePageTLS(s Service) *tls.Config {
 }
 
 type devicePinChange struct {
+	UseIKuai    *bool  `json:"use_ikuai,omitempty"`
 	ID          string `json:"id"`
 	URL         string `json:"url"`
 	Previous    string `json:"previous"`
@@ -154,28 +173,26 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	digest := canonicalPin(req.Fingerprint)
-	if _, ok := deviceHTTPSAuthority(req.URL); !ok || (!req.Remove && (!req.Verified || digest == "")) || (req.Remove && (req.Fingerprint != "" || req.Previous == "")) {
+	if req.UseIKuai != nil {
+		if req.Previous != "" || req.Remove || req.Verified || req.Fingerprint != "" || iKuaiTLSBinding(Service{ID: req.ID, URL: req.URL}) == "" {
+			http.Error(w, "请从已保存的爱快 HTTPS 设备操作", 400)
+			return
+		}
+	} else if _, ok := deviceHTTPSAuthority(req.URL); !ok || (!req.Remove && (!req.Verified || digest == "")) || (req.Remove && (req.Fingerprint != "" || req.Previous == "")) {
 		http.Error(w, "请核对 HTTPS 地址及 SHA-256 指纹", 400)
 		return
 	}
-	// Follow the same session recheck, TOTP and shared throttle as password changes.
+	if !a.verifyDeviceAdmin(w, r, req) {
+		return
+	}
+	// Never hold a configuration or login lock during a network handshake.
+	if req.UseIKuai != nil && *req.UseIKuai && !a.preflightIKuai(w, r, req) {
+		return
+	}
 	a.attempts.Lock()
 	defer a.attempts.Unlock()
 	if !a.authenticated(r) {
 		http.Error(w, "登录已失效", 401)
-		return
-	}
-	if time.Now().After(a.reset) {
-		a.failures = 0
-		a.reset = time.Now().Add(time.Minute)
-	}
-	if a.failures >= 10 {
-		http.Error(w, "尝试次数过多，请稍后再试", 429)
-		return
-	}
-	if req.Password == "" || !a.verifyPassword(req.Password) || (len(a.totpSecret) > 0 && !a.consumeTOTP(req.OTP, time.Now())) {
-		a.failures++
-		http.Error(w, "管理密码或验证码不正确", 401)
 		return
 	}
 	a.mu.Lock()
@@ -184,6 +201,27 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 	for i, s := range next {
 		if s.ID != req.ID || s.URL != req.URL || s.TLSPin != req.Previous {
 			continue
+		}
+		if req.UseIKuai != nil {
+			if !a.applyIKuaiTLS(next, i, *req.UseIKuai) {
+				break
+			}
+			if err := a.saveLocked(next); err != nil {
+				http.Error(w, "保存设备证书设置失败", 500)
+				return
+			}
+			a.failures = 0
+			reason := "removed"
+			if *req.UseIKuai {
+				reason = "verified"
+			}
+			a.event("device_name_changed", s.ID, 200, 0, reason)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]string{"ikuai_tls_target": next[i].IKuaiTLSTarget})
+			return
+		}
+		if s.IKuaiTLSTarget != "" {
+			break
 		}
 		if !req.Remove {
 			if trust := a.privateTrust[s.ID]; trust != nil && trust.state == "invalid" {
@@ -207,5 +245,29 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"tls_pin": digest, "tls_pin_target": next[i].TLSPinTarget})
 		return
 	}
-	http.Error(w, "设备地址或指纹已变化，请刷新后重试", 409)
+	http.Error(w, "设备地址或验证方式已变化，请刷新后重试", 409)
+}
+
+func (a *App) verifyDeviceAdmin(w http.ResponseWriter, r *http.Request, req devicePinChange) bool {
+	// Follow the same session recheck, TOTP and shared throttle as password changes.
+	a.attempts.Lock()
+	defer a.attempts.Unlock()
+	if !a.authenticated(r) {
+		http.Error(w, "登录已失效", 401)
+		return false
+	}
+	if time.Now().After(a.reset) {
+		a.failures = 0
+		a.reset = time.Now().Add(time.Minute)
+	}
+	if a.failures >= 10 {
+		http.Error(w, "尝试次数过多，请稍后再试", 429)
+		return false
+	}
+	if req.Password == "" || !a.verifyPassword(req.Password) || (len(a.totpSecret) > 0 && !a.consumeTOTP(req.OTP, time.Now())) {
+		a.failures++
+		http.Error(w, "管理密码或验证码不正确", 401)
+		return false
+	}
+	return true
 }

@@ -92,7 +92,7 @@ func(a *App) deviceTLS(id,rawURL string)*tls.Config{
  return &tls.Config{RootCAs:t.roots,MinVersion:tls.VersionTLS12,ServerName:name}
 }
 func(a *App) transportFor(s Service)*http.Transport{
- if s.TLSPin!=""||s.TLSPinTarget!=""{
+ if s.TLSPin!=""||s.TLSPinTarget!=""||s.IKuaiTLSTarget!=""{
   // A handover must not reuse idle connections verified against an old
   // pin. The default transport and all other devices remain untouched.
   tr:=a.upstreamTransport().Clone()
@@ -116,6 +116,7 @@ func(a *App) deviceTrustSummary()map[string]string{
  out:=map[string]string{}
  a.mu.RLock();defer a.mu.RUnlock()
  for _,s:=range a.services{
+  if s.IKuaiTLSTarget!=""{out[s.ID]="verified_name_enabled";if !a.canUseIKuaiTLS(s){out[s.ID]="verified_name_conflict"};continue}
   if s.TLSPin!=""{out[s.ID]="leaf_sha256_pinned";continue}
   t:=a.privateTrust[s.ID];if t==nil{continue}
   u,e:=url.Parse(s.URL);if e!=nil||u.Hostname()!=t.host{out[s.ID]="host_changed";continue}
