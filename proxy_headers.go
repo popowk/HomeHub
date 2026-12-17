@@ -10,24 +10,31 @@ import (
 
 // Only called after HomeHub has authenticated the request and checked its origin.
 // Never forward edge identity assertions or the original hub referer to devices.
-func adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode string,r *http.Request){
+func (a *App) adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode string,r *http.Request){
  for k:=range h{
   lower:=strings.ToLower(k)
   if lower=="forwarded"||lower=="proxy-authorization"||lower=="x-real-ip"||lower=="true-client-ip"||lower=="x-original-url"||lower=="x-rewrite-url"||lower=="remote-user"||strings.HasPrefix(lower,"x-forwarded-")||strings.HasPrefix(lower,"cf-access-")||strings.HasPrefix(lower,"cf-connecting-")||strings.HasPrefix(lower,"x-auth-request-")||strings.HasPrefix(lower,"x-authelia-")||strings.HasPrefix(lower,"x-authentik-")||strings.HasPrefix(lower,"tailscale-user-"){h.Del(k)}
  }
  upstreamOrigin:=target.Scheme+"://"+target.Host
- // Browser-origin validation already occurred for mutations. For WebSocket
- // GETs, only rewrite an Origin whose host is exactly the hub request host.
+ // A verified HTTPS ingress may keep the backend Host and carry the public
+ // authority separately. Only use the origin accepted by publicOrigin, never
+ // forwarding metadata from an unverified peer. Direct requests keep the
+ // existing matching rule, including default-port and case normalization.
+ public, reason:=a.publicOrigin(r)
+ matchesBrowserOrigin:=func(raw string, referer bool) bool{
+  origin:=normalizedOrigin(raw,referer)
+  if origin==""||reason!=""{return false}
+  if public!=""{return origin==public}
+  scheme,_,_:=strings.Cut(origin,"://")
+  return origin==normalizedOrigin(scheme+"://"+r.Host,false)
+ }
  if raw:=r.Header.Get("Origin");raw!=""{
-  // The outer server already validated Origin against its configured public
-  // origin. Here normalize default ports and host casing before rewriting.
-  u,e:=url.Parse(raw)
-  if e==nil&&normalizedOrigin(raw,false)!=""&&normalizedOrigin(u.Scheme+"://"+r.Host,false)==normalizedOrigin(raw,false){h.Set("Origin",upstreamOrigin)}else{h.Del("Origin")}
+  if matchesBrowserOrigin(raw,false){h.Set("Origin",upstreamOrigin)}else{h.Del("Origin")}
  }
  if raw:=r.Header.Get("Referer");raw!=""{
   h.Del("Referer")
   u,e:=url.Parse(raw)
-  if e==nil&&u.User==nil&&normalizedOrigin(raw,true)!=""&&normalizedOrigin(u.Scheme+"://"+r.Host,false)==normalizedOrigin(raw,true)&&strings.HasPrefix(u.Path,base+"/"){
+  if e==nil&&matchesBrowserOrigin(raw,true)&&strings.HasPrefix(u.Path,base+"/"){
    p:=u.Path
    if mode!="prefix"{p=strings.TrimPrefix(p,base)}
    v:=url.URL{Scheme:target.Scheme,Host:target.Host,Path:p}

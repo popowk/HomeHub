@@ -42,6 +42,10 @@ const config={location:{hostname:'hub.test',protocol:'https:',origin:'https://hu
  lanEntry:false,sharedProxyDisabled:false,adaptiveProxyStatus:'ready'};
 vm.runInNewContext(routeScript,config);
 assert.equal(config.address(device),'/p/router/');
+const bookmarked={id:'peerban',url:'http://192.168.2.5:9898/dashboard',mode:'adapt'};
+assert.equal(config.address(bookmarked),'/p/peerban/dashboard');
+assert.equal(config.address({...bookmarked,mode:'auto'}),'/p/peerban/dashboard');
+assert.equal(config.address({...bookmarked,url:'https://192.168.2.5/portal/v2/'}),'/p/peerban/portal/v2/');
 assert.equal(config.address({...device,mode:'direct'}),'');
 assert.equal(config.directAvailable(device),false);
 for(const status of ['unknown','secure_cookie_disabled','lan_http_ready','lan_http_unavailable']){
