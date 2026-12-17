@@ -6,6 +6,7 @@ import (
  "errors"
  "fmt"
  "net/http"
+ "net/netip"
  "os"
  "path/filepath"
  "sort"
@@ -56,20 +57,26 @@ func (a *App) monitorRound(ctx context.Context){
  a.monitorMu.RLock();gen:=a.monitorGeneration;a.monitorMu.RUnlock()
  a.mu.RUnlock()
  next:=make(map[string]monitorEntry,len(ss))
+ sources:=make(map[string]netip.Addr,len(ss))
  jobs:=make(chan Service)
  var mu sync.Mutex;var wg sync.WaitGroup
  for i:=0;i<4;i++{
   wg.Add(1);go func(){defer wg.Done()
    for s:=range jobs{
     if ctx.Err()!=nil{return}
-    p:=a.probeDevice(ctx,s,false)
-    mu.Lock();next[s.ID]=monitorEntry{s,p,time.Now().UTC().Format(time.RFC3339)};mu.Unlock()
+    observed:=&probeSource{}
+    p:=runProbeObserved(ctx,s,false,a.devicePageTLS(s),observed)
+    mu.Lock()
+    if ip:=observed.Load();ip!=nil{sources[s.ID]=*ip}
+    next[s.ID]=monitorEntry{s,p,time.Now().UTC().Format(time.RFC3339)};mu.Unlock()
    }
   }()
  }
  func(){defer close(jobs);for _,s:=range ss{select{case jobs<-s:case <-ctx.Done():return}}}()
  wg.Wait()
- a.monitorMu.Lock();if gen!=a.monitorGeneration{a.monitorMu.Unlock();return};old:=a.monitor;a.monitor=next;a.monitorMu.Unlock()
+ a.monitorMu.Lock();if gen!=a.monitorGeneration{a.monitorMu.Unlock();return};old:=a.monitor
+ summarizeTCPPaths(next,old,sources)
+ a.monitor=next;a.monitorMu.Unlock()
  for id,m:=range next{
   before,ok:=old[id]
   if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error{
