@@ -84,14 +84,19 @@ func adaptiveURLAttribute(tag, attr string) bool {
 
 // Parse HTML tokens, not arbitrary Javascript or CSS. Preserve raw script
 // content, comments, document text, and every unchanged token as received.
-func adaptDeviceHTML(input []byte, target *url.URL, base string) ([]byte, bool) {
+func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*deviceTopNav) ([]byte, bool) {
+	var nav *deviceTopNav
+	if len(options) > 0 {
+		nav = options[0]
+	}
 	if !utf8.Valid(input) {
 		return input, false
 	}
 	z := html.NewTokenizer(bytes.NewReader(input))
 	z.SetMaxBuf(maxAdaptiveHTML + 1)
 	var output bytes.Buffer
-	var changed bool
+	var changed, inserted bool
+	nested := 0
 	for {
 		switch tt := z.Next(); tt {
 		case html.ErrorToken:
@@ -99,6 +104,9 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string) ([]byte, bool) 
 				return input, false
 			}
 			output.Write(z.Raw())
+			if nav != nil {
+				nav.added = inserted
+			}
 			return output.Bytes(), true
 		case html.StartTagToken, html.SelfClosingTagToken:
 			// Token() may normalize its backing bytes. Snapshot the raw tag
@@ -120,13 +128,34 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string) ([]byte, bool) 
 			} else {
 				output.Write(raw)
 			}
+			if nav != nil && tt == html.StartTagToken {
+				switch t.Data {
+				case "template", "svg", "math":
+					nested++
+				case "body":
+					if nested == 0 && !inserted {
+						output.WriteString(nav.markup)
+						inserted = true
+						changed = true
+					}
+				}
+			}
+		case html.EndTagToken:
+			raw := bytes.Clone(z.Raw())
+			if nav != nil && nested > 0 {
+				switch z.Token().Data {
+				case "template", "svg", "math":
+					nested--
+				}
+			}
+			output.Write(raw)
 		default:
 			output.Write(z.Raw())
 		}
 	}
 }
 
-func adaptDeviceResponse(resp *http.Response, target *url.URL, base string) error {
+func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, options ...*deviceTopNav) error {
 	if resp.Body == nil || resp.StatusCode != http.StatusOK || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
 		resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
 		return nil
@@ -151,7 +180,7 @@ func adaptDeviceResponse(resp *http.Response, target *url.URL, base string) erro
 		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
 		return nil
 	}
-	next, changed := adaptDeviceHTML(b, target, base)
+	next, changed := adaptDeviceHTML(b, target, base, options...)
 	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
 	if changed {
 		resp.ContentLength = int64(len(next))

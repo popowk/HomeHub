@@ -64,6 +64,7 @@ type App struct {
  secure bool
  lanHTTPAdaptClients map[netip.Addr]struct{}
  lanHTTPAdaptSubnet netip.Prefix
+ deviceTopNav map[string]bool
  lanHTTPSubnetConfigInvalid, lanHTTPClientConfigInvalid bool
  origin string
  authMu sync.Mutex
@@ -182,6 +183,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
 
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
+   allowNav:=!noTransform(resp.Header)
    resp.Header.Set("Cache-Control","no-store")
    loc:=resp.Header.Get("Location")
    if loc!=""{
@@ -196,7 +198,10 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
    if s.Mode==adaptiveMode{
-    if e:=adaptDeviceResponse(resp,target,base);e!=nil{return e}
+    var nav *deviceTopNav
+    if allowNav{nav=a.buildDeviceTopNav(r,s)}
+    if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
+    if nav!=nil{if nav.added{detail+=";top_nav=added"}else{detail+=";top_nav=skipped"}}
    }
    a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
    if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
@@ -232,6 +237,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
+ case deviceTopNavCSSPath:
+  if a.disableSharedProxy||len(a.deviceTopNav)==0{http.NotFound(w,r);return}
+  if r.Method!="GET"&&r.Method!="HEAD"{w.Header().Set("Allow","GET, HEAD");http.Error(w,"Method not allowed",405);return}
+  w.Header().Set("Content-Type","text/css; charset=utf-8")
+  if r.Method=="GET"{fmt.Fprint(w,deviceTopNavCSS)}
  case "/api/diagnostics","/api/diagnostics.zip":a.diagnostics(w,r)
  case "/api/diagnostics/browser":a.browserDiagnostics(w,r)
  case "/api/diagnostics/clear":a.clearDiagnostics(w,r)
@@ -281,6 +291,7 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ if nav,ok:=parseDeviceTopNav(os.Getenv(deviceTopNavEnv));ok{a.deviceTopNav=nav}else{log.Print("HomeHub top navigation disabled: invalid device list")}
  clients,clientErr:=parseLANHTTPClients(os.Getenv(lanHTTPClientEnv))
  if clientErr!=nil{a.lanHTTPClientConfigInvalid=true;log.Print("HomeHub LAN HTTP client list disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}
  subnet,subnetErr:=parseLANHTTPSubnet(os.Getenv(lanHTTPSubnetEnv))
