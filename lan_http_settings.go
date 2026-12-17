@@ -249,9 +249,11 @@ func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 			_, reason = a.appLANRequest(r, req.Settings)
 		}
 		if reason != "" {
-			a.recordLANSetupFailure("lan_http_save_rejected", 400, appLANSetupDiagnostic(r, reason))
+			diagnostic := appLANSetupDiagnostic(r, reason)
+			a.recordLANSetupFailure("lan_http_save_rejected", 400, diagnostic)
 			w.Header().Set("X-HomeHub-LAN-Reason", reason)
-			http.Error(w, "LAN HTTP settings rejected", 400)
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]lanSetupDiagnostic{"setup": diagnostic})
 			return
 		}
 	}

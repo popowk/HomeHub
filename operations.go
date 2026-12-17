@@ -67,7 +67,7 @@ func (a *App) monitorRound(ctx context.Context){
     observed:=&probeSource{}
     p:=runProbeObserved(ctx,s,false,a.devicePageTLS(s),observed)
     mu.Lock()
-    if ip:=observed.Load();ip!=nil{sources[s.ID]=*ip}
+    if obs:=observed.Load();obs!=nil && obs.src.IsValid() && !obs.src.IsUnspecified(){sources[s.ID]=obs.src}
     next[s.ID]=monitorEntry{s,p,time.Now().UTC().Format(time.RFC3339)};mu.Unlock()
    }
   }()
@@ -80,8 +80,13 @@ func (a *App) monitorRound(ctx context.Context){
  for id,m:=range next{
   before,ok:=old[id]
   if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error{
-   a.event("monitor_state",id,m.Result.Status,time.Duration(m.Result.DurationMS)*time.Millisecond,probeState(m.Result)+":"+m.Result.Error)
+   detail:=probeState(m.Result)+":"+m.Result.Error
+   if m.Result.ErrorStage!=""{detail+=";stage="+m.Result.ErrorStage}
+   if m.Result.TCPResult!=""{detail+=";tcp="+m.Result.TCPResult}
+   a.event("monitor_state",id,m.Result.Status,time.Duration(m.Result.DurationMS)*time.Millisecond,detail+m.Result.TCPConnect.logDetail())
    a.notifyTransition(id,before,ok,m)
+  }else if detail:=m.Result.TCPConnect.logDetail();detail!=""&&detail!=before.Result.TCPConnect.logDetail(){
+   a.event("monitor_tcp_evidence",id,0,time.Duration(m.Result.DurationMS)*time.Millisecond,"timeout"+detail)
   }
  }
 }

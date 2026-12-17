@@ -10,24 +10,34 @@ import (
 
 // Only the monitoring round sees the local address; neither logs, probe JSON
 // nor previous rounds retain it. HTTP may cancel before its dial goroutine exits.
-type probeSource struct{ atomic.Pointer[netip.Addr] }
+type probeSource struct {
+	atomic.Pointer[probeDialObservation]
+}
 
 func (o *probeSource) observe(d net.Dialer) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if _, err := netip.ParseAddrPort(addr); err != nil || d.Control != nil || d.ControlContext != nil {
+		peer, parseErr := netip.ParseAddrPort(addr)
+		if parseErr != nil || d.Control != nil || d.ControlContext != nil {
 			return d.DialContext(ctx, network, addr)
 		}
 		dialer := d
 		finish := watchDialSocket(&dialer)
 		conn, err := dialer.DialContext(ctx, network, addr)
-		src := finish()
-		if err == nil {
-			if local, ok := conn.LocalAddr().(*net.TCPAddr); ok {
-				src = local.AddrPort().Addr().Unmap()
+		var timedOut bool
+		if err != nil {
+			switch tcpFailureResult(err) {
+			case "no_connection_before_deadline", "kernel_timeout":
+				timedOut = true
 			}
 		}
-		if src.IsValid() && !src.IsUnspecified() {
-			o.Store(&src)
+		sample := finish(peer, timedOut)
+		if err == nil {
+			if local, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+				sample.src = local.AddrPort().Addr().Unmap()
+			}
+		}
+		if (sample.src.IsValid() && !sample.src.IsUnspecified()) || sample.connect != nil {
+			o.Store(&sample)
 		}
 		return conn, err
 	}

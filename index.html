@@ -363,7 +363,18 @@ async function fetchJSON(path,options){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  try{
   const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
-  if(!r.ok){recordBrowser('api_error','','http',r.status);const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;if(path==='/api/lan-http')e.lanReason=r.headers.get('X-HomeHub-LAN-Reason')||r.headers.get('X-HomeHub-Auth-Reason');throw e}
+  if(!r.ok){
+   recordBrowser('api_error','','http',r.status);
+   const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};
+   const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;
+   if(path==='/api/lan-http'){
+    e.lanReason=r.headers.get('X-HomeHub-LAN-Reason')||r.headers.get('X-HomeHub-Auth-Reason');
+    if(r.status===400&&e.lanReason&&r.headers.get('Content-Type')?.includes('application/json')){
+     try{const d=await r.json();if(d.setup?.reason===e.lanReason)e.lanSocketPath=d.setup.socket_path}catch{}
+    }
+   }
+   throw e
+  }
   return await r.json()
  }catch(e){if(e.name==='AbortError'){recordBrowser('api_error','','timeout');throw Error('连接超时，请重试')}if(e instanceof TypeError){recordBrowser('api_error','','network');throw Error('网络连接失败，请重试')}if(e instanceof SyntaxError)recordBrowser('api_error','','invalid_response');throw e}
  finally{clearTimeout(timeout)}
@@ -413,12 +424,19 @@ const lanSetupMessages={
  origin_missing:'当前请求缺少可验证的登录来源。请直接在浏览器打开 HomeHub 后重试。',
  origin_null:'当前请求的登录来源无效。请不要在其他网页的嵌入框中操作。'
 };
-function lanSetupAdvice(reason){
+function lanSetupAdvice(reason,path){
+ if(path&&['peer_outside_auto_scope','peer_outside_configured_subnet','peer_is_listener','peer_is_loopback'].includes(reason)){
+  if(['local_socket_address','namespace_local_address'].includes(path.peer_vs_interface))return '容器看到的连接来自自身的地址，不是可确认的浏览器地址。请从同一局域网的另一台设备打开 HomeHub。';
+  if(path.peer_vs_default_gateway==='matches_socket_interface_gateway')return '连接来源与容器接收接口的默认网关一致，无法确认浏览器的实际地址。经转发访问时，请使用 HTTPS 入口。';
+  if(path.peer_vs_default_gateway==='matches_other_interface_gateway')return '连接来源与容器另一接口的默认网关一致，无法确认浏览器的实际地址。经转发访问时，请使用 HTTPS 入口。';
+  if(path.peer_vs_interface==='same_socket_prefix'&&path.entry_vs_socket_local==='different_address'&&reason==='peer_outside_auto_scope')return '连接来源落在容器接收接口的网段内，但与浏览器入口不在同一候选网段。不要用容器网段替代；经转发时请使用 HTTPS。';
+  if(path.peer_vs_interface==='outside_known_prefixes'&&reason==='peer_outside_auto_scope')return '连接来源既不在入口候选网段内，也不在容器已知的接口网段内。可能经过其他网段或地址转换；跨网段请用 HTTPS。';
+ }
  return Object.hasOwn(lanSetupMessages,reason)?lanSetupMessages[reason]:'无法核对当前入口。请重新打开 HomeHub 后重试。';
 }
-function showLANReason(reason,suffix=''){
+function showLANReason(reason,suffix='',path){
  const code=$('appLANCode'),known=Object.hasOwn(lanSetupMessages,reason);
- $('appLANMessage').textContent=lanSetupAdvice(reason)+suffix;code.hidden=!known;
+ $('appLANMessage').textContent=lanSetupAdvice(reason,path)+suffix;code.hidden=!known;
  code.textContent=known?'诊断代码：'+reason:'';
 }
 function setLANEntryLink(entry){
@@ -453,7 +471,7 @@ async function openLANSetup(target=null,manage=false){
   const blocked=!!reason&&reason!=='ready';
   setLANEntryLink(d.lan_entry_url);
   if(!suggested&&(!saved||(blocked&&!manage))){
-   showLANReason(reason);return
+   showLANReason(reason,'',d.setup?.socket_path);return
   }
   lanSetupDisableOnly=saved&&blocked&&!suggested;
   const scope=suggested?d.suggestion:d.settings;
@@ -463,8 +481,8 @@ async function openLANSetup(target=null,manage=false){
   $('appLANHint').textContent=(suggested?'已按当前入口和直连客户端建议范围，请核对。':'')+'适用于所有代理设备。仅限可信局域网，HTTP 不加密。';
   $('appLANSave').textContent=manage?'保存':target?'启用并打开':'确认启用';
   $('appLANFields').hidden=false;$('appLANSave').hidden=false;$('appLANSave').disabled=lanSetupDisableOnly;
-  if(blocked)showLANReason(reason,suggested?'核对下方建议范围后可重新启用。':'这里可以关闭原设置。');else message.textContent='';
- }catch(e){if(sequence===lanSetupSequence){if(e.lanReason)showLANReason(e.lanReason);else message.textContent=e.message}}
+  if(blocked)showLANReason(reason,suggested?'核对下方建议范围后可重新启用。':'这里可以关闭原设置。',d.setup?.socket_path);else message.textContent='';
+ }catch(e){if(sequence===lanSetupSequence){if(e.lanReason)showLANReason(e.lanReason,'',e.lanSocketPath);else message.textContent=e.message}}
 }
 $('appLANSave').onclick=async()=>{
  const enabled=$('appLANEnabled').checked,password=$('appLANPassword').value,otp=$('appLANOTP').value;
@@ -486,7 +504,7 @@ $('appLANSave').onclick=async()=>{
   if($('editor').open)$('message').textContent='页内代理已启用，设备修改请另行保存。';
   if(target&&enabled&&services.some(s=>s.id===target.id&&s.url===target.url&&navMode(s)&&actualRoute(s)==='proxy'))select(target.id);
  }catch(e){
-  if(e.lanReason)showLANReason(e.lanReason);
+  if(e.lanReason)showLANReason(e.lanReason,'',e.lanSocketPath);
   else message.textContent=e.status===401?'密码或动态验证码不正确，或登录已失效':e.status===400?'请检查入口和允许网段是否匹配当前连接':e.message;
  }
  finally{clearLANSecrets();$('appLANSave').disabled=lanSetupDisableOnly&&$('appLANEnabled').checked;$('appLANClose').disabled=false}

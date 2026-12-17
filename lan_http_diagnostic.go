@@ -12,11 +12,12 @@ import (
 // Authorization says "not_configured" when there is no policy yet. Report
 // why the one-click setup is blocked without storing any IP/port or header.
 type lanSetupDiagnostic struct {
-	Reason        string `json:"reason"`
-	Entry         string `json:"entry"`
-	Peer          string `json:"socket_peer"`
-	Relation      string `json:"peer_vs_entry"`
-	HasForwarding bool   `json:"forwarding_metadata"`
+	Reason        string         `json:"reason"`
+	Entry         string         `json:"entry"`
+	Peer          string         `json:"socket_peer"`
+	Relation      string         `json:"peer_vs_entry"`
+	HasForwarding bool           `json:"forwarding_metadata"`
+	SocketPath    *lanSocketPath `json:"socket_path,omitempty"`
 }
 
 func requestHostIP(authority string) netip.Addr {
@@ -71,6 +72,14 @@ func appLANSetupDiagnostic(r *http.Request, reason string) lanSetupDiagnostic {
 			d.Relation = "same_24"
 		}
 	}
+	// Summaries are polled by the logs and settings screens. Read local
+	// network facts only on a failed setup operation or explicit ZIP export.
+	if r.URL.Path == "/api/lan-http" || r.URL.Path == "/api/diagnostics.zip" {
+		switch reason {
+		case "peer_outside_auto_scope", "peer_outside_configured_subnet", "peer_is_listener", "peer_is_loopback", "peer_not_private_ipv4":
+			d.SocketPath = captureLANSocketPath(r)
+		}
+	}
 	return d
 }
 
@@ -81,6 +90,12 @@ func (a *App) recordLANSetupFailure(kind string, status int, d lanSetupDiagnosti
 	// Share the fixed-category auth-event throttle without logging every
 	// view of the setup screen. No request values are used as map keys.
 	key := kind + ":" + d.Reason
+	detail := d.Reason + ";entry=" + d.Entry + ";socket_peer=" + d.Peer + ";peer_vs_entry=" + d.Relation + ";forwarding=" + strconv.FormatBool(d.HasForwarding)
+	if p := d.SocketPath; p != nil {
+		// Keep distinct failure paths within the throttle window.
+		key += ":" + p.PeerRelation + ":" + p.GatewayRelation
+		detail += ";socket_local=" + p.LocalAddr + ";entry_vs_socket_local=" + p.EntryRelation + ";local_interface=" + p.InterfaceKind + ";peer_vs_interface=" + p.PeerRelation + ";peer_vs_default_gateway=" + p.GatewayRelation
+	}
 	a.authDiagMu.Lock()
 	if a.authDiag == nil {
 		a.authDiag = map[string]time.Time{}
@@ -91,5 +106,5 @@ func (a *App) recordLANSetupFailure(kind string, status int, d lanSetupDiagnosti
 	}
 	a.authDiag[key] = time.Now()
 	a.authDiagMu.Unlock()
-	a.event(kind, "", status, 0, d.Reason+";entry="+d.Entry+";socket_peer="+d.Peer+";peer_vs_entry="+d.Relation+";forwarding="+strconv.FormatBool(d.HasForwarding))
+	a.event(kind, "", status, 0, detail)
 }

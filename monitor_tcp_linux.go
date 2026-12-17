@@ -13,7 +13,7 @@ import (
 // getsockname on this reference can still tell us the pre-NAT source of a
 // pending TCP connect. Never bind, send, retry, or open a second connection.
 // Failure to observe must not change whether the real connection succeeds.
-func watchDialSocket(d *net.Dialer) func() netip.Addr {
+func watchDialSocket(d *net.Dialer) func(netip.AddrPort, bool) probeDialObservation {
 	fd := -1
 	d.Control = func(_, _ string, raw syscall.RawConn) error {
 		// Targets are literal IPs, so there are no concurrent address races.
@@ -30,18 +30,34 @@ func watchDialSocket(d *net.Dialer) func() netip.Addr {
 		})
 		return nil
 	}
-	return func() netip.Addr {
+	return func(peer netip.AddrPort, timedOut bool) probeDialObservation {
 		if fd < 0 {
-			return netip.Addr{}
+			return probeDialObservation{}
 		}
-		defer syscall.Close(fd)
+		var source netip.AddrPort
 		s, _ := syscall.Getsockname(fd)
 		switch a := s.(type) {
 		case *syscall.SockaddrInet4:
-			return netip.AddrFrom4(a.Addr)
+			source = netip.AddrPortFrom(netip.AddrFrom4(a.Addr), uint16(a.Port))
 		case *syscall.SockaddrInet6:
-			return netip.AddrFrom16(a.Addr).Unmap()
+			source = netip.AddrPortFrom(netip.AddrFrom16(a.Addr).Unmap(), uint16(a.Port))
 		}
-		return netip.Addr{}
+		result := probeDialObservation{src: source.Addr()}
+		if !timedOut {
+			_ = syscall.Close(fd)
+			return result
+		}
+		evidence := unknownTCPConnectEvidence()
+		readSocketTCPInfo(fd, &evidence)
+		mark, markErr := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_MARK)
+		_ = syscall.Close(fd)
+		destination := peer.Addr().Unmap()
+		if markErr == nil && source.Port() != 0 && result.src.IsValid() && !result.src.IsUnspecified() &&
+			result.src.BitLen() == destination.BitLen() && peer.Addr().Zone() == "" &&
+			(destination.IsPrivate() || destination.IsLoopback()) {
+			sampleLocalRoute(source, netip.AddrPortFrom(destination, peer.Port()), uint32(mark), &evidence)
+		}
+		result.connect = &evidence
+		return result
 	}
 }

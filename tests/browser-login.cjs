@@ -193,9 +193,10 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    // cancel, missing confirmation or when the direct peer cannot be verified.
    const suggestion={origin:new URL(localHub).origin,subnet:'192.168.240.0/27'};
    const posts=[];
+   let socketPath;
    await page.route(localHub+'api/lan-http',route=>{
     if(route.request().method()==='GET')return route.fulfill({json:{settings:{origin:'',subnet:''},available:true,
-     setup:{reason:lanEntry?'ready':'peer_outside_auto_scope'},suggestion:lanEntry?suggestion:null}});
+     setup:{reason:lanEntry?'ready':'peer_outside_auto_scope',socket_path:socketPath},suggestion:lanEntry?suggestion:null}});
     posts.push(route.request().postDataJSON());proxyStatus='lan_http_ready';
     return route.fulfill({json:suggestion});
    });
@@ -208,6 +209,15 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert.equal(page.url(),localHub);
    assert.equal(posts.length,0);
    await page.locator('#appLANClose').click();
+   socketPath={peer_vs_default_gateway:'matches_socket_interface_gateway',peer_vs_interface:'same_socket_prefix',entry_vs_socket_local:'different_address'};
+   await setup.click();
+   await page.locator('#appLANMessage').filter({hasText:'容器接收接口的默认网关一致'}).waitFor();
+   assert.equal(await page.locator('#appLANSave').isVisible(),false);
+   assert.equal(await page.locator('#appLANPassword').isVisible(),false);
+   assert.equal(page.url(),localHub);
+   assert.equal(posts.length,0);
+   await page.locator('#appLANClose').click();
+   socketPath=undefined;
    lanEntry=true;
    await page.reload();
    await page.locator('#overviewManage:not([disabled])').click();
