@@ -61,7 +61,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const deviceURL='http://192.168.240.2/';
    let proxyStatus='secure_cookie_disabled',lanEntry=true;
    let deviceMode='adapt';
-   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,
+   const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,device_top_nav:{origin_ready:proxyStatus==='lan_http_ready'},
     services:[{id:'openwrt',name:'OpenWrt',mode:deviceMode,url:deviceURL}]}});
    await page.route('**/api/config',mockDeviceConfig);
    // Navigation is a device setting, not a grant of HTTP proxy access.
@@ -162,6 +162,56 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const [fallbackPage]=await Promise.all([context.waitForEvent('page'),direct.click()]);
    await fallbackPage.getByText('Original device page').waitFor();
    await fallbackPage.close();
+
+   // The suggested private range is not an authorization. No POST on setup,
+   // cancel, missing confirmation or when the direct peer cannot be verified.
+   const suggestion={origin:new URL(localHub).origin,subnet:'192.168.240.0/27'};
+   const posts=[];
+   await page.route(localHub+'api/lan-http',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{settings:{origin:'',subnet:''},available:true,suggestion:lanEntry?suggestion:null}});
+    posts.push(route.request().postDataJSON());proxyStatus='lan_http_ready';
+    return route.fulfill({json:suggestion});
+   });
+   const setup=tile.getByRole('button',{name:'启用页内代理'});
+   await setup.click();
+   await page.locator('#appLANMessage').filter({hasText:'无法确认'}).waitFor();
+   assert.equal(await page.locator('#appLANSave').isVisible(),false);
+   await page.locator('#appLANClose').click();
+   lanEntry=true;
+   await page.reload();
+   await page.locator('#overviewManage:not([disabled])').click();
+   await page.locator('#serviceRows details summary').first().click();
+   await navigation.selectOption('on');
+   await page.locator('#serviceRows [data-field=setup-proxy]').click();
+   await page.locator('#appLANFields').waitFor();
+   assert.equal(await page.locator('#appLANOrigin').inputValue(),suggestion.origin);
+   assert.equal(await page.locator('#appLANSubnet').inputValue(),suggestion.subnet);
+   assert.equal(await page.locator('#appLANAck').isChecked(),false);
+   await page.locator('#appLANPassword').fill('fixture');
+   await page.locator('#appLANSave').click();
+   await page.locator('#appLANMessage').filter({hasText:'确认没有公网入口'}).waitFor();
+   assert.equal(posts.length,0);
+   await page.locator('#appLANAck').check();
+   await page.locator('#appLANSave').click();
+   await page.locator('#lanHTTPSettings').waitFor({state:'hidden'});
+   assert.equal(await navigation.inputValue(),'on','LAN save must preserve draft');
+   assert.equal(await page.locator('#serviceRows .nav-status').isVisible(),false);
+   assert.deepEqual(posts,[{settings:suggestion,password:'fixture',otp:'',lan_only:true}]);
+   await page.locator('#cancel').click();
+   await tile.getByRole('button',{name:'打开设备'}).waitFor();
+   proxyStatus='secure_cookie_disabled';
+   await page.reload();
+   await page.route(localHub+'p/openwrt/',route=>route.fulfill({body:'Proxied device'}));
+   await setup.click();
+   await page.locator('#appLANFields').waitFor();
+   assert.equal(await page.locator('#appLANPassword').inputValue(),'');
+   assert.equal(await page.locator('#appLANAck').isChecked(),false);
+   await page.locator('#appLANAck').check();
+   await page.locator('#appLANPassword').fill('fixture');
+   await page.locator('#appLANSave').click();
+   await page.waitForURL(localHub+'p/openwrt/');
+   assert.equal(context.pages().length,1);
+   assert.equal(posts.length,2);
    await page.goto(url+'/');
    await context.unroute(deviceURL,serveDevice);
    await page.unroute('**/api/config',mockDeviceConfig);

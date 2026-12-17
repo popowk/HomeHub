@@ -129,10 +129,42 @@ func (a *App) trustedLANHTTPOrigin(r *http.Request) string {
 	return ""
 }
 
+// Offer the smallest prefix containing the direct socket peer and portal, not
+// an asserted LAN netmask. This never persists a policy or authorizes a request.
+func (a *App) appLANSuggestion(r *http.Request) *lanHTTPSettings {
+	host, _, ok := privateHTTPAuthority(r.Host)
+	if !ok || !a.localDeviceEntry(r) {
+		return nil
+	}
+	c := lanHTTPSettings{
+		Origin: normalizedOrigin("http://"+r.Host, false),
+		Subnet: netip.PrefixFrom(host, 24).Masked().String(),
+	}
+	peer, ok := a.appLANRequest(r, c)
+	if !ok {
+		return nil
+	}
+	for bits := 31; bits >= 24; bits-- {
+		p := netip.PrefixFrom(host, bits).Masked()
+		if p.Contains(peer) {
+			c.Subnet = p.String()
+			return &c
+		}
+	}
+	return nil
+}
+
 func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == "GET" {
-		_ = json.NewEncoder(w).Encode(map[string]any{"settings": a.appLANSettings(), "managed_by_env": a.appLANManagedByEnv(), "available": !a.secure && !a.disableSharedProxy, "totp_required": len(a.totpSecret) > 0})
+		current := a.appLANSettings()
+		out := map[string]any{"settings": current, "managed_by_env": a.appLANManagedByEnv(), "available": !a.secure && !a.disableSharedProxy, "totp_required": len(a.totpSecret) > 0}
+		if current == (lanHTTPSettings{}) {
+			if suggestion := a.appLANSuggestion(r); suggestion != nil {
+				out["suggestion"] = suggestion
+			}
+		}
+		_ = json.NewEncoder(w).Encode(out)
 		return
 	}
 	if r.Method != "POST" || !a.sameOrigin(r) {
