@@ -70,6 +70,19 @@ func(a *App) authRequestDiagnostic(r *http.Request,reason string){
  site:="unknown";switch s:=r.Header.Get("Sec-Fetch-Site");s{case "same-origin","same-site","cross-site","none":site=s}
  dest:="other";switch s:=r.Header.Get("Sec-Fetch-Dest");s{case "document","iframe","empty","script","style","image":dest=s}
  detail:=reason+";scope="+scope+";method="+method+";site="+site+";dest="+dest
+ if reason=="origin_mismatch"&&scope=="login"{
+  // Fixed classifications only, no hostname, header value, or IP in exports.
+  observed,expected:=strings.SplitN(normalizedOrigin(r.Header.Get("Origin"),false),"://",2),strings.SplitN(a.expectedOrigin(r),"://",2)
+  difference:="unavailable"
+  if len(observed)==2&&len(expected)==2{
+   switch{
+   case observed[0]!=expected[0]&&observed[1]!=expected[1]:difference="scheme_and_authority"
+   case observed[0]!=expected[0]:difference="scheme"
+   case observed[1]!=expected[1]:difference="authority"
+   }
+  }
+  detail+=";origin_difference="+difference
+ }
  // Keep the existing bounded reason log, and add context in the same event stream.
  a.authDiagnostic("origin_rejected",reason,403)
  key:="request:"+reason+":"+scope+":"+method+":"+site+":"+dest

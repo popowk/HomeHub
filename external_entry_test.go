@@ -97,3 +97,35 @@ func TestExternalEntryRequiresReauthAndPersistsWithoutOriginEnvChange(t *testing
 		t.Fatal("old session not revoked", w.Code)
 	}
 }
+
+func TestDirectHTTPSLoginDetectsTransportWithoutForwardedTrust(t *testing.T) {
+	a := &App{key: []byte("fixture"), password: sha256.Sum256([]byte("secret"))}
+	for _, tc := range []struct {
+		target, origin, site string
+		code                 int
+	}{
+		{"https://hub.example:8443", "https://hub.example:8443", "same-origin", 303},
+		{"https://hub.example:8443", "https://other.example:8443", "", 403},
+		{"https://hub.example:8443", "https://hub.example:8443", "cross-site", 403},
+		{"http://hub.example:8443", "https://hub.example:8443", "same-origin", 403},
+	} {
+		r := httptest.NewRequest("POST", tc.target+"/login", strings.NewReader("password=secret"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("Sec-Fetch-Site", tc.site)
+		if r.TLS == nil {
+			r.Header.Set("X-Forwarded-Proto", "https")
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != tc.code {
+			t.Fatalf("%+v: got %d", tc, w.Code)
+		}
+		if tc.code == 303 {
+			cs := w.Result().Cookies()
+			if len(cs) != 1 || !cs[0].Secure || cs[0].SameSite != http.SameSiteStrictMode {
+				t.Fatal("direct HTTPS must set a secure, strict login cookie")
+			}
+		}
+	}
+}
