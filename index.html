@@ -16,13 +16,14 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 @media(max-width:700px){header,nav,.bar{padding:8px 10px}header strong{font-size:17px}.overview{padding:18px 12px 30px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.summary-item{padding:10px}.summary-item strong{font-size:22px}.cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:9px}.bar #address{flex-basis:100%}.log-table-wrap{max-height:45vh}.log-filters select{max-width:100%}.log-table{min-width:660px}dialog{padding:15px}}
 /* Compact labels, optional help, less empty space. */
 .help{margin:12px 0;color:var(--muted);font-size:12px}.help summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}.help p{font-size:12px;margin:6px 0 10px}.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings-menu button{min-height:48px;padding:12px}.settings-menu button strong{font-weight:550}.overview{padding-top:20px}.summary-grid{margin-top:16px}.tile-metrics:empty{display:none}.service-tile{gap:8px}.service-edit{margin:8px 0}.service-edit .diagactions{justify-content:flex-end}dialog [role=status]:empty{display:none}#updateResult:empty,#notifySummary:empty{display:none}.log-filters{margin:8px 0}.log-toolbar{margin:8px 0}#diagData{max-height:46vh}.bar.is-overview{display:none}.bar:not(.is-overview){min-height:42px}.diagactions button[id$="Save"],#save,#applyUpdate{background:var(--soft);color:var(--accent)}@media(max-width:540px){.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-menu button{white-space:normal;min-height:44px}}
+.service-edit label[hidden]{display:none}.service-edit .nav-status{font-size:12px;color:var(--muted);line-height:1.5}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
-<nav id="tabs" aria-label="设备导航"></nav><div class="bar is-overview"><span id="address">统一管理中心</span><button id="switchRoute" hidden>切换访问方式</button><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><details id="moreMenu"><summary>更多 ▾</summary><div class="more-actions"><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button></div></details></div>
+<nav id="tabs" aria-label="设备导航"></nav><div class="bar is-overview"><span id="address">统一管理中心</span><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><details id="moreMenu"><summary>更多 ▾</summary><div class="more-actions"><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button></div></details></div>
 <main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu"><h2>设置</h2><div class="settings-menu"><button id="menuServices"><strong>设备管理</strong></button><button id="menuRuntime"><strong>运行设置</strong></button><button id="menuSecurity"><strong>登录与安全</strong></button><button id="menuNetwork"><strong>更新加速</strong></button><button id="menuMetrics"><strong>资源监控</strong></button></div><p><button id="closeSettings">关闭</button></p></dialog>
-<dialog id="editor"><h2>设备管理</h2><details class="help"><summary>访问模式说明</summary><p>仅支持私网 IP。直连：浏览器访问设备；自动：内网直连、外网代理；去前缀：转发原始路径；保留前缀：上游须支持 /p/ID/。网页代理（试验）：默认要求 HTTPS，可信局域网可单独开放 HTTP；仅适配静态资源路径和表单。代理与 HomeHub 同源，仅添加完全可信的服务。远程浏览器需 HTTPS 和独立认证。</p></details><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<dialog id="editor"><h2>设备管理</h2><details class="help"><summary>访问模式说明</summary><p>自动：从局域网入口优先直连，外网通过 HomeHub 代理。局域网：新标签页直连设备。代理：在 HomeHub 内打开，需 HTTPS 或已授权的局域网 HTTP 入口。代理与 HomeHub 同源，仅添加完全可信的设备。</p></details><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog"><h2>资源监控</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="runtimeDialog"><h2>运行设置</h2><label><input id="monitorEnabled" type="checkbox"> 服务监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 详细日志</label><p id="runtimeMessage" role="status"></p><details id="lanHTTPSettings" hidden><summary>局域网 HTTP 网页代理</summary><p>仅限没有公网入口的可信局域网。HTTP 不加密，公网仍需 HTTPS。</p><p><label>开启局域网代理 <input id="appLANEnabled" type="checkbox"></label></p><p><label>HomeHub 入口 <input id="appLANOrigin" type="url" placeholder="http://192.168.2.1:8098"></label></p><p><label>允许网段 <input id="appLANSubnet" placeholder="192.168.2.0/24"></label></p><p><label><input id="appLANAck" type="checkbox"> 确认该入口没有公网端口转发或反代</label></p><p><label>登录密码 <input id="appLANPassword" type="password" autocomplete="current-password"></label></p><p id="appLANOTPRow" hidden><label>动态验证码 <input id="appLANOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="appLANSave">保存局域网代理</button><p id="appLANMessage" role="status"></p></details><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
@@ -34,44 +35,104 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址后在远程浏览器粘贴。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
 <script>
-const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map(),routes=new Map(),secondary='',releaseBackground=false,sharedProxyDisabled=false,adaptiveProxyStatus='unknown',deviceMetricsMap={};
+const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map(),lanEntry=false,secondary='',releaseBackground=false,sharedProxyDisabled=false,adaptiveProxyStatus='unknown',deviceMetricsMap={};
 function localIPv4(host){const p=host.split('.');if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))return false;const [a,b]=p.map(Number);return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)}
 function localAddress(host){return localIPv4(host)||/^\[(?:fc|fd)[0-9a-f]{2}:/i.test(host)}
-function autoRoute(s){if(routes.has(s.id))return routes.get(s.id);const u=new URL(s.url);return localAddress(location.hostname)&&!(location.protocol==='https:'&&u.protocol==='http:')?'direct':'proxy'}
-function actualRoute(s){if(sharedProxyDisabled)return 'direct';return s.mode==='direct'?'direct':s.mode==='auto'?autoRoute(s):'proxy'}
-function address(s){return s.mode!=='adapt'&&actualRoute(s)==='direct'?s.url:'/p/'+s.id+'/'}
-function adaptiveLaunchBlock(s){
- if(s?.mode!=='adapt')return '';
- if(sharedProxyDisabled)return '共享代理已被管理员关闭；保存的网页代理模式未变。';
- if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:')return '';
- if(adaptiveProxyStatus==='lan_http_unavailable')return '当前请求不符合局域网 HTTP 试验条件：请从允许的内网网段或客户端直接打开配置的内网 IP 和端口，不要走代理。';
+const accessModes=[['auto','自动'],['direct','局域网'],['adapt','代理']];
+function editorMode(mode){return ['strip','prefix','browser'].includes(mode)?'adapt':mode}
+function modeName(mode){return accessModes.find(([id])=>id===editorMode(mode))?.[1]||'未知'}
+function legacyFrame(s){return ['strip','prefix','browser'].includes(s.mode)}
+function directAvailable(s){
+ if(!s||s.mode==='browser'||!lanEntry)return false;
+ try{
+  const u=new URL(s.url);
+  return localAddress(u.hostname)&&['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.origin!==location.origin;
+ }catch{return false}
+}
+function sharedHost(s){return new URL(s.url).hostname===location.hostname}
+function confirmDirect(s){
+ return directAvailable(s)&&(!sharedHost(s)||confirm('设备和 HomeHub 使用同一主机，不同端口也可能共享登录 Cookie。建议使用代理。确认信任此设备并直连？'))
+}
+function proxyBlock(s){
+ if(sharedProxyDisabled)return '共享代理已被管理员关闭。';
+ if(legacyFrame(s)&&lanEntry&&s.mode!=='browser')return '';
+ if(adaptiveProxyStatus==='ready'&&location.protocol==='https:')return '';
+ if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:'&&lanEntry&&s.mode!=='browser')return '';
+ if(adaptiveProxyStatus==='lan_http_unavailable')return '请从授权网段直接打开配置的局域网地址。';
  if(adaptiveProxyStatus==='secure_cookie_disabled')return '此入口未启用 HTTPS，也未配置局域网 HTTP 代理。';
- if(adaptiveProxyStatus==='https_origin_required'||location.protocol!=='https:')return '网页代理（试验）只能从 HTTPS 入口访问。请配置 HTTPS，并将 HOMEHUB_ORIGIN 设为实际 HTTPS 地址。';
- if(adaptiveProxyStatus!=='ready')return '暂时无法确认 HTTPS 配置，请重新载入 HomeHub 后重试。';
- return '';
+ return '无法确认代理入口，请核对 HTTPS 地址和端口。';
+}
+function actualRoute(s){
+ if(s.mode==='direct')return directAvailable(s)?'direct':'blocked';
+ // A server-side TCP timeout does not imply the LAN browser cannot reach the device.
+ // Never automatically disclose a host-scoped HomeHub Cookie to another port.
+ if(s.mode==='auto'&&directAvailable(s)&&!sharedHost(s))return 'direct';
+ return proxyBlock(s)?'blocked':'proxy';
+}
+function address(s){
+ const route=actualRoute(s);
+ return route==='direct'?s.url:route==='proxy'?'/p/'+s.id+'/':'';
+}
+function adaptiveLaunchBlock(s){
+ if(!s?.id||actualRoute(s)!=='blocked')return '';
+ if(s.mode==='direct')return '此设备仅限局域网。要从外网访问，请在设备管理中选择「自动」或「代理」。';
+ return proxyBlock(s);
+}
+function directLink(link,s){
+ link.hidden=!directAvailable(s);
+ link.removeAttribute('href');link.onclick=null;
+ if(link.hidden)return;
+ if(sharedHost(s)){
+  // No href to bypass confirmation via middle-click or the context menu.
+  link.setAttribute('role','button');link.tabIndex=0;
+  link.onclick=()=>{if(confirmDirect(s))window.open(s.url,'_blank','noopener,noreferrer')};
+  link.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();link.click()}};
+ }else{
+  link.removeAttribute('role');link.removeAttribute('tabindex');link.onkeydown=null;link.href=s.url;
+ }
 }
 function adaptiveSetupAdvice(status){
- if(status==='secure_cookie_disabled')return '仅在没有公网入口的可信局域网：在原容器设置 HOMEHUB_LAN_HTTP_ADAPT_SUBNET 为实际局域网网段，核对 HOMEHUB_ORIGIN 与内网访问地址一致，保留 /data 后保存应用。无需重新下载镜像。公网入口请使用 HTTPS。';
+ if(status==='secure_cookie_disabled')return '仅在没有公网入口的可信局域网：打开「设置 → 运行设置 → 局域网 HTTP 网页代理」，核对当前入口与网段。若已由 HOMEHUB_LAN_HTTP_ADAPT_SUBNET 管理，沿用该设置。公网请使用 HTTPS。';
  if(status==='lan_http_unavailable')return '核对浏览器是否直接访问配置的内网地址，以及客户端和入口是否在获准网段。不要把公网反代加入白名单。';
  if(status==='lan_http_ready')return 'HTTP 不加密密码和会话。只允许在没有公网入口的可信局域网使用。';
- return '如果需要公网代理，请在现有入口启用 HTTPS 并核对 HOMEHUB_ORIGIN；当前可使用局域网直连。';
+ return '请使用已配置的 HTTPS 入口，并核对反向代理转发的主机和端口。';
 }
 function probeActionAdvice(d){
  if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可给设备换含该 IP 的证书，或由管理员核验设备证书后，在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
  if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
  return '';
 }
-function ensureFrame(s){if(!s||s.mode==='adapt'||frames.has(s.id))return;const f=document.createElement('iframe');f.title=s.name;const route=actualRoute(s);f.referrerPolicy=route==='direct'?'no-referrer':'same-origin';if(route==='direct')f.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-downloads');captureFrame(f,s.id,route);f.src=address(s);$('workspace').append(f);frames.set(s.id,f)}
-function select(id){const s=services.find(x=>x.id===id);if(s?.mode==='adapt'){const block=adaptiveLaunchBlock(s);if(block){showConnection(block+' 可在设备卡片点「局域网直连」。');return}location.assign(address(s));return}active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(s)recordBrowser('select',s.id,actualRoute(s));if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+function canFrame(s){return !!s&&legacyFrame(s)&&actualRoute(s)==='proxy'}
+function ensureFrame(s){
+ if(!canFrame(s)||frames.has(s.id))return;
+ const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
+ captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
+}
+function select(id){
+ const s=services.find(x=>x.id===id);
+ if(s){
+  const block=adaptiveLaunchBlock(s);
+  if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「局域网直连」。':''));return}
+  const route=actualRoute(s);
+  recordBrowser('select',s.id,route);
+  if(route==='direct'){
+   if(confirmDirect(s))window.open(s.url,'_blank','noopener,noreferrer');
+   return
+  }
+  if(!legacyFrame(s)){location.assign(address(s));return}
+ }
+ active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
- $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||services.filter(x=>x.mode!=='adapt').length<2;$('split').textContent=secondary?'退出分屏':'分屏';
- $('address').textContent=s?s.name+' · '+(actualRoute(s)==='direct'?'直连':'代理')+' · '+address(s):'总览';$('switchRoute').hidden=sharedProxyDisabled||!s||s.mode!=='auto';if(s?.mode==='auto')$('switchRoute').textContent=actualRoute(s)==='direct'?'改用代理':'改用直连';$('external').hidden=!s;$('directExternal').hidden=!s||actualRoute(s)==='direct'||s.mode==='browser';if(s){$('external').href=address(s);$('directExternal').href=s.url;}$('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=sharedProxyDisabled||!s||s.mode==='browser'||!services.some(x=>x.mode==='browser');
+ $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||services.filter(canFrame).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
+ $('address').textContent=s?s.name+' · 代理 · '+address(s):'总览';
+ $('external').hidden=!s;if(s)$('external').href=address(s);directLink($('directExternal'),s);
+ $('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
  $('moreMenu').open=false;for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
 function button(s){const b=document.createElement('button');b.textContent=s.id?serviceIcon(s)+' '+s.name:s.name;b.dataset.id=s.id;const block=adaptiveLaunchBlock(s);if(block)b.title=block;b.onclick=()=>select(s.id);return b}
 function render(){
- const adaptive=services.find(s=>s.mode==='adapt');
+ const adaptive=services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
  const lanReady=!!adaptive&&adaptiveProxyStatus==='lan_http_ready'&&!block;
  $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||(!block&&!lanReady);
@@ -91,16 +152,23 @@ function render(){
    const state=document.createElement('div');state.className='tile-state';state.dataset.statusId=s.id;state.textContent='等待检测';
    const metric=document.createElement('div');metric.className='tile-metrics';metric.dataset.metricsId=s.id;
    const actions=document.createElement('div');actions.className='tile-actions';
-   const open=document.createElement('button');open.textContent='进入设备';open.onclick=()=>select(s.id);
-   const external=document.createElement('a');external.className='action';external.textContent='独立打开';external.target='_blank';external.rel='noopener noreferrer';external.href=address(s);
-   const block=adaptiveLaunchBlock(s);
-   if(block){
-    external.textContent='局域网直连';external.href=s.url;
-    external.title='在新标签页直接打开设备，需能访问该局域网，不经过 HomeHub';
+   const route=actualRoute(s);
+   const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
+   if(route==='proxy'){
+    const open=document.createElement('button');open.textContent='进入设备';open.onclick=()=>select(s.id);
+    external.textContent='独立打开';external.href=address(s);
+    actions.append(open,external)
+   }else if(directAvailable(s)){
+    external.textContent='局域网直连';external.title='在新标签页直接打开设备，不经过 HomeHub';
+    directLink(external,s);actions.append(external);
+    if(s.mode==='auto'&&!proxyBlock(s)){
+     const proxy=document.createElement('a');proxy.className='action';proxy.textContent='改用代理';proxy.href='/p/'+s.id+'/';actions.append(proxy)
+    }
+   }else{
+    const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent=adaptiveLaunchBlock(s);actions.append(hint)
    }
    const test=document.createElement('button');test.type='button';test.textContent='测试连接';test.onclick=()=>testDevice(s.id);
-   if(!block)actions.append(open);
-   actions.append(external,test);tile.append(head,addr,state,metric);
+   actions.append(test);tile.append(head,addr,state,metric);
    tile.append(actions);$('cards').append(tile)
   }
  }
@@ -116,26 +184,51 @@ async function load(){
  try{
   const d=await fetchJSON('/api/config');
   if(!Array.isArray(d.services))throw Error('配置响应异常');
-  services=d.services;sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();routes.clear();render();configLoaded=true;$('openSettings').disabled=false;$('overviewManage').disabled=false;clearConnection();
+  navSettings=d.device_top_nav||{};
+  services=d.services;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render();configLoaded=true;$('openSettings').disabled=false;$('overviewManage').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
  if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
 }
-let draft=[];
+let draft=[],navSettings={};
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
+function navMode(s){return ['adapt','auto'].includes(s.mode)}
+function addTopNavSetting(card,s){
+ const label=document.createElement('label'),field=document.createElement('select'),note=document.createElement('small');
+ label.textContent='顶部导航';field.dataset.field='top_nav';note.className='nav-status';note.setAttribute('role','status');
+ field.add(new Option('默认',''));field.add(new Option('开启','on'));field.add(new Option('关闭','off'));
+ field.value=s.top_nav||'';label.append(field,note);card.append(label);
+ const update=()=>{
+  label.hidden=!navMode(s);
+  if(label.hidden){delete s.top_nav;field.value=''}
+  const inherited=navSettings.defaults?.includes(s.id.trim());
+  field.options[0].textContent=inherited?'默认（开启）':'默认（关闭）';
+  const enabled=field.value==='on'||(!field.value&&inherited);
+  const blocked=adaptiveLaunchBlock({...s,mode:'adapt'})?'网页代理未就绪':!navSettings.origin_ready?'未配置可信入口地址':'';
+  note.textContent=navSettings.over_limit?'已超过 8 台，请减少后保存':enabled&&blocked?blocked+'，导航暂不显示':enabled&&s.mode==='auto'?'仅通过网页代理访问时显示':'';
+  note.hidden=!note.textContent;
+ };
+ field.onchange=()=>{if(field.value)s.top_nav=field.value;else delete s.top_nav;update()};
+ card.querySelector('[data-field="mode"]').addEventListener('input',update);
+ card.querySelector('[data-field="id"]').addEventListener('input',update);
+ update();
+}
 function editRows(){
  const root=$('serviceRows');root.replaceChildren();
  draft.forEach((s,i)=>{
   const card=document.createElement('div');card.className='service-edit';
   for(const key of ['id','name','url','mode','group']){
    const label=document.createElement('label');label.textContent=labels[key];if(key==='url'||key==='mode')label.className='wide';
-   const field=document.createElement(key==='mode'?'select':'input');
-   if(key==='mode'){for(const [v,n] of [['direct','直连'],['auto','自动'],['strip','代理 · 去前缀'],['prefix','代理 · 保留前缀'],['adapt','网页代理（试验）'],['browser','远程浏览器']]){const o=document.createElement('option');o.value=v;o.textContent=n;field.append(o)}}
+   const field=document.createElement(key==='mode'?'select':'input');field.dataset.field=key;
+   if(key==='mode'){for(const [v,n] of accessModes){const o=document.createElement('option');o.value=v;o.textContent=n;field.append(o)}}
    else{field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:key==='group'?60:2048;field.placeholder=key==='url'?'http://192.168.2.10:8080':''}
-   field.value=s[key]||'';field.oninput=()=>s[key]=field.value;label.append(field);card.append(label)
+   // Old proxy variants appear as one option, but keep their wire format on unrelated edits.
+   field.value=key==='mode'?editorMode(s.mode):s[key]||'';
+   field.oninput=()=>s[key]=field.value;label.append(field);card.append(label)
   }
+  addTopNavSetting(card,s);
   const handle=document.createElement('button');handle.type='button';handle.textContent='⠿ 拖动排序';handle.draggable=true;handle.className='wide';handle.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move'};card.append(handle);
   card.ondragover=e=>{if(e.dataTransfer.types.includes('text/plain')){e.preventDefault();e.dataTransfer.dropEffect='move'}};card.ondrop=e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');if(!/^\d+$/.test(raw))return;const from=Number(raw);if(!Number.isInteger(from)||from<0||from>=draft.length||from===i)return;const [entry]=draft.splice(from,1);draft.splice(i,0,entry);editRows()};
   const actions=document.createElement('div');actions.className='diagactions';
@@ -147,15 +240,14 @@ function editRows(){
  $('addService').disabled=draft.length>=64
 }
 $('settings').onclick=()=>{draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);$('message').textContent='';editRows();$('editor').showModal()};
-$('addService').onclick=()=>{if(draft.length>=64)return;let i=1;while(draft.some(s=>s.id==='service-'+i))i++;draft.push({id:'service-'+i,name:'新服务',url:'',mode:'direct'});editRows()};
+$('addService').onclick=()=>{if(draft.length>=64)return;let i=1;while(draft.some(s=>s.id==='service-'+i))i++;draft.push({id:'service-'+i,name:'新服务',url:'',mode:'auto'});editRows()};
 $('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
 $('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='历史配置已载入，请检查后保存。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
 $('backupClose').onclick=()=>$('backupDialog').close();
-$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');draft=v.map(({id,name,url,mode,group})=>({id,name,url,mode,group:typeof group==='string'?group:''}));editRows();$('message').textContent='已导入到编辑区，保存后生效'}catch(e){$('message').textContent=e.message}};
+$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入到编辑区，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
-$('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim()}));if(v.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;b.disabled=true;const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};
-$('switchRoute').onclick=()=>{const s=services.find(x=>x.id===active);if(!s||s.mode!=='auto')return;const next=actualRoute(s)==='direct'?'proxy':'direct';if(next==='direct'&&location.protocol==='https:'&&new URL(s.url).protocol==='http:'){alert('HTTPS 页面可能阻止 HTTP 内网嵌入；可使用独立窗口或继续代理。');return}routes.set(s.id,next);const f=frames.get(s.id);if(f)f.remove();frames.delete(s.id);select(s.id)};
-$('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&x.mode!=='adapt')){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
+$('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim(),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})}));if(v.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;b.disabled=true;const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};
+$('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
@@ -173,7 +265,7 @@ function paintStatus(){
  let online=0,issue=0;
  for(const s of services){const x=statusMap.get(s.id);if(x?.state==='reachable')online++;else if(['restricted','degraded','unreachable'].includes(x?.state))issue++}
  $('countAll').textContent=services.length;$('countOnline').textContent=online;$('countIssue').textContent=issue;$('countUnknown').textContent=services.length-online-issue;
- for(const node of document.querySelectorAll('[data-status-id]')){const x=statusMap.get(node.dataset.statusId);node.dataset.state=x?.state||'unknown';node.textContent=x?(labels[x.state]||x.state)+(x.probe?.status?' · HTTP '+x.probe.status:'')+(x.probe?.error?' · '+probeFailure(x.probe):'')+(x.probe?.duration_ms?' · '+x.probe.duration_ms+'ms':'')+(x.checked_at?' · '+new Date(x.checked_at).toLocaleTimeString():''):'等待检测'}
+ for(const node of document.querySelectorAll('[data-status-id]')){const x=statusMap.get(node.dataset.statusId);node.dataset.state=x?.state||'unknown';node.textContent=x?(x.probe?.error?'主机检测：':'')+(labels[x.state]||x.state)+(x.probe?.status?' · HTTP '+x.probe.status:'')+(x.probe?.error?' · '+probeFailure(x.probe):'')+(x.probe?.duration_ms?' · '+x.probe.duration_ms+'ms':'')+(x.checked_at?' · '+new Date(x.checked_at).toLocaleTimeString():''):'等待检测'}
  $('statusSummary').textContent='';
 }
 let polling=false;async function refreshStatus(){if(polling||document.hidden)return;if(!configLoaded){await load();return}polling=true;try{const data=await fetchJSON('/api/status');statusMap=new Map(data.map(x=>[x.id,x]));paintStatus();clearConnection();refreshResources();refreshDeviceMetrics()}catch(e){showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)}finally{polling=false}}
@@ -236,11 +328,11 @@ function probeFailure(p){
  return {tls:'TLS 握手失败',connection_refused:'设备端口拒绝连接',unreachable:'HomeHub 主机无法到达设备',connection_closed:'设备提前关闭连接',invalid_target:'设备地址不正确'}[p.error]||'连接失败';
 }
 function showProbeAdvice(d,s){
- $('probeDirect').hidden=!s||s.mode==='browser';if(s)$('probeDirect').href=s.url;
- const issues={frame_denied:'设备禁止 iframe 嵌入',frame_sameorigin:'设备仅允许同源嵌入',csp_frame_ancestors:'存在 CSP 嵌入限制，需人工核对',http_auth_challenge:'设备需要 HTTP 认证，路径代理可能不兼容',external_or_invalid_redirect:'登录跳转可能离开当前服务',absolute_resource_paths:s?.mode==='adapt'?'检测到绝对资源路径，静态路径可适配，脚本生成的路径仍需实测':'页面存在绝对资源路径，可能导致代理白屏',http_error:'设备返回 HTTP 错误'};
+ directLink($('probeDirect'),s);
+ const issues={frame_denied:'设备禁止 iframe 嵌入',frame_sameorigin:'设备仅允许同源嵌入',csp_frame_ancestors:'存在 CSP 嵌入限制，需人工核对',http_auth_challenge:'设备需要 HTTP 认证，路径代理可能不兼容',external_or_invalid_redirect:'登录跳转可能离开当前服务',absolute_resource_paths:['auto','adapt'].includes(s?.mode)?'检测到绝对资源路径，静态路径可适配，脚本生成的路径仍需实测':'页面存在绝对资源路径，可能导致代理白屏',http_error:'设备返回 HTTP 错误'};
  const lines=[];
- if(s)lines.push(s.name+' · '+(s.mode==='direct'?'浏览器直连':'当前模式：'+(s.mode==='adapt'?'网页代理（试验）':s.mode)));
- const blocked=adaptiveLaunchBlock(s);if(blocked)lines.push('网页代理（试验）暂不可用：'+blocked);
+ if(s)lines.push(s.name+' · '+modeName(s.mode)+(s.mode==='auto'?{direct:' → 局域网',proxy:' → 代理',blocked:' → 暂不可用'}[actualRoute(s)]:''));
+ const blocked=adaptiveLaunchBlock(s);if(blocked)lines.push(blocked);
  if(d.error)lines.push('HomeHub 主机检测：'+probeFailure(d));
  else if(d.status)lines.push('HomeHub 主机收到 HTTP '+d.status+'（不代表浏览器可访问或已登录）');
  const actionAdvice=probeActionAdvice(d);
@@ -256,9 +348,8 @@ function showProbeAdvice(d,s){
   else if(d.route?.selection==='selected')lines.push('HomeHub 容器已选到出口，但 TCP 未成功。仅凭此结果不能判断是防火墙还是目标端口问题。');
   else if(d.error_stage==='tcp_connect'||d.error_stage==null)lines.push('请确认设备后台实际使用的协议和端口，以及 HomeHub 容器到设备的路由、防火墙。');
  }
- if(s&&s.mode==='direct')lines.push('这是 HomeHub 主机侧的检测。当前为直连，请同时用同一浏览器独立打开设备地址，比较是否可访问。');
- if(s&&s.mode!=='adapt'&&actualRoute(s)==='direct'&&location.protocol==='https:'&&new URL(s.url).protocol==='http:')lines.push('HTTPS 页面不能直接嵌入 HTTP 服务，请独立打开或改用代理。');
- if(d.compatibility){for(const issue of d.compatibility.issues)if(issues[issue])lines.push(issues[issue]);if(d.compatibility.level==='no_known_header_issue'&&s?.mode!=='adapt')lines.push('未发现明显嵌入限制。')}
+ if(s&&actualRoute(s)==='direct')lines.push('连接测试来自 HomeHub 主机，浏览器直连不依赖此结果。');
+ if(d.compatibility){for(const issue of d.compatibility.issues)if(issues[issue])lines.push(issues[issue]);if(d.compatibility.level==='no_known_header_issue'&&canFrame(s))lines.push('未发现明显嵌入限制。')}
  const root=$('probeAdvice');root.replaceChildren();for(const line of lines){const p=document.createElement('p');p.textContent=line;root.append(p)}
 }
 $('probeClose').onclick=()=>$('probeDialog').close();
@@ -290,7 +381,7 @@ $('changePassword').onclick=async()=>{const b=$('changePassword');if(!$('nextPas
 
 $('logoutAll').onclick=async()=>{if(!confirm('注销所有设备上的 HomeHub 登录？'))return;try{await fetchJSON('/api/security/logout-all',{method:'POST'});location.href='/login'}catch(e){$('securitySummary').textContent=e.message}};
 
-$('remote').onclick=()=>{const s=services.find(x=>x.id===active);if(!s)return;$('remoteTarget').value=s.url;const g=$('remoteGateway');g.replaceChildren();for(const b of services.filter(x=>x.mode==='browser')){const o=document.createElement('option');o.value=b.id;o.textContent=b.name;g.append(o)}$('remoteNotice').textContent='';$('remoteDialog').showModal()};
+$('remote').onclick=()=>{const s=services.find(x=>x.id===active);if(!s)return;$('remoteTarget').value=s.url;const g=$('remoteGateway');g.replaceChildren();for(const b of services.filter(x=>x.mode==='browser'&&canFrame(x))){const o=document.createElement('option');o.value=b.id;o.textContent=b.name;g.append(o)}$('remoteNotice').textContent='';$('remoteDialog').showModal()};
 $('copyTarget').onclick=async()=>{try{await navigator.clipboard.writeText($('remoteTarget').value);$('remoteNotice').textContent='已复制，请在远程浏览器中粘贴。'}catch(e){$('remoteTarget').select();$('remoteNotice').textContent='请手动复制所选地址。'}};
 $('openBrowser').onclick=async()=>{const b=services.find(s=>s.mode==='browser'&&s.id===$('remoteGateway').value);if(!b)return;try{await navigator.clipboard.writeText($('remoteTarget').value)}catch(e){$('remoteNotice').textContent='自动复制失败，请先手动复制地址，再打开浏览器。';return}$('remoteDialog').close();select(b.id)};
 $('openBrowserOnly').onclick=()=>{const b=services.find(s=>s.mode==='browser'&&s.id===$('remoteGateway').value);$('remoteDialog').close();if(b)select(b.id)};

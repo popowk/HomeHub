@@ -27,7 +27,7 @@ func TestProxyEndToEnd(t *testing.T){
  defer upstream.Close()
  // A local fixture is injected directly for testing only; public config validation
  // still rejects loopback targets.
- a:=&App{services:[]Service{{"nas","NAS",upstream.URL,"strip",""}},key:[]byte("test-key"),origin:"http://hub"}
+ a:=&App{services:[]Service{{ID: "nas", Name: "NAS", URL: upstream.URL, Mode: "strip"}},key:[]byte("test-key"),origin:"http://hub"}
  until:=time.Now().Add(time.Hour).UTC().Truncate(time.Second)
  a.addSession("test",until);token:=until.Format(time.RFC3339)+".test"
  session:=&http.Cookie{Name:cookieName,Value:token+"."+a.sign(token)}

@@ -136,7 +136,7 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if p.TLSProblem!=""{detail+=";certificate="+p.TLSProblem}
  if p.TLSNameShape!=""{detail+=";tls_name_shape="+p.TLSNameShape}
  if p.TCPResult!=""{detail+=";tcp="+p.TCPResult}
- if s.Mode==adaptiveMode{detail+=";adaptive="+a.adaptiveProxyStatus(r)+";lan_http="+a.lanHTTPAdaptDecision(r)}
+ if adaptiveDeviceMode(s.Mode){detail+=";adaptive="+a.adaptiveProxyStatus(r)+";lan_http="+a.lanHTTPAdaptDecision(r)}
  if p.ErrorStage=="tcp_connect"{p.Route=probeRoute(r.Context(),s.URL);if p.Route!=nil{detail+=";route="+p.Route.Selection+";source="+p.Route.Source+";relation="+p.Route.TargetRelation}}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
@@ -218,7 +218,7 @@ func (a *App) diagnosticReport() map[string]any{
   u,e:=url.Parse(s.URL);if e!=nil{continue}
   port:=u.Port();if port==""{if u.Scheme=="https"{port="443"}else{port="80"}}
   family:="ipv4";if strings.Contains(u.Hostname(),":"){family="ipv6"}
-  safe=append(safe,map[string]any{"id":s.ID,"mode":s.Mode,"scheme":u.Scheme,"port":port,"address_family":family,"address":"redacted"})
+  safe=append(safe,map[string]any{"id":s.ID,"mode":s.Mode,"top_nav_requested":a.wantsTopNav(s),"scheme":u.Scheme,"port":port,"address_family":family,"address":"redacted"})
  }
  var m runtime.MemStats;runtime.ReadMemStats(&m)
  interval,e:=strconv.Atoi(os.Getenv("HOMEHUB_UPDATE_INTERVAL"));if e!=nil{interval=1800};if interval<300{interval=300}

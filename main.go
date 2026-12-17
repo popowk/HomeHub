@@ -36,6 +36,7 @@ type Service struct {
  URL string `json:"url"`
  Mode string `json:"mode"`
  Group string `json:"group,omitempty"`
+ TopNav string `json:"top_nav,omitempty"`
 }
 type App struct {
  mu sync.RWMutex
@@ -89,9 +90,12 @@ type App struct {
 func validate(ss []Service) error {
  if len(ss)>64 {return errors.New("too many services")}
  seen:=map[string]bool{}
+ navCount:=0
  for _,s:=range ss {
   if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120||len(s.Group)>60 {return errors.New("invalid or duplicate service ID/name")}
   seen[s.ID]=true
+  if s.TopNav!=""&&((s.Mode!=adaptiveMode&&s.Mode!="auto")||(s.TopNav!="on"&&s.TopNav!="off")){return errors.New("顶部导航仅支持网页代理或自动模式的开启或关闭选项")}
+  if s.TopNav=="on"{navCount++;if navCount>maxDeviceTopNav{return errTopNavLimit}}
   u,e:=url.Parse(s.URL)
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
   ip,e:=netip.ParseAddr(u.Hostname())
@@ -104,6 +108,7 @@ func validate(ss []Service) error {
 }
 func (a *App) save(ss []Service) error {
  if err:=validate(ss);err!=nil{return err}
+ if !a.withinTopNavLimit(ss){return errTopNavLimit}
  b,e:=json.MarshalIndent(ss,"","  ");if e!=nil{return e}
  a.mu.Lock();defer a.mu.Unlock()
  f,e:=os.CreateTemp(filepath.Dir(a.file),".config-");if e!=nil{return e}
@@ -143,7 +148,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
- if s.Mode==adaptiveMode{
+ if adaptiveDeviceMode(s.Mode){
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
    w.Header().Set("X-HomeHub-Adapt-Reason",status)
    http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；不支持从反向代理进入。",403);return
@@ -163,10 +168,10 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
   FlushInterval:-1,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
-   if s.Mode=="strip"||s.Mode=="browser"||s.Mode=="auto"||s.Mode==adaptiveMode{pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
+   if s.Mode=="strip"||s.Mode=="browser"||adaptiveDeviceMode(s.Mode){pr.Out.URL.Path="/"+p[1]}else{pr.Out.URL.Path=r.URL.Path}
    pr.Out.URL.RawPath=""
    if r.URL.RawPath!=""{if s.Mode=="prefix"{pr.Out.URL.RawPath=r.URL.RawPath}else if strings.HasPrefix(r.URL.RawPath,base+"/"){pr.Out.URL.RawPath=strings.TrimPrefix(r.URL.RawPath,base)}}
-   if s.Mode==adaptiveMode{
+   if adaptiveDeviceMode(s.Mode){
     // Let Go negotiate/decompress gzip itself; never rewrite compressed bytes.
     pr.Out.Header.Del("Accept-Encoding")
    }
@@ -199,7 +204,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
-   if s.Mode==adaptiveMode{
+   if adaptiveDeviceMode(s.Mode){
     var nav *deviceTopNav
     if allowNav{nav=a.buildDeviceTopNav(r,s)}
     if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
@@ -240,7 +245,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
  case deviceTopNavCSSPath:
-  if a.disableSharedProxy||len(a.deviceTopNav)==0{http.NotFound(w,r);return}
+  if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
   if r.Method!="GET"&&r.Method!="HEAD"{w.Header().Set("Allow","GET, HEAD");http.Error(w,"Method not allowed",405);return}
   w.Header().Set("Content-Type","text/css; charset=utf-8")
   if r.Method=="GET"{fmt.Fprint(w,deviceTopNavCSS)}
@@ -267,7 +272,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r)});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"device_top_nav":a.deviceTopNavSettingsLocked(r)});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
@@ -305,7 +310,7 @@ func main(){
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  if e:=a.initSessionState();e!=nil{log.Fatal("Unable to initialize persistent sessions; check /data permissions and session-state.json")}
  b,e:=os.ReadFile(a.file)
- if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{"ikuai","iKuai","http://192.168.2.1","direct",""},{"openwrt","OpenWrt","http://192.168.2.2","direct",""},{"nas","群晖 NAS","http://192.168.2.5:5000","direct",""}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
+ if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{ID: "ikuai", Name: "iKuai", URL: "http://192.168.2.1", Mode: "direct"},{ID: "openwrt", Name: "OpenWrt", URL: "http://192.168.2.2", Mode: "direct"},{ID: "nas", Name: "群晖 NAS", URL: "http://192.168.2.5:5000", Mode: "direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  a.loadDeviceTrust()
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")

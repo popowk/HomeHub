@@ -2,7 +2,7 @@ package main
 import("net/http";"net/http/httptest";"testing";"time";"sync")
 func TestProxyRepeatedRequests(t *testing.T){
  upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(200);_,_=w.Write([]byte("ok"))}));defer upstream.Close()
- a:=&App{services:[]Service{{"nas","NAS",upstream.URL,"strip",""}},key:[]byte("test-key"),origin:"http://hub"}
+ a:=&App{services:[]Service{{ID: "nas", Name: "NAS", URL: upstream.URL, Mode: "strip"}},key:[]byte("test-key"),origin:"http://hub"}
  until:=time.Now().Add(time.Hour).UTC().Truncate(time.Second);a.addSession("soak",until)
  token:=until.Format(time.RFC3339)+".soak"
  c:=&http.Cookie{Name:cookieName,Value:token+"."+a.sign(token)}

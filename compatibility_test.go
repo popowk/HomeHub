@@ -6,7 +6,7 @@ func TestDeepCompatibility(t *testing.T){
  w.Header().Set("X-Frame-Options","DENY")
  w.Write([]byte("<script src='/private-secret.js'></script><link href='https://example.com/private.css'><form action='/login'></form>"))
  }));defer server.Close()
- s:=Service{"nas","NAS",server.URL,"strip",""}
+ s:=Service{ID: "nas", Name: "NAS", URL: server.URL, Mode: "strip"}
  p:=runProbeMode(context.Background(),s,true)
  if p.Compatibility==nil||p.Compatibility.RootReferences!=2||p.Compatibility.ExternalReferences!=1||p.Compatibility.Level!="review"{t.Fatal(p)}
  if shallow:=runProbe(context.Background(),s);shallow.Compatibility!=nil{t.Fatal("periodic probe inspected body")}

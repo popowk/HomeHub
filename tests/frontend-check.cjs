@@ -24,3 +24,37 @@ assert.equal(ctx.probeActionAdvice({error:'tls_certificate',tls_problem:'address
 assert.match(ctx.probeActionAdvice({error:'timeout',error_stage:'tcp_connect',route:{selection:'selected'}}),/不能确认/);
 assert.equal(ctx.probeActionAdvice({status:200}),'');
 console.log('adaptive proxy and connection guidance passed');
+
+
+const routeScript=docScript.slice(docScript.indexOf('function localIPv4('),docScript.indexOf('function directLink('));
+const device={id:'router',mode:'auto',url:'http://192.168.2.2/'};
+const config={location:{hostname:'hub.test',protocol:'https:',origin:'https://hub.test'},URL,
+ lanEntry:false,sharedProxyDisabled:false,adaptiveProxyStatus:'ready'};
+vm.runInNewContext(routeScript,config);
+assert.equal(config.address(device),'/p/router/');
+assert.equal(config.address({...device,mode:'direct'}),'');
+assert.equal(config.directAvailable(device),false);
+for(const status of ['unknown','secure_cookie_disabled','lan_http_ready','lan_http_unavailable']){
+ config.adaptiveProxyStatus=status;
+ assert.equal(config.address(device),'');
+ assert.equal(config.address({...device,mode:'adapt'}),'');
+}
+config.location={hostname:'192.168.2.1',protocol:'http:',origin:'http://192.168.2.1:8098'};
+config.lanEntry=true;
+assert.equal(config.address(device),device.url);
+assert.equal(config.address({...device,mode:'direct'}),device.url);
+assert.equal(config.address({...device,mode:'adapt'}),'');
+const sameHost={...device,url:'https://192.168.2.1/'};
+assert.equal(config.address(sameHost),'','other port may share login cookies');
+config.adaptiveProxyStatus='lan_http_ready';
+assert.equal(config.address(sameHost),'/p/router/');
+assert.equal(config.address({...device,mode:'adapt'}),'/p/router/');
+config.sharedProxyDisabled=true;
+assert.equal(config.address(device),device.url);
+assert.equal(config.address({...device,mode:'adapt'}),'');
+for(const url of ['https://public.test/','https://user@192.168.2.2','javascript:alert(1)','http://192.168.2.1:8098/']){
+ assert.equal(config.directAvailable({...device,url}),false);
+}
+config.lanEntry=false;
+assert.equal(config.address(device),'');
+console.log('three device routes and public-ingress isolation passed');

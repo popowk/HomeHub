@@ -8,7 +8,7 @@ func TestNoticeFormats(t *testing.T){
  n:=&Notifier{queue:make(chan Notice,1)};if !n.enqueue(v)||n.enqueue(v)||n.dropped!=1{t.Fatal("queue bound")}
  a.notifier=n
  <-n.queue
- s:=Service{"nas","NAS","http://192.168.2.5","direct","Network"}
+ s:=Service{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct", Group: "Network"}
  m:=monitorEntry{s,Probe{Error:"timeout"},time.Now().Format(time.RFC3339)}
  a.notifyTransition("nas",monitorEntry{},false,m)
  if len(n.queue)!=1{t.Fatal("missing outage")}

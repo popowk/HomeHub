@@ -111,7 +111,7 @@ func TestAdaptiveProxyAuthenticatedSeparateDevices(t *testing.T) {
 	iKuai, nas := upstream("ikuai", &ik), upstream("nas", &nasRequests)
 	defer iKuai.Close()
 	defer nas.Close()
-	a := &App{services: []Service{{"ikuai", "iKuai", iKuai.URL, adaptiveMode, ""}, {"nas", "NAS", nas.URL, adaptiveMode, ""}}, key: []byte("test-key"), origin: "https://hub", secure: true}
+	a := &App{services: []Service{{ID: "ikuai", Name: "iKuai", URL: iKuai.URL, Mode: adaptiveMode}, {ID: "nas", Name: "NAS", URL: nas.URL, Mode: adaptiveMode}}, key: []byte("test-key"), origin: "https://hub", secure: true}
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	a.addSession("fixture", until)
 	token := until.Format(time.RFC3339) + ".fixture"

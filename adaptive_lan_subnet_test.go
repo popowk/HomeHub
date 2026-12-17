@@ -63,7 +63,7 @@ func TestLANHTTPSubnetAllowsDirectAuthenticatedPortalLAN(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			subnet, _ := parseLANHTTPSubnet(c.subnet)
-			a := &App{services: []Service{{"nas", "Fixture", upstream.URL, adaptiveMode, ""}}, key: []byte("fixture"), origin: "http://" + home, lanHTTPAdaptSubnet: subnet}
+			a := &App{services: []Service{{ID: "nas", Name: "Fixture", URL: upstream.URL, Mode: adaptiveMode}}, key: []byte("fixture"), origin: "http://" + home, lanHTTPAdaptSubnet: subnet}
 			until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 			a.addSession("fixture", until)
 			token := until.Format(time.RFC3339) + ".fixture"

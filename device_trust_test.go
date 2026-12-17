@@ -2,7 +2,7 @@ package main
 import("context";"encoding/pem";"net/http";"net/http/httptest";"os";"path/filepath";"testing";"time";"strings";"encoding/json")
 func TestDeviceTrust(t *testing.T){
  upstream:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Write([]byte("ok"))}));defer upstream.Close()
- dir:=t.TempDir();s:=Service{"nas","NAS",upstream.URL,"strip",""}
+ dir:=t.TempDir();s:=Service{ID: "nas", Name: "NAS", URL: upstream.URL, Mode: "strip"}
  a:=&App{file:filepath.Join(dir,"services.json"),services:[]Service{s},key:[]byte("test-key")}
  if p:=a.probeDevice(context.Background(),s,false);p.Error!="tls_certificate"{t.Fatal(p)}
  if e:=os.MkdirAll(filepath.Join(dir,"upstream-ca"),0700);e!=nil{t.Fatal(e)}
