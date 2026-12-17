@@ -37,6 +37,8 @@ type Service struct {
  Mode string `json:"mode"`
  Group string `json:"group,omitempty"`
  TopNav string `json:"top_nav,omitempty"`
+ TLSPin string `json:"tls_pin,omitempty"`
+ TLSPinTarget string `json:"tls_pin_target,omitempty"`
 }
 type App struct {
  mu sync.RWMutex
@@ -94,6 +96,7 @@ func validate(ss []Service) error {
  for _,s:=range ss {
   if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120||len(s.Group)>60 {return errors.New("invalid or duplicate service ID/name")}
   seen[s.ID]=true
+  if !validDevicePin(s){return errors.New("设备证书指纹或绑定目标无效")}
   if s.TopNav!=""&&((s.Mode!=adaptiveMode&&s.Mode!="auto")||(s.TopNav!="on"&&s.TopNav!="off")){return errors.New("顶部导航仅支持网页代理或自动模式的开启或关闭选项")}
   if s.TopNav=="on"{navCount++;if navCount>maxDeviceTopNav{return errTopNavLimit}}
   u,e:=url.Parse(s.URL)
@@ -107,10 +110,14 @@ func validate(ss []Service) error {
  return nil
 }
 func (a *App) save(ss []Service) error {
+ a.mu.Lock();defer a.mu.Unlock()
+ if err:=a.preservePinsLocked(ss);err!=nil{return err}
+ return a.saveLocked(ss)
+}
+func (a *App) saveLocked(ss []Service) error {
  if err:=validate(ss);err!=nil{return err}
  if !a.withinTopNavLimit(ss){return errTopNavLimit}
  b,e:=json.MarshalIndent(ss,"","  ");if e!=nil{return e}
- a.mu.Lock();defer a.mu.Unlock()
  f,e:=os.CreateTemp(filepath.Dir(a.file),".config-");if e!=nil{return e}
  defer os.Remove(f.Name())
  if _,e=f.Write(b);e!=nil{f.Close();return e}
@@ -258,6 +265,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/lan-http":a.appLANHTTPSettings(w,r)
  case "/api/external-entry":a.externalEntrySettings(w,r)
  case "/api/resources":a.resources(w,r)
+ case "/api/device-pin":a.devicePinSettings(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
  case "/api/device-metrics/settings":a.deviceMetricsSettings(w,r)
  case "/api/notify/test":a.testNotification(w,r)
@@ -272,7 +280,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"device_top_nav":a.deviceTopNavSettingsLocked(r)});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
