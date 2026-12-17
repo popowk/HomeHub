@@ -46,6 +46,7 @@ type App struct {
  monitorGeneration uint64
  runtimeMu sync.RWMutex
  runtimeConfig RuntimeConfig
+ localLANHTTP lanHTTPSettings
  runtimeReady bool
  compatibilityMu sync.Mutex
  compatibility map[string]compatibilityEntry
@@ -248,6 +249,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/probe":a.probe(w,r)
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)
+ case "/api/lan-http":a.appLANHTTPSettings(w,r)
  case "/api/resources":a.resources(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
  case "/api/device-metrics/settings":a.deviceMetricsSettings(w,r)
@@ -306,6 +308,7 @@ func main(){
  srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
+ if err:=a.loadAppLAN();err!=nil{log.Print("HomeHub LAN HTTP settings ignored: invalid saved configuration")}
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
