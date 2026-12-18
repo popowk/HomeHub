@@ -146,6 +146,8 @@ func device404RouteClass(id, path string) string {
 		}
 	case "nas":
 		switch {
+		case knownDSMFileIcon(path):
+			return "device_file_icon"
 		case route404Under(path, "/webapi"):
 			return "device_api"
 		case route404Under(path, "/webman"):
@@ -178,10 +180,19 @@ func device404RouteClass(id, path string) string {
 			return "device_api"
 		}
 	case "qbit":
-		switch {
-		case path == "/api/v2/auth/login":
+		switch path {
+		case "/api/v2/auth/login":
 			return "device_login"
-		case route404Under(path, "/api/v2"):
+		case "/api/v2/sync/maindata":
+			return "device_torrent_sync"
+		// The installed WebUI's Properties panel loads these paths relative
+		// to its mount. Classify only the observed routes, not arbitrary JS.
+		case "/views/properties.html", "/views/propertiesToolbar.html",
+			"/scripts/prop-general.js", "/scripts/prop-files.js", "/scripts/prop-trackers.js",
+			"/scripts/prop-peers.js", "/scripts/prop-webseeds.js":
+			return "device_torrent_properties"
+		}
+		if route404Under(path, "/api/v2") {
 			return "device_api"
 		}
 	}
