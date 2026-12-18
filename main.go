@@ -66,6 +66,7 @@ type App struct {
  file string
  password [32]byte
  storedPassword *PasswordRecord
+ standaloneWebPassword bool
  key []byte
  secure bool
  lanHTTPAdaptClients map[netip.Addr]struct{}
@@ -202,8 +203,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
 
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
-   allowNav:=!noTransform(resp.Header)
-   resp.Header.Set("Cache-Control","no-store")
+   allowTransform:=!noTransform(resp.Header)
+   if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
    loc:=resp.Header.Get("Location")
    if loc!=""{
     u,e:=rewriteLocation(loc,target,resp.Request.URL,base,s.Mode);if e!=nil{return e}
@@ -216,9 +217,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
-   if adaptiveDeviceMode(s.Mode){
-    var nav *deviceTopNav
-    if allowNav{nav=a.buildDeviceTopNav(r,s)}
+   if adaptiveDeviceMode(s.Mode)&&allowTransform{
+    nav:=a.buildDeviceTopNav(r,s)
     if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
     if nav!=nil{if !nav.added{detail+=";top_nav=skipped"}else if nav.guarded{detail+=";top_nav=guarded"}else{detail+=";top_nav=added"}}
    }
@@ -319,6 +319,7 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a.standaloneWebPassword=standalonePasswordEnabled(os.Getenv("HOMEHUB_STANDALONE"),os.Getenv("HOMEHUB_LOOPBACK_HTTP"))
  if nav,ok:=parseDeviceTopNav(os.Getenv(deviceTopNavEnv));ok{a.deviceTopNav=nav}else{log.Print("HomeHub top navigation disabled: invalid device list")}
  clients,clientErr:=parseLANHTTPClients(os.Getenv(lanHTTPClientEnv))
  if clientErr!=nil{a.lanHTTPClientConfigInvalid=true;log.Print("HomeHub LAN HTTP client list disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}

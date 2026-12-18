@@ -48,7 +48,9 @@ func proxyCookiePath(base,mode,p string)string{
 func rewriteLocation(raw string,target,requestURL *url.URL,base,mode string)(string,error){
  u,e:=url.Parse(raw);if e!=nil{return "",errors.New("invalid redirect")}
  resolved:=requestURL.ResolveReference(u)
- if !strings.EqualFold(resolved.Host,target.Host)||!strings.EqualFold(resolved.Scheme,target.Scheme)||resolved.User!=nil{
+ same:=strings.EqualFold(resolved.Host,target.Host)&&strings.EqualFold(resolved.Scheme,target.Scheme)&&resolved.User==nil
+ if adaptiveDeviceMode(mode){same=sameAdaptiveDeviceOrigin(resolved,target)}
+ if !same{
   return "",errors.New("external redirect denied")
  }
  if strings.Contains(resolved.Path,"\\")||strings.ContainsRune(resolved.Path,0){return "",errors.New("invalid redirect path")}

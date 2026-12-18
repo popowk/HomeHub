@@ -19,12 +19,48 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 .service-edit details>label{margin:8px 0}.service-edit label[hidden]{display:none}.service-edit .nav-status{font-size:12px;color:var(--muted);line-height:1.5}
 #devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice{overflow-wrap:anywhere}#pinMessage{color:var(--bad)}
 #lanHTTPSettings{width:min(460px,94vw)}#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}#lanHTTPSettings p{line-height:1.55}#appLANHint,#appLANCode{color:var(--muted)}#appLANCode{font-size:12px;overflow-wrap:anywhere}.tile-actions .setup-proxy{flex-basis:100%}
+#settingsMenu{width:min(540px,calc(100vw - 28px))}.settings-section{border-top:1px solid var(--line);margin:12px 0 0;padding:4px 0}.settings-section>summary{cursor:pointer;font-weight:600;padding:10px 2px;color:var(--ink)}.settings-section>p:empty{display:none}.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.password-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.password-fields label{display:grid;gap:5px;color:var(--ink)}.password-fields input{width:100%}.password-fields .wide{grid-column:1/-1}#changePassword{background:var(--soft);color:var(--accent)}.settings-foot{display:flex;justify-content:flex-end;margin-bottom:0}@media(max-width:540px){.password-fields{grid-template-columns:1fr}}
 </style></head><body>
-<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="runtimeSettings" hidden>运行设置</button><button id="security" hidden>安全设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
+<header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <nav id="tabs" aria-label="设备导航"></nav><div class="bar is-overview"><span id="address">统一管理中心</span><button id="probe">测试连接</button><button id="reload">刷新</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><details id="moreMenu"><summary>更多 ▾</summary><div class="more-actions"><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button></div></details></div>
 <main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div><button id="overviewManage" disabled>管理设备</button></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="cards"></div></section></main>
-<dialog id="settingsMenu"><h2>设置</h2><div class="settings-menu"><button id="menuServices"><strong>设备管理</strong></button><button id="menuRuntime"><strong>运行设置</strong></button><button id="menuSecurity"><strong>登录与安全</strong></button><button id="menuNetwork"><strong>更新加速</strong></button><button id="menuMetrics"><strong>资源监控</strong></button></div><p><button id="closeSettings">关闭</button></p></dialog>
+<dialog id="settingsMenu" aria-labelledby="settingsTitle">
+ <h2 id="settingsTitle">设置</h2>
+ <div class="settings-menu"><button id="menuServices" type="button">设备管理</button><button id="menuRuntime" type="button">运行与监控</button></div>
+ <details id="passwordDetails" class="settings-section">
+  <summary>修改登录密码</summary>
+  <p id="passwordAvailability" role="status"></p>
+  <form id="passwordForm" action="/api/security/password" method="post" aria-describedby="passwordImpact" hidden>
+   <div class="password-fields">
+    <label class="wide">当前密码<input id="currentPassword" type="password" autocomplete="current-password" required></label>
+    <label>新密码<input id="nextPassword" type="password" autocomplete="new-password" required></label>
+    <label>确认新密码<input id="confirmPassword" type="password" autocomplete="new-password" required></label>
+    <label id="passwordOTPRow" class="wide" hidden>动态验证码<input id="passwordOTP" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled></label>
+   </div>
+   <p id="passwordImpact">保存后，所有设备都需用新密码重新登录 HomeHub。</p>
+   <button id="changePassword" type="submit">保存新密码</button>
+  </form>
+  <p id="passwordMessage" role="status"></p><a id="passwordSignIn" class="action" href="/login?reason=session" hidden>重新登录</a>
+ </details>
+ <details id="advancedSettings" class="settings-section">
+  <summary>访问与会话</summary><p id="securitySummary" role="status"></p>
+  <button id="appLANManage" type="button">局域网网页代理</button>
+  <details id="externalEntryDetails" class="settings-section">
+   <summary>HTTPS 外部入口</summary><p id="externalEntryStatus" role="status"></p>
+   <div id="externalEntryFields" hidden>
+    <p>通过反向代理访问时，填写浏览器地址及反代的源 IP。两项留空可关闭；变更后需重新登录。</p>
+    <p><label>外部入口 <input id="externalEntryURL" type="url" placeholder="https://home.example.com"></label></p>
+    <p><label>反代连接 HomeHub 的源 IP <input id="externalEntryPeer" placeholder="反代机器的局域网 IP"></label></p>
+    <p><label>登录密码 <input id="externalEntryPassword" type="password" autocomplete="current-password"></label></p>
+    <p id="externalEntryOTPRow" hidden><label>动态验证码 <input id="externalEntryOTP" inputmode="numeric" autocomplete="one-time-code"></label></p>
+    <button id="externalEntrySave" type="button">保存外部入口</button><p id="externalEntryMessage" role="status"></p>
+   </div>
+  </details>
+  <div class="settings-actions"><button id="logoutAll" type="button">注销所有会话</button></div>
+ </details>
+ <p class="settings-foot"><button id="closeSettings" type="button">关闭</button></p>
+</dialog>
 <dialog id="devicePinDialog">
  <h2 id="pinHeading">恢复默认验证</h2><p id="pinDevice"></p><p id="pinHelp"></p>
  <p><label>HomeHub 管理密码<input id="pinPassword" type="password" autocomplete="off"></label>
@@ -34,7 +70,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 </dialog>
 <dialog id="editor"><h2>设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
-<dialog id="metricsDialog"><h2>资源监控</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
+<dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
  <div id="appLANFields" hidden>
@@ -52,8 +88,14 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
  <p id="appLANCode" hidden></p>
  <div class="diagactions"><a id="appLANEntry" class="action" hidden>打开局域网入口</a><button id="appLANSave" hidden>保存</button><button id="appLANClose">关闭</button></div>
 </dialog>
-<dialog id="runtimeDialog"><h2>运行设置</h2><label><input id="monitorEnabled" type="checkbox"> 服务监控</label><p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p><label><input id="verboseProxy" type="checkbox"> 详细日志</label><p id="runtimeMessage" role="status"></p><button id="appLANManage">局域网网页代理</button><p id="notifySummary"></p><button id="testNotify" hidden>发送测试通知</button><div class="diagactions"><button id="runtimeSave">保存</button><button id="runtimeClose">关闭</button></div></dialog>
-<dialog id="securityDialog"><h2>登录与安全</h2><p id="securitySummary" role="status">读取中…</p><details class="help"><summary>安全说明</summary><p>密码非空即可，公网请使用强密码。可在 HTTPS 模式下设置 HOMEHUB_TOTP_SECRET（Base32）启用双重认证。注销所有会话会取消 HomeHub 代理请求，不影响设备独立登录。</p></details><details id="externalEntryDetails" hidden><summary>HTTPS 外部入口</summary><p>仅接受通过登记反代访问的这个 HTTPS 域名及端口。保存后需要重新登录。</p><p><label>外部入口 <input id="externalEntryURL" type="url" placeholder="https://home.example.com"></label></p><p><label>反代连接 HomeHub 的源 IP <input id="externalEntryPeer" placeholder="反代机器的局域网 IP"></label></p><p><label>登录密码 <input id="externalEntryPassword" type="password" autocomplete="current-password"></label></p><p id="externalEntryOTPRow" hidden><label>动态验证码 <input id="externalEntryOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="externalEntrySave">保存外部入口</button><p id="externalEntryMessage" role="status"></p></details><details id="passwordDetails" hidden><summary>修改登录密码</summary><p><label>当前密码 <input id="currentPassword" type="password" autocomplete="current-password"></label></p><p><label>新密码 <input id="nextPassword" type="password" autocomplete="new-password"></label></p><p id="passwordOTPRow" hidden><label>动态验证码 <input id="passwordOTP" inputmode="numeric" autocomplete="one-time-code"></label></p><button id="changePassword">保存密码</button><p id="passwordMessage" role="status"></p></details><div class="diagactions"><button id="logoutAll">注销所有会话</button><button id="securityClose">关闭</button></div></dialog>
+<dialog id="runtimeDialog" aria-labelledby="runtimeTitle">
+ <h2 id="runtimeTitle">运行与监控</h2>
+ <label><input id="monitorEnabled" type="checkbox"> 定时检测设备</label>
+ <p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p>
+ <div class="settings-actions"><button id="menuMetrics" type="button">设备资源指标</button></div>
+ <details id="notifyDetails" class="settings-section"><summary>通知渠道</summary><p id="notifySummary" role="status"></p><button id="testNotify" hidden>发送测试通知</button></details>
+ <p id="runtimeMessage" role="status"></p><div class="diagactions"><button id="runtimeSave">保存监控设置</button><button id="runtimeClose">关闭</button></div>
+</dialog>
 <dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><button id="logsClear">清理日志</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部服务</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="networkSettings">下载加速设置</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><p id="updateStage" role="status"></p><details class="help"><summary>运行详情</summary><pre id="diagData" class="diagpre"></pre></details><details class="help"><summary>导出说明</summary><p>诊断已过滤密码、Cookie、请求正文和内网地址，但服务 ID 可能识别设备，分享前请检查。</p></details></dialog>
 <dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
@@ -375,6 +417,7 @@ async function fetchJSON(path,options){
    recordBrowser('api_error','','http',r.status);
    const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};
    const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;
+   if(path==='/api/security/password')e.passwordReason=r.headers.get('X-HomeHub-Password-Reason');
    if(path==='/api/lan-http'){
     e.lanReason=r.headers.get('X-HomeHub-LAN-Reason')||r.headers.get('X-HomeHub-Auth-Reason');
     if(r.status===400&&e.lanReason&&r.headers.get('Content-Type')?.includes('application/json')){
@@ -404,8 +447,16 @@ setInterval(refreshStatus,30000);document.addEventListener('visibilitychange',()
 async function refreshDeviceMetrics(){try{deviceMetricsMap=await fetchJSON('/api/device-metrics');for(const node of document.querySelectorAll('[data-metrics-id]')){const d=deviceMetricsMap[node.dataset.metricsId];if(!d){node.textContent='';continue}if(d.state!=='ok'){const states={pending:'等待设备指标采集',unsupported:'设备未返回支持的指标',invalid_response:'指标响应异常或过大',tls_certificate:'指标证书校验失败',timeout:'指标采集超时',http_error:'指标 HTTP 请求失败',unreachable:'指标端点无法连接'};node.textContent=states[d.state]||'设备指标暂不可用';continue}const values=[];if(typeof d.cpu_percent==='number')values.push('CPU '+d.cpu_percent.toFixed(1)+'%');if(d.memory_total_bytes>0&&typeof d.memory_available_bytes==='number')values.push('内存 '+(100*(1-d.memory_available_bytes/d.memory_total_bytes)).toFixed(1)+'%');if(d.root_size_bytes>0&&typeof d.root_available_bytes==='number')values.push('根分区 '+(100*(1-d.root_available_bytes/d.root_size_bytes)).toFixed(1)+'%');if(typeof d.load_1==='number')values.push('负载 '+d.load_1.toFixed(2));node.textContent=values.join(' · ')||'指标在线'}}catch(e){for(const node of document.querySelectorAll('[data-metrics-id]'))node.textContent=''}}
 function mib(n){return typeof n==='number'?(n/1048576).toFixed(1)+' MiB':'—'}
 async function refreshResources(){try{const d=await fetchJSON('/api/resources');$('resourceSummary').textContent='进程内存 '+mib(d.process_rss_bytes)+' · 容器内存 '+mib(d.container_memory_bytes)+' · 数据盘剩余 '+(typeof d.data_filesystem_free_bytes==='number'?(d.data_filesystem_free_bytes/1073741824).toFixed(1)+' GiB':'—')}catch(e){$('resourceSummary').textContent='资源状态暂不可用'}}
-$('runtimeSettings').onclick=async()=>{$('runtimeDialog').showModal();$('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;try{const d=await fetchJSON('/api/runtime');$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('verboseProxy').checked=d.verbose_proxy;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}};
-$('runtimeSettings').addEventListener('click',async()=>{try{const d=await fetchJSON('/api/diagnostics');const n=d.report.notification;$('notifySummary').textContent=n?.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 排队 '+n.queued+(n.durable?' · 持久化补发已启用':''):'Webhook 未启用';$('testNotify').hidden=!n?.enabled}catch(e){$('notifySummary').textContent='通知状态暂不可用'}});
+$('menuRuntime').onclick=async()=>{
+ const dialog=$('runtimeDialog');dialog.showModal();$('notifyDetails').open=false;
+ $('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;
+ try{const d=await fetchJSON('/api/runtime');if(!dialog.open)return;$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('monitorSeconds').disabled=!d.monitor_enabled;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}
+};
+$('monitorEnabled').onchange=()=>{$('monitorSeconds').disabled=!$('monitorEnabled').checked};
+$('notifyDetails').ontoggle=async()=>{
+ if(!$('notifyDetails').open)return;$('notifySummary').textContent='读取中…';$('testNotify').hidden=true;
+ try{const d=await fetchJSON('/api/diagnostics');const n=d.report.notification;$('notifySummary').textContent=n?.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 排队 '+n.queued+(n.durable?' · 持久化补发已启用':''):'Webhook 未启用';$('testNotify').hidden=!n?.enabled}catch(e){$('notifySummary').textContent='通知状态暂不可用'}
+};
 $('testNotify').onclick=async()=>{try{await fetchJSON('/api/notify/test',{method:'POST'});$('notifySummary').textContent='测试通知已入队，发送结果见诊断日志'}catch(e){$('notifySummary').textContent=e.message}};
 let lanSetupSequence=0,lanSetupTarget=null,lanSetupDisableOnly=false;
 const lanSetupMessages={
@@ -518,7 +569,16 @@ $('appLANSave').onclick=async()=>{
  finally{clearLANSecrets();$('appLANSave').disabled=lanSetupDisableOnly&&$('appLANEnabled').checked;$('appLANClose').disabled=false}
 };
 $('runtimeClose').onclick=()=>$('runtimeDialog').close();
-$('runtimeSave').onclick=async()=>{const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}$('runtimeSave').disabled=true;try{await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({monitor_enabled:$('monitorEnabled').checked,monitor_seconds:n,verbose_proxy:$('verboseProxy').checked})});captureEnabled=$('verboseProxy').checked;$('logCapture').checked=captureEnabled;if(captureEnabled)recordBrowser('capture','','enabled');else browserQueue=[];$('runtimeDialog').close();refreshStatus()}catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}};
+$('runtimeSave').onclick=async()=>{
+ const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}
+ const enabled=$('monitorEnabled').checked;$('runtimeSave').disabled=true;
+ try{
+  // The detailed-log switch lives in Logs. Preserve its latest server value.
+  const d=await fetchJSON('/api/runtime');
+  await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,monitor_enabled:enabled,monitor_seconds:n})});
+  $('runtimeDialog').close();refreshStatus()
+ }catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}
+};
 async function refreshDiag(){try{const d=await fetchJSON('/api/diagnostics');$('diagData').textContent=JSON.stringify({运行状态:d.report,最近事件:d.events.slice(-40).reverse()},null,2);$('applyUpdate').hidden=!d.report.update.manual_update_supported;const u=d.report.update;const labels={checking:'检查版本',verifying:'获取官方校验值',downloading:'下载新版',installing:'安装新版',updated:'更新成功',no_update:'已是最新',download_failed:'下载失败',metadata_failed:'版本查询失败',rolled_back:'已回滚',watchdog_rollback:'运行异常已回滚',rejected:'该版本已被拒绝'};const route={proxy:'代理',mirror:'镜像',official:'官方直连'};$('updateStage').textContent='更新状态：'+(labels[u.last_state]||u.last_state||'等待检查')+(u.last_version?' · '+u.last_version:'')+(u.network?.last_route?' · '+(route[u.network.last_route]||u.network.last_route):'')}catch(e){$('diagData').textContent=e.message}}
 $('diagnostics').onclick=()=>{$('diag').showModal();$('updateResult').textContent='';refreshDiag()};
 $('diagClose').onclick=()=>$('diag').close();$('diagRefresh').onclick=refreshDiag;
@@ -572,17 +632,38 @@ function showProbeAdvice(d,s){
  if(offerIKuai(s,d))root.append(ikuaiButton(s))
 }
 $('probeClose').onclick=()=>$('probeDialog').close();
-$('security').onclick=async()=>{$('securityDialog').showModal();$('securitySummary').textContent='读取中…';try{const d=await fetchJSON('/api/security');$('securitySummary').textContent='双重认证：'+(d.totp_enabled?'已启用':'未启用（可选）')+' · 有效会话：'+d.active_sessions+' · 有效期：'+d.session_lifetime_hours+'小时'+(d.web_password_supported?'':' · 网页改密码需新版容器')+(d.persistent_sessions?' · 重启保留会话':' · 重启需重新登录');$('passwordDetails').hidden=!d.web_password_supported;$('passwordOTPRow').hidden=!d.totp_enabled}catch(e){$('securitySummary').textContent=e.message}};
-function clearPasswordFields(){for(const id of ['currentPassword','nextPassword','passwordOTP'])$(id).value='';$('passwordMessage').textContent=''}
-$('securityDialog').addEventListener('close',clearPasswordFields);
-$('security').addEventListener('click',async()=>{
- $('externalEntryDetails').hidden=true;$('externalEntryPassword').value='';$('externalEntryOTP').value='';
+let settingsView=0,externalView=0,passwordSaving=false;
+function clearPasswordFields(){for(const id of ['currentPassword','nextPassword','confirmPassword','passwordOTP'])$(id).value='';$('confirmPassword').setCustomValidity('')}
+function clearEntrySecrets(){$('externalEntryPassword').value='';$('externalEntryOTP').value=''}
+function resetEntry(){externalView++;clearEntrySecrets();$('externalEntryFields').hidden=true;$('externalEntryDetails').open=false;$('externalEntryMessage').textContent='';$('externalEntryStatus').textContent=''}
+function settingsCurrent(view){return view===settingsView&&$('settingsMenu').open}
+async function openSettings(){
+ const view=++settingsView;clearPasswordFields();resetEntry();$('passwordDetails').open=false;$('advancedSettings').open=false;
+ $('passwordForm').hidden=true;$('passwordSignIn').hidden=true;$('passwordMessage').textContent='';
+ $('passwordAvailability').textContent='正在读取登录设置…';$('securitySummary').textContent='正在读取会话状态…';
+ $('settingsMenu').showModal();
  try{
-  const d=await fetchJSON('/api/external-entry');
+  const d=await fetchJSON('/api/security');if(!settingsCurrent(view))return;
+  if(typeof d.web_password_supported!=='boolean'||typeof d.totp_enabled!=='boolean')throw Error('登录设置不可用，请重新打开设置。');
+  $('securitySummary').textContent='双重认证：'+(d.totp_enabled?'已启用':'未启用')+' · 有效会话：'+d.active_sessions+' · 有效期：'+d.session_lifetime_hours+' 小时'+(d.persistent_sessions?' · 重启保留会话':' · 重启需重新登录');
+  $('passwordOTPRow').hidden=!d.totp_enabled;$('passwordOTP').disabled=!d.totp_enabled;$('passwordOTP').required=d.totp_enabled;
+  $('passwordAvailability').textContent=d.web_password_supported?'':'当前部署不支持网页改密。请升级 HomeHub 和对应的启动程序。';
+  $('passwordForm').hidden=!d.web_password_supported;
+ }catch(e){if(settingsCurrent(view)){$('passwordAvailability').textContent=e.message;$('securitySummary').textContent=e.message;$('passwordSignIn').hidden=e.status!==401}}
+}
+$('settingsMenu').addEventListener('close',()=>{settingsView++;clearPasswordFields();resetEntry()});
+$('passwordDetails').ontoggle=()=>{if(!$('passwordDetails').open)clearPasswordFields()};
+$('advancedSettings').ontoggle=()=>{if(!$('advancedSettings').open)resetEntry()};
+$('externalEntryDetails').ontoggle=async()=>{
+ const seq=++externalView;clearEntrySecrets();$('externalEntryFields').hidden=true;
+ if(!$('externalEntryDetails').open)return;
+ const view=settingsView;$('externalEntryStatus').textContent='正在读取外部入口…';
+ try{
+  const d=await fetchJSON('/api/external-entry');if(!settingsCurrent(view)||seq!==externalView||!$('externalEntryDetails').open)return;
   $('externalEntryURL').value=d.settings.origin||'';$('externalEntryPeer').value=d.settings.proxy_ip||'';
-  $('externalEntryOTPRow').hidden=!d.totp_required;$('externalEntryMessage').textContent='';$('externalEntryDetails').hidden=false
- }catch{}
-});
+  $('externalEntryOTPRow').hidden=!d.totp_required;$('externalEntryMessage').textContent='';$('externalEntryStatus').textContent='';$('externalEntryFields').hidden=false
+ }catch(e){if(settingsCurrent(view)&&seq===externalView)$('externalEntryStatus').textContent=e.message}
+};
 $('externalEntrySave').onclick=async()=>{
  const origin=$('externalEntryURL').value.trim(),proxy_ip=$('externalEntryPeer').value.trim();
  const password=$('externalEntryPassword').value,otp=$('externalEntryOTP').value;
@@ -595,9 +676,31 @@ $('externalEntrySave').onclick=async()=>{
  }catch(e){$('externalEntryMessage').textContent=e.message}
  finally{$('externalEntryPassword').value='';$('externalEntryOTP').value='';$('externalEntrySave').disabled=false}
 };
-$('securityClose').onclick=()=>$('securityDialog').close();
-$('changePassword').onclick=async()=>{const b=$('changePassword');if(!$('nextPassword').value){$('passwordMessage').textContent='新密码不能为空';return}if(!confirm('保存新密码并注销所有设备？'))return;b.disabled=true;try{await fetchJSON('/api/security/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:$('currentPassword').value,next:$('nextPassword').value,otp:$('passwordOTP').value})});clearPasswordFields();location.href='/login'}catch(e){$('passwordMessage').textContent='修改失败：'+e.message;$('currentPassword').value='';$('passwordOTP').value=''}finally{b.disabled=false}};
-
+$('openSettings').onclick=openSettings;
+$('closeSettings').onclick=()=>$('settingsMenu').close();
+$('settingsMenu').oncancel=e=>{if(passwordSaving)e.preventDefault()};
+for(const id of ['nextPassword','confirmPassword'])$(id).oninput=()=>{$('confirmPassword').setCustomValidity('');$('passwordMessage').textContent=''};
+$('passwordForm').onsubmit=async e=>{
+ e.preventDefault();const form=$('passwordForm'),button=$('changePassword'),msg=$('passwordMessage');
+ if(form.hidden||passwordSaving||!form.reportValidity())return;
+ if($('nextPassword').value!==$('confirmPassword').value){$('confirmPassword').setCustomValidity('两次输入的新密码不一致。');$('confirmPassword').reportValidity();msg.textContent='两次输入的新密码不一致。';return}
+ const view=settingsView;passwordSaving=true;button.disabled=true;$('closeSettings').disabled=true;form.setAttribute('aria-busy','true');msg.textContent='正在保存…';
+ try{
+  await fetchJSON('/api/security/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:$('currentPassword').value,next:$('nextPassword').value,otp:$('passwordOTP').disabled?'':$('passwordOTP').value})});
+  clearPasswordFields();location.replace('/login');
+ }catch(err){
+  if(!settingsCurrent(view))return;
+  $('currentPassword').value='';$('passwordOTP').value='';
+  if(err.passwordReason==='changed_storage_warning'){
+   clearPasswordFields();form.hidden=true;$('passwordSignIn').hidden=false;msg.textContent='新密码已生效，但会话状态未能写入磁盘。请用新密码重新登录并检查数据目录。'
+  }else if(err.passwordReason==='invalid_credentials'){msg.textContent=$('passwordOTP').disabled?'当前密码不正确。':'当前密码或动态验证码不正确。';$('currentPassword').focus()}
+  else if(err.status===401){clearPasswordFields();form.hidden=true;$('passwordSignIn').hidden=false;msg.textContent='登录已失效，请重新登录。'}
+  else if(err.status===409){clearPasswordFields();form.hidden=true;msg.textContent='当前部署尚不支持网页改密。'}
+  else if(err.passwordReason==='new_password_too_long'){msg.textContent='新密码过长，请缩短后重试。';$('nextPassword').focus()}
+  else if(err.status===429){msg.textContent='尝试过于频繁，请稍后重试。'}
+  else{msg.textContent='未能确认改密结果：'+err.message+'。'}
+ }finally{passwordSaving=false;button.disabled=false;$('closeSettings').disabled=false;form.removeAttribute('aria-busy')}
+};
 $('logoutAll').onclick=async()=>{if(!confirm('注销所有设备上的 HomeHub 登录？'))return;try{await fetchJSON('/api/security/logout-all',{method:'POST'});location.href='/login'}catch(e){$('securitySummary').textContent=e.message}};
 
 $('remote').onclick=()=>{const s=services.find(x=>x.id===active);if(!s)return;$('remoteTarget').value=s.url;const g=$('remoteGateway');g.replaceChildren();for(const b of services.filter(x=>x.mode==='browser'&&canFrame(x))){const o=document.createElement('option');o.value=b.id;o.textContent=b.name;g.append(o)}$('remoteNotice').textContent='';$('remoteDialog').showModal()};
@@ -608,12 +711,10 @@ $('closeRemote').onclick=()=>$('remoteDialog').close();
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen()}else{await document.documentElement.requestFullscreen()}}catch(e){$('address').textContent='浏览器不支持当前全屏操作'}};
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'退出全屏':'全屏'});
 
-$('openSettings').onclick=()=>$('settingsMenu').showModal();
-$('closeSettings').onclick=()=>$('settingsMenu').close();
-$('menuMetrics').onclick=async()=>{$('settingsMenu').close();$('metricsDialog').showModal();$('metricsRows').replaceChildren();$('metricsMessage').textContent='读取中…';$('metricsSave').disabled=true;try{const d=await fetchJSON('/api/device-metrics/settings');for(const s of services){const row=document.createElement('div');row.className='service-edit';const label=document.createElement('label');label.className='wide';label.textContent=s.name;const input=document.createElement('input');input.dataset.metricService=s.id;input.placeholder='http://设备内网IP:9100/metrics';input.value=d[s.id]||'';label.append(input);row.append(label);$('metricsRows').append(row)}$('metricsMessage').textContent=services.length?'':'请先添加服务';$('metricsSave').disabled=false}catch(e){$('metricsMessage').textContent=e.message}};
+$('menuMetrics').onclick=async()=>{$('metricsDialog').showModal();$('metricsRows').replaceChildren();$('metricsMessage').textContent='读取中…';$('metricsSave').disabled=true;try{const d=await fetchJSON('/api/device-metrics/settings');for(const s of services){const row=document.createElement('div');row.className='service-edit';const label=document.createElement('label');label.className='wide';label.textContent=s.name;const input=document.createElement('input');input.dataset.metricService=s.id;input.placeholder='http://设备内网IP:9100/metrics';input.value=d[s.id]||'';label.append(input);row.append(label);$('metricsRows').append(row)}$('metricsMessage').textContent=services.length?'':'请先添加服务';$('metricsSave').disabled=false}catch(e){$('metricsMessage').textContent=e.message}};
 $('metricsClose').onclick=()=>$('metricsDialog').close();
 $('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>8){$('metricsMessage').textContent='最多8个设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(targets)});$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};
-for(const [from,to] of [['menuServices','settings'],['menuRuntime','runtimeSettings'],['menuSecurity','security'],['menuNetwork','networkSettings']]){$(from).onclick=()=>{$('settingsMenu').close();$(to).click()}}
+$('menuServices').onclick=()=>$('settings').click();
 load();
 
 let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logsClearing=false,logEvents=[],captureStatusLoaded=false;

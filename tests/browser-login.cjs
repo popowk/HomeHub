@@ -5,6 +5,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
  for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
   const browser=await engine.launch({headless:true});
   try{
+   await require('./settings-ui.cjs')(browser);
    const context=await browser.newContext();
    const page=await context.newPage();
    let formOrigin;

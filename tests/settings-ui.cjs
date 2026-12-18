@@ -1,0 +1,117 @@
+// Isolated control-panel fixture; no LAN, real account, or update request.
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+
+async function checkSettings(browser){
+ const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
+ const page=await ctx.newPage();page.setDefaultTimeout(5000);
+ const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
+ let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
+ let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
+ await ctx.route('**/*',async route=>{
+  const request=route.request(),u=new URL(request.url()),method=request.method();
+  assert.equal(u.origin,origin,'fixture must not contact any other origin');
+  if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  if(u.pathname==='/login')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<title>登录</title>登录'});
+  if(u.pathname==='/api/security/password'){
+   assert.equal(method,'POST');assert.equal(u.search,'');assert.match(request.headers()['content-type'],/application\/json/);
+   writes.push(request.postDataJSON());
+   if(reply==='ok')return route.fulfill({json:{}});
+   const status=reply==='changed_storage_warning'?500:reply==='unsupported'?409:reply==='limited'?429:reply==='new_password_too_long'?400:401;
+   const code=['changed_storage_warning','invalid_credentials','new_password_too_long'].includes(reply)?reply:'';
+   return route.fulfill({status,headers:code?{'X-HomeHub-Password-Reason':code}:{},body:'fixture-only'});
+  }
+  if(u.pathname==='/api/security')return route.fulfill({status:securityStatus,json:{web_password_supported:supported,totp_enabled:totp,active_sessions:2,session_lifetime_hours:12,persistent_sessions:true}});
+  if(u.pathname==='/api/runtime'){
+   if(method==='POST')runtime=request.postDataJSON();
+   return route.fulfill({json:runtime});
+  }
+  if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
+  const responses={'/api/config':{version:'fixture',services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
+   '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
+   '/api/resources':{},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
+  if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});
+  return route.fulfill({status:404,body:'unknown fixture path'});
+ });
+ const atSettings=async()=>{await page.getByRole('button',{name:'设置',exact:true}).click();await page.locator('#settingsMenu').waitFor()};
+ const showPass=async()=>{await page.getByText('修改登录密码',{exact:true}).click()};
+ const fill=async (repeat='fixture-new',otp='123456')=>{
+  await page.getByLabel('当前密码',{exact:true}).fill('fixture-old');
+  await page.getByLabel('新密码',{exact:true}).fill('fixture-new');
+  await page.getByLabel('确认新密码',{exact:true}).fill(repeat);
+  if(totp)await page.locator('#passwordOTP').fill(otp);
+ };
+ const save=()=>page.getByRole('button',{name:'保存新密码'}).click();
+ try{
+  await page.goto(origin);await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
+  assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');
+  assert.equal(await page.locator('#passwordOTP').isVisible(),true);
+  assert.equal(await page.getByText('保存后，所有设备都需用新密码重新登录 HomeHub。').isVisible(),true);
+  await fill('different');await save();
+  await page.locator('#passwordMessage').filter({hasText:'不一致'}).waitFor();assert.equal(writes.length,0);
+  await fill('fixture-new','12');await save();assert.equal(writes.length,0,'invalid OTP never sent');
+  await fill();await save();
+  await page.locator('#passwordMessage').filter({hasText:'当前密码或动态验证码不正确'}).waitFor();
+  assert.deepEqual(writes[0],{current:'fixture-old',next:'fixture-new',otp:'123456'});
+  assert.equal(await page.locator('#currentPassword').inputValue(),'');
+  assert.equal(await page.locator('#passwordOTP').inputValue(),'');
+  assert.equal(await page.locator('#passwordSignIn').isVisible(),false);
+  reply='new_password_too_long';await fill();await save();await page.locator('#passwordMessage').filter({hasText:'新密码过长'}).waitFor();
+  reply='limited';await fill();await save();await page.locator('#passwordMessage').filter({hasText:'过于频繁'}).waitFor();
+  // Closing a disclosure or settings must not leave any passwords in the DOM.
+  await showPass();await page.waitForFunction(()=>document.querySelector('#nextPassword').value==='');
+  await showPass();await fill();await page.locator('#closeSettings').click();
+  await page.waitForFunction(()=>['currentPassword','nextPassword','confirmPassword','passwordOTP'].every(id=>!document.getElementById(id).value));
+  // A previous capable response must not allow sends on an unsupported deployment.
+  supported=false;await atSettings();await showPass();
+  await page.locator('#passwordAvailability').filter({hasText:'不支持网页改密'}).waitFor();
+  assert.equal(await page.locator('#passwordForm').isVisible(),false);
+  await page.locator('#closeSettings').click();supported=true;totp=false;
+  await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
+  assert.equal(await page.locator('#passwordOTP').isEnabled(),false);
+  reply='changed_storage_warning';await fill();await save();
+  await page.locator('#passwordMessage').filter({hasText:'新密码已生效'}).waitFor();
+  assert.equal(await page.locator('#passwordForm').isVisible(),false);assert.equal(await page.locator('#passwordSignIn').isVisible(),true);
+  assert.equal(writes.at(-1).otp,'');
+  await page.locator('#closeSettings').click();await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
+  reply='expired';await fill();await save();
+  await page.locator('#passwordMessage').filter({hasText:'登录已失效'}).waitFor();
+  assert.equal(await page.locator('#passwordSignIn').isVisible(),true);
+  await page.locator('#closeSettings').click();securityStatus=503;await atSettings();await showPass();
+  await page.locator('#passwordAvailability').filter({hasText:'服务暂不可用'}).waitFor();
+  assert.equal(await page.locator('#passwordForm').isVisible(),false);
+  await page.locator('#closeSettings').click();securityStatus=200;
+
+  // Keep a single log-capture switch, retain advanced controls, and return to
+  // the same settings page without discarding monitor changes when viewing metrics.
+  await atSettings();await page.getByRole('button',{name:'运行与监控',exact:true}).click();
+  await page.locator('#runtimeSave:not([disabled])').waitFor();
+  await page.getByLabel('定时检测设备').uncheck();assert.equal(await page.locator('#monitorSeconds').isEnabled(),false);
+  await page.getByLabel('定时检测设备').check();await page.locator('#monitorSeconds').fill('45');
+  await page.getByRole('button',{name:'设备资源指标',exact:true}).click();await page.locator('#metricsDialog').waitFor();
+  await page.locator('#metricsClose').click();assert.equal(await page.locator('#runtimeDialog').isVisible(),true);
+  await page.locator('#notifyDetails summary').click();await page.locator('#notifySummary').filter({hasText:'Webhook 已启用'}).waitFor();
+  runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
+  assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
+  assert.equal(await page.locator('#settingsMenu').isVisible(),true);
+  await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
+  await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
+  await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
+  await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
+  await page.getByRole('button',{name:'详细日志',exact:true}).click();await page.locator('#logCapture:not([disabled])').waitFor();
+  assert.equal(await page.locator('#logCapture').isChecked(),true);await page.locator('#logsClose').click();
+  await page.getByRole('button',{name:'诊断与更新',exact:true}).click();await page.getByRole('button',{name:'下载加速设置'}).waitFor();await page.locator('#diagClose').click();
+  assert.equal(await page.locator('input#verboseProxy').count(),0);
+  // Success returns to a clean login URL, never to an upstream device.
+  await atSettings();await showPass();await page.locator('#passwordForm').waitFor();reply='ok';await fill();
+  await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});
+  assert.deepEqual(pageErrors,[]);
+ }finally{await ctx.close()}
+}
+module.exports=checkSettings;
+if(require.main===module)(async()=>{
+ const browser=await require('playwright').chromium.launch({headless:true,...(process.env.HOMEHUB_TEST_CHROMIUM?{executablePath:process.env.HOMEHUB_TEST_CHROMIUM}:{})});
+ try{await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
