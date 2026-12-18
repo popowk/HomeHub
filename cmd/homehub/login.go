@@ -15,6 +15,8 @@ import(
  "time"
 )
 
+const maxLoginFormBytes = 8192
+
 func(a *App) cookieFailure(r *http.Request)string{
  c,e:=r.Cookie(requestSessionCookie(r));if e!=nil{return "cookie_missing"}
  if len(c.Value)>512{return "cookie_malformed"}
@@ -132,7 +134,7 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
   if reason=="origin_missing"{message="浏览器未提供可验证的登录来源。请刷新登录页，或使用正常浏览器窗口重新登录。"}
   a.loginPage(w,r,403,message+"（诊断代码："+reason+"）");return
  }
- r.Body=http.MaxBytesReader(w,r.Body,8192)
+ r.Body=http.MaxBytesReader(w,r.Body,maxLoginFormBytes)
  if r.ParseForm()!=nil{a.loginPage(w,r,400,"登录表单无效或内容过长，请重新输入。");return}
  if r.PostForm.Get("password")==""{a.loginPage(w,r,400,"请输入管理密码。");return}
  a.attempts.Lock();defer a.attempts.Unlock()

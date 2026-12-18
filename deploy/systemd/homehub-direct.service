@@ -1,0 +1,25 @@
+[Unit]
+Description=HomeHub standalone service behind the local Baota Nginx
+Wants=network-online.target
+After=network-online.target
+
+# Install as homehub.service when Baota runs the binary directly.
+# This launcher deliberately does not enable supervisor-driven hot updates.
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=homehub
+StateDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/homehub/homehub.env
+Environment=HOMEHUB_DATA=/var/lib/homehub HOMEHUB_AUTO_UPDATE=0
+ExecStart=/usr/bin/env HOMEHUB_STANDALONE=1 HOMEHUB_LOOPBACK_HTTP=1 HOMEHUB_DATA=/var/lib/homehub HOMEHUB_AUTO_UPDATE=0 /opt/homehub/homehub
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

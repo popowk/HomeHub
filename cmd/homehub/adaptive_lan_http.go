@@ -37,7 +37,7 @@ func parseLANHTTPSubnet(raw string) (netip.Prefix, error) {
 }
 
 func (a *App) lanHTTPAdaptConfigured() bool {
-	return len(a.lanHTTPAdaptClients) > 0 || a.lanHTTPAdaptSubnet.IsValid() || a.appLANSettings().Origin!=""
+	return a.lanRelay.enabled || a.lanRelay.invalid || len(a.lanHTTPAdaptClients) > 0 || a.lanHTTPAdaptSubnet.IsValid() || a.appLANSettings().Origin!=""
 }
 
 func privateIPv4(raw string) (netip.Addr, bool) {
@@ -100,6 +100,9 @@ func forwardingMetadata(h http.Header) bool {
 func (a *App) lanHTTPAdaptDecision(r *http.Request) string {
 	if a.secure {
 		return "secure_cookie_enabled"
+	}
+	if reason, configured := a.lanHTTPRelayDecision(r); configured {
+		return reason
 	}
 	if !a.lanHTTPAdaptConfigured() {
 		if a.lanHTTPClientConfigInvalid || a.lanHTTPSubnetConfigInvalid {
@@ -167,6 +170,7 @@ func (a *App) adaptiveDiagnostic(r *http.Request) map[string]any {
 	return map[string]any{
 		"lan_http_setup": appLANSetupDiagnostic(r, reason),
 		"status": a.adaptiveProxyStatus(r), "lan_http_decision": a.lanHTTPAdaptDecision(r),
+		"local_lan_relay_configured": a.lanRelay.enabled, "local_lan_relay_invalid": a.lanRelay.invalid,
 		"subnet_configured": a.lanHTTPAdaptSubnet.IsValid() || a.appLANSettings().Subnet!="", "clients_configured": len(a.lanHTTPAdaptClients) > 0,
 		"subnet_config_invalid": a.lanHTTPSubnetConfigInvalid, "clients_config_invalid": a.lanHTTPClientConfigInvalid,
 	}

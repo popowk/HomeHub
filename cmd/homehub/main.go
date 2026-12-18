@@ -62,16 +62,21 @@ type App struct {
  proxyStats map[string]ProxyCounter
  notifier *Notifier
  metrics *DeviceMetrics
+ appAuthOrigins map[string]string
  disableSharedProxy bool
  file string
  password [32]byte
  storedPassword *PasswordRecord
+ standaloneWebPassword bool
  key []byte
  secure bool
  lanHTTPAdaptClients map[netip.Addr]struct{}
  lanHTTPAdaptSubnet netip.Prefix
  deviceTopNav map[string]bool
+ deviceWorkspaces map[string]bool
+ inlineWorkspace bool
  lanHTTPSubnetConfigInvalid, lanHTTPClientConfigInvalid bool
+ lanRelay lanHTTPRelay
  origin string
  authMu sync.Mutex
  sessions map[string]time.Time
@@ -161,7 +166,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if adaptiveDeviceMode(s.Mode){
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
    w.Header().Set("X-HomeHub-Adapt-Reason",status)
-   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；不支持从反向代理进入。",403);return
+   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；同机局域网反代须核对其专用入口配置。",403);return
   }
   if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
  }
@@ -174,6 +179,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  // A blanket no-referrer policy makes some native POST forms send Origin:null.
  // Use same-origin only as the default; an explicit upstream policy remains authoritative.
  w.Header().Set("Referrer-Policy","same-origin")
+ appAuth:=a.scopedAppAuth(r,s,target,base)
  start:=time.Now()
  rp:=&httputil.ReverseProxy{
   Transport:a.transportFor(s),
@@ -188,6 +194,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
     pr.Out.Header.Del("Accept-Encoding")
    }
    pr.Out.Header.Del("Authorization")
+   if appAuth.header!=""{pr.Out.Header.Set("Authorization",appAuth.header)}
    pr.Out.Header.Del("Cookie")
    for _,c:=range r.Cookies(){if name,ok:=decodeRequestServiceCookie(r,s.ID,c.Name);ok&&!reservedHubCookie(name){c.Name=name;pr.Out.AddCookie(c)}}
    a.adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
@@ -202,8 +209,8 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
 
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
-   allowNav:=!noTransform(resp.Header)
-   resp.Header.Set("Cache-Control","no-store")
+   allowTransform:=!noTransform(resp.Header)
+   if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
    loc:=resp.Header.Get("Location")
    if loc!=""{
     u,e:=rewriteLocation(loc,target,resp.Request.URL,base,s.Mode);if e!=nil{return e}
@@ -212,14 +219,23 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
    if a.getRuntimeConfig().VerboseProxy{a.proxyLoginTrace(s,r,resp,cs)}
    for _,c:=range cs{if reservedHubCookie(c.Name){continue};c.Name=encodeRequestServiceCookie(r,s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   appAuth.finishPBH(a,r,resp,base)
+   if s.ID=="jellyfin" && r.Method==http.MethodPost && strings.EqualFold("/"+p[1],"/Users/AuthenticateByName") && resp.StatusCode>=400 {
+    detail:="client_metadata=not_forwarded"
+    if appAuth.header!="" {detail="client_metadata=forwarded"}
+    ct:=resp.Header.Get("Content-Type")
+    if strings.HasPrefix(ct,"text/plain"){detail+=";reply=plain_error"}else if strings.HasPrefix(ct,"application/problem+json"){detail+=";reply=validation_json"}else{detail+=";reply=other"}
+    a.event("device_login_diagnostic",s.ID,resp.StatusCode,0,detail)
+   }
    // An upstream must not clear every other application's browser state.
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
-   if adaptiveDeviceMode(s.Mode){
-    var nav *deviceTopNav
-    if allowNav{nav=a.buildDeviceTopNav(r,s)}
+   if adaptiveDeviceMode(s.Mode)&&allowTransform{
+    nav:=a.buildDeviceTopNav(r,s)
     if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
+    if e:=a.adaptVerifiedIKuaiBundle(resp,r,s,base);e!=nil{return e}
+    if e:=a.adaptVerifiedWorkspaceAsset(resp,s,base);e!=nil{return e}
     if nav!=nil{if !nav.added{detail+=";top_nav=skipped"}else if nav.guarded{detail+=";top_nav=guarded"}else{detail+=";top_nav=added"}}
    }
    a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
@@ -247,6 +263,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   return
  }
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
+ if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
+ if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
@@ -301,8 +319,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  default:http.NotFound(w,r)
  }
 }
+func httpListenAddr(loopbackOnly bool) string {
+ if loopbackOnly { return "127.0.0.1:8080" }
+ return ":8080"
+}
 func main(){
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
+ if len(os.Args)>1&&os.Args[1]=="--supports-loopback-http"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--supports-web-password"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--supports-persistent-sessions"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--update-network"{dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"};c,e:=readUpdateNetwork(dir);if e!=nil{os.Exit(2)};_ = json.NewEncoder(os.Stdout).Encode(c);return}
@@ -314,7 +337,13 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a.appAuthOrigins=deviceAuthOrigins(os.Getenv("HOMEHUB_DEVICE_AUTH_ORIGINS"))
+ a.standaloneWebPassword=standalonePasswordEnabled(os.Getenv("HOMEHUB_STANDALONE"),os.Getenv("HOMEHUB_LOOPBACK_HTTP"))
+ a.lanRelay=configureLANHTTPRelay(os.Getenv(lanRelayKeyEnv),os.Getenv(lanRelaySubnetEnv),os.Getenv(lanRelayGatewayEnv),a.origin,os.Getenv("HOMEHUB_STANDALONE")=="1",os.Getenv("HOMEHUB_LOOPBACK_HTTP")=="1",!a.secure)
+ if a.lanRelay.invalid{log.Print("HomeHub LAN relay disabled: invalid dedicated local ingress configuration")}
  if nav,ok:=parseDeviceTopNav(os.Getenv(deviceTopNavEnv));ok{a.deviceTopNav=nav}else{log.Print("HomeHub top navigation disabled: invalid device list")}
+ if ids,ok:=parseDeviceTopNav(os.Getenv("HOMEHUB_DEVICE_WORKSPACES"));ok{a.deviceWorkspaces=ids}else{log.Print("HomeHub device workspaces disabled: invalid device list")}
+ a.inlineWorkspace=os.Getenv("HOMEHUB_INLINE_WORKSPACE")=="1"
  clients,clientErr:=parseLANHTTPClients(os.Getenv(lanHTTPClientEnv))
  if clientErr!=nil{a.lanHTTPClientConfigInvalid=true;log.Print("HomeHub LAN HTTP client list disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}
  subnet,subnetErr:=parseLANHTTPSubnet(os.Getenv(lanHTTPSubnetEnv))
@@ -326,7 +355,7 @@ func main(){
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{ID: "ikuai", Name: "iKuai", URL: "http://192.168.2.1", Mode: "direct"},{ID: "openwrt", Name: "OpenWrt", URL: "http://192.168.2.2", Mode: "direct"},{ID: "nas", Name: "群晖 NAS", URL: "http://192.168.2.5:5000", Mode: "direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  a.loadDeviceTrust()
- srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
+ srv:=&http.Server{Addr:httpListenAddr(os.Getenv("HOMEHUB_LOOPBACK_HTTP")=="1"),Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  if err:=a.loadAppLAN();err!=nil{log.Print("HomeHub LAN HTTP settings ignored: invalid saved configuration")}
@@ -335,6 +364,6 @@ func main(){
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
  go a.startNativeHTTPS()
- log.Printf("HomeHub %s listening on :8080",version)
+ log.Printf("HomeHub %s listening on %s",version,srv.Addr)
  log.Fatal(srv.ListenAndServe())
 }

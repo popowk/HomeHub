@@ -13,7 +13,7 @@ import (
 func (a *App) adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode string,r *http.Request){
  for k:=range h{
   lower:=strings.ToLower(k)
-  if lower=="forwarded"||lower=="proxy-authorization"||lower=="x-real-ip"||lower=="true-client-ip"||lower=="x-original-url"||lower=="x-rewrite-url"||lower=="remote-user"||strings.HasPrefix(lower,"x-forwarded-")||strings.HasPrefix(lower,"cf-access-")||strings.HasPrefix(lower,"cf-connecting-")||strings.HasPrefix(lower,"x-auth-request-")||strings.HasPrefix(lower,"x-authelia-")||strings.HasPrefix(lower,"x-authentik-")||strings.HasPrefix(lower,"tailscale-user-"){h.Del(k)}
+  if isLANRelayHeader(k)||lower=="forwarded"||lower=="proxy-authorization"||lower=="x-real-ip"||lower=="true-client-ip"||lower=="x-original-url"||lower=="x-rewrite-url"||lower=="remote-user"||strings.HasPrefix(lower,"x-forwarded-")||strings.HasPrefix(lower,"cf-access-")||strings.HasPrefix(lower,"cf-connecting-")||strings.HasPrefix(lower,"x-auth-request-")||strings.HasPrefix(lower,"x-authelia-")||strings.HasPrefix(lower,"x-authentik-")||strings.HasPrefix(lower,"tailscale-user-"){h.Del(k)}
  }
  upstreamOrigin:=target.Scheme+"://"+target.Host
  // A verified HTTPS ingress may keep the backend Host and carry the public
@@ -75,8 +75,39 @@ func(a *App) proxyPathDiagnostic(r *http.Request){
  // applications share the origin and root API paths belong to HomeHub.
  a.authDiagMu.Lock()
  if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
- key:="escaped_proxy:"+p[0]
+ routeClass:=escapedServiceRouteClass(p[0],r.URL.Path)
+ key:="escaped_proxy:"+p[0]+":"+routeClass
  if time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
  a.authDiag[key]=time.Now();a.authDiagMu.Unlock()
- a.event("proxy_path_escape",p[0],0,0,"request_left_service_prefix")
+ detail:="request_left_service_prefix"
+ if routeClass!="other"{detail+=";class="+routeClass}
+ a.event("proxy_path_escape",p[0],0,0,detail)
+}
+
+
+// Fixed class names are useful for support without recording API paths,
+// identifiers, URL parameters, request bodies or credentials.
+func escapedServiceRouteClass(id,path string)string{
+ switch id{
+ case "ikuai":
+  if path=="/Action/login" {return "device_login"}
+  if path=="/Action/call"||path=="/Action/upload" {return "device_api"}
+ case "peerbanhelper":
+  if path=="/api/metadata/manifest" {return "device_manifest"}
+  if path=="/api/auth/login" {return "device_login"}
+  if strings.HasPrefix(path,"/api/"){return "device_api"}
+ case "jellyfin":
+  if strings.EqualFold(path,"/Users/AuthenticateByName"){return "device_login"}
+  if strings.EqualFold(path,"/System/Info/Public"){return "device_manifest"}
+ case "openwrt":
+  if strings.HasPrefix(path,"/luci-static/"){return "device_theme"}
+  if path=="/ubus"||path=="/ubus/"||path=="/cgi-bin/luci/admin/ubus"{return "device_rpc"}
+ case "nas":
+  if strings.HasPrefix(path,"/webman/modules/Widgets/assets/"){return "device_widget_resource"}
+  if path=="/synoscgi.sock/socket.io/"||path=="//synoscgi.sock/socket.io/"{return "device_live_status"}
+ }
+ switch path{
+ case "/favicon.ico", "/manifest.webmanifest", "/robots.txt":return "browser_asset"
+ }
+ return "other"
 }

@@ -39,7 +39,7 @@ func scopeAdaptiveURL(raw string, target *url.URL, base string) (string, bool) {
 		if u.Path == base || strings.HasPrefix(u.Path, base+"/") {
 			return raw, false
 		}
-	} else if !strings.EqualFold(u.Host, target.Host) || u.Scheme != "" && !strings.EqualFold(u.Scheme, target.Scheme) {
+	} else if !sameAdaptiveDeviceOrigin(u, target) {
 		return raw, false
 	}
 	scoped, err := rewriteLocation(value, target, target, base, adaptiveMode)
@@ -96,6 +96,7 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 	z.SetMaxBuf(maxAdaptiveHTML + 1)
 	var output bytes.Buffer
 	var changed, inserted bool
+	var checkedRefreshBase, localBase bool
 	nested := 0
 	for {
 		switch tt := z.Next(); tt {
@@ -114,6 +115,18 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 			raw := bytes.Clone(z.Raw())
 			t := z.Token()
 			dirty := false
+			if nested == 0 && t.Data == "meta" {
+				if i := metaRefreshContent(t); i >= 0 {
+					if next, ok := scopeDeviceRefresh(t.Attr[i].Val, target, base); ok {
+						if !checkedRefreshBase {
+							localBase, checkedRefreshBase = localRefreshBase(input, target), true
+						}
+						if localBase {
+							t.Attr[i].Val, dirty = next, true
+						}
+					}
+				}
+			}
 			for i, attr := range t.Attr {
 				if attr.Namespace != "" || !adaptiveURLAttribute(t.Data, attr.Key) {
 					continue
@@ -128,12 +141,12 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 			} else {
 				output.Write(raw)
 			}
-			if nav != nil && tt == html.StartTagToken {
+			if tt == html.StartTagToken {
 				switch t.Data {
 				case "template", "svg", "math":
 					nested++
 				case "body":
-					if nested == 0 && !inserted {
+					if nav != nil && nested == 0 && !inserted {
 						output.WriteString(nav.markup)
 						inserted = true
 						changed = true
@@ -142,7 +155,7 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 			}
 		case html.EndTagToken:
 			raw := bytes.Clone(z.Raw())
-			if nav != nil && nested > 0 {
+			if nested > 0 {
 				switch z.Token().Data {
 				case "template", "svg", "math":
 					nested--
@@ -156,12 +169,21 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 }
 
 func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, options ...*deviceTopNav) error {
-	if resp.Body == nil || resp.StatusCode != http.StatusOK || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
-		resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
+	if resp.Body == nil || resp.Request == nil || resp.Request.URL == nil || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
+		noTransform(resp.Header) || resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
 		return nil
 	}
 	mimeType, params, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || mimeType != "text/html" {
+	if err != nil {
+		return nil
+	}
+	upath := resp.Request.URL.Path
+	luci := base == "/p/openwrt" && resp.Request.Method == http.MethodGet
+	theme := luci && upath == "/luci-static/vantage/vantage.css" && mimeType == "text/css" && resp.StatusCode == http.StatusOK
+	// Vantage correctly returns a populated login page with a 403. Asset links
+	// still need the device prefix; never normalize the response status to 200.
+	authDoc := luci && (upath == "/cgi-bin/luci" || strings.HasPrefix(upath, "/cgi-bin/luci/")) && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
+	if !theme && (mimeType != "text/html" || (resp.StatusCode != http.StatusOK && !authDoc)) {
 		return nil
 	}
 	switch strings.ToLower(params["charset"]) {
@@ -180,7 +202,26 @@ func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, opti
 		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
 		return nil
 	}
-	next, changed := adaptDeviceHTML(b, target, base, options...)
+	if values := resp.Header.Values("Refresh"); !theme && len(values) == 1 {
+		if next, ok := scopeDeviceRefresh(values[0], target, base); ok && localRefreshBase(b, target) {
+			resp.Header.Set("Refresh", next)
+		}
+	}
+	var next []byte
+	var changed bool
+	if theme {
+		// The known Vantage stylesheet references a sibling SVG by a root URL.
+		// Preserve every other token (including fragment filters, arbitrary CSS
+		// and third-party URLs). A sibling automatically remains in this device.
+		if !utf8.Valid(b) {
+			next = b
+		} else {
+			next = bytes.ReplaceAll(b, []byte("url('/luci-static/vantage/pattern.svg')"), []byte("url('pattern.svg')"))
+			changed = !bytes.Equal(next, b)
+		}
+	} else {
+		next, changed = adaptDeviceHTML(b, target, base, options...)
+	}
 	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
 	if changed {
 		resp.ContentLength = int64(len(next))

@@ -17,6 +17,9 @@ func adaptiveDeviceMode(mode string) bool {
 // A reverse proxy's private socket address alone does not place the browser
 // on the device LAN, and browser-supplied forwarding headers are not trusted.
 func (a *App) localDeviceEntry(r *http.Request) bool {
+	if decision, configured := a.lanHTTPRelayDecision(r); configured {
+		return decision == "allowed_subnet"
+	}
 	if forwardingMetadata(r.Header) {
 		return false
 	}
