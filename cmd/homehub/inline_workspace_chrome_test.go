@@ -35,7 +35,7 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 	defer close(release)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.URL.Path == "/p/nas/socket" || r.URL.Path == "/p/openwrt/socket" {
+		if r.URL.Path == "/p/nas/socket" || r.URL.Path == "/p/openwrt/socket" || r.URL.Path == "/p/ikuai/socket" {
 			key := r.URL.Path
 			websocket.Handler(func(ws *websocket.Conn) {
 				lock.Lock()
@@ -55,14 +55,14 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 			w.Write(home)
 		case "/api/config":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"services":[{"id":"nas","name":"NAS","mode":"adapt","url":"http://192.168.2.5:5000/"},{"id":"openwrt","name":"OpenWrt","mode":"adapt","url":"http://192.168.2.2/"},{"id":"ikuai","name":"iKuai","mode":"adapt","url":"https://192.168.2.1/"}],"version":"fixture","lan_entry":true,"adaptive_proxy_status":"lan_http_ready","device_top_nav":{"inline_workspace":true,"origin_ready":true,"workspaces":["nas","openwrt"]}}`)
-		case "/p/nas/", "/p/openwrt/":
+			fmt.Fprint(w, `{"services":[{"id":"nas","name":"NAS","mode":"adapt","url":"http://192.168.2.5:5000/"},{"id":"openwrt","name":"OpenWrt","mode":"adapt","url":"http://192.168.2.2/"},{"id":"ikuai","name":"iKuai","mode":"adapt","url":"https://192.168.2.1/"}],"version":"fixture","lan_entry":true,"adaptive_proxy_status":"lan_http_ready","device_top_nav":{"inline_workspace":true,"origin_ready":true,"workspaces":["nas","openwrt","ikuai"]}}`)
+		case "/p/nas/", "/p/openwrt/", "/p/ikuai/":
 			w.Header().Set("Content-Type", "text/html")
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
 			id := strings.Split(r.URL.Path, "/")[2]
 			fmt.Fprintf(w, `<title>%s</title><p id="device">%s</p><script>window.liveSocket=new WebSocket(location.origin.replace('http','ws')+location.pathname+'socket');setInterval(()=>fetch('poll'),70);</script>`, id, id)
-		case "/p/nas/poll", "/p/openwrt/poll", "/p/nas/slow", "/p/openwrt/slow":
+		case "/p/nas/poll", "/p/openwrt/poll", "/p/ikuai/poll", "/p/nas/slow", "/p/openwrt/slow":
 			lock.Lock()
 			requests[r.URL.Path]++
 			lock.Unlock()
@@ -223,7 +223,14 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 	if nas0 == 0 || nas0 != nas1 || ow1 <= ow0 || old != 1 || new != 0 {
 		t.Fatalf("unexpected device traffic: NAS %d→%d, OpenWrt %d→%d, delayed NAS/OpenWrt %d/%d", nas0, nas1, ow0, ow1, old, new)
 	}
+	click(a, "ikuai")
+	wait(a, state, "/:1:ikuai")
+	wait(b, state, "/:0:")
+	waitTraffic(func() bool {
+		return disconnected["/p/openwrt/socket"] == 1 && connected["/p/ikuai/socket"] == 1 && requests["/p/ikuai/poll"] > 1
+	}, "third inline device should keep homepage, close OpenWrt and start its own socket/poll")
 	click(a, "")
 	wait(a, state, "/:0:")
-	t.Log("two browser tabs, fixed homepage, one frame, old polling and sockets stop, in-flight endpoint stays NAS, and overview removes active frame")
+	waitTraffic(func() bool { return disconnected["/p/ikuai/socket"] == 1 }, "overview should close the iKuai fixture")
+	t.Log("two browser tabs, three in-page devices, one live frame each, old polling and sockets stop, and overview releases active frame")
 }
