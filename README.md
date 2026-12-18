@@ -26,6 +26,20 @@ Docker 配置：容器端口 8080，宿主机建议 8098，持久化 /data，开
 
 代理支持 HTTP、WebSocket、流式转发、部分重定向及 Cookie 路径适配。保持上游 TLS 校验及 iframe 安全头，不强行绕过。代理应用共享浏览器 origin，可能影响 HomeHub 及其他服务，**仅限完全可信的自用服务，不能将不可信应用接入**；不同路径并不是安全边界。URL 仅允许固定的 RFC1918 / ULA IP。每次代理请求验证会话，不提供任意 URL 转发。公网建议额外设置 VPN/身份认证与 MFA，DSM、路由器和 Docker 等管理界面尤其如此。
 
+## 仓库结构
+
+| 目录 | 内容 |
+| --- | --- |
+| [`cmd/homehub/`](cmd/homehub/) | HomeHub 程序、内嵌网页、Go 回归测试 |
+| [`deploy/`](deploy/) | Linux / systemd 部署配置示例 |
+| [`scripts/`](scripts/) | 发布、镜像同步、清理与运行验证脚本 |
+| [`tests/`](tests/) | 浏览器、更新与发布流程测试 |
+| [`docs/`](docs/) | 部署说明与技术设计 |
+
+根目录保留原有 Docker / Compose 入口和更新脚本，已有安装方式无需换路径。
+
+本地开发：`go test ./...`、`go vet ./...`、`go build -o homehub ./cmd/homehub`。
+
 ## 发布
 
 main 提交触发测试、容器健康检查、amd64/arm64 镜像构建及稳定 Release。PR 只测试。查看 Actions 和 Releases 确认成功后安装。当前未对具体 iKuai、DSM、LuCI 固件验证子路径代理兼容性。

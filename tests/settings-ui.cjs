@@ -2,7 +2,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../cmd/homehub/index.html'),'utf8');
 
 async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});

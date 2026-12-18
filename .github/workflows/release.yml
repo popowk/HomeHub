@@ -74,7 +74,7 @@ jobs:
           docker tag homehub-test:latest homehub:device-pilot
           docker save homehub:device-pilot | gzip -n > pilot/homehub-device-pilot-amd64.tar.gz
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=0.1.0-device-pilot" -o pilot/homehub-linux-$arch .
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=0.1.0-device-pilot" -o pilot/homehub-linux-$arch ./cmd/homehub
           done
           (cd pilot && sha256sum homehub-* > SHA256SUMS)
       - name: Upload short-lived pilot download (not a release)
@@ -140,7 +140,7 @@ jobs:
           mkdir -p dist
           VERSION=v0.1.${GITHUB_RUN_NUMBER}
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o dist/homehub-linux-$arch .
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o dist/homehub-linux-$arch ./cmd/homehub
           done
           (cd dist && sha256sum homehub-linux-* > SHA256SUMS)
       - name: Preserve compiled assets for release recovery

@@ -3,8 +3,9 @@ ARG VERSION=dev
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
-COPY go.mod go.sum *.go index.html ./
-RUN go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /homehub .
+COPY go.mod go.sum ./
+COPY cmd/homehub/ ./cmd/homehub/
+RUN go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /homehub ./cmd/homehub
 FROM alpine:3.22
 ARG VERSION=dev
 LABEL org.opencontainers.image.source="https://github.com/popowk/HomeHub" org.opencontainers.image.title="HomeHub" org.opencontainers.image.version="$VERSION"
