@@ -176,6 +176,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  // The saved path is only the browser's landing page, never an upstream base path.
  if adaptiveDeviceMode(s.Mode){target.Path="";target.RawPath=""}
  base:="/p/"+s.ID
+ if canonical,ok:=a.quickstartCanonicalURL(r,s,base);ok{http.Redirect(w,r,canonical,http.StatusTemporaryRedirect);return}
  // A blanket no-referrer policy makes some native POST forms send Origin:null.
  // Use same-origin only as the default; an explicit upstream policy remains authoritative.
  w.Header().Set("Referrer-Policy","same-origin")
@@ -233,7 +234,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    // Never remove the upstream frame or content security policy.
    if adaptiveDeviceMode(s.Mode)&&allowTransform{
     nav:=a.buildDeviceTopNav(r,s)
-    if e:=adaptDeviceResponse(resp,target,base,nav);e!=nil{return e}
+    if e:=adaptDeviceResponseWithWorkspace(resp,target,base,a.workspaceProfile(s),nav);e!=nil{return e}
     if e:=a.adaptVerifiedIKuaiBundle(resp,r,s,base);e!=nil{return e}
     if e:=a.adaptVerifiedWorkspaceAsset(resp,s,base);e!=nil{return e}
     if nav!=nil{if !nav.added{detail+=";top_nav=skipped"}else if nav.guarded{detail+=";top_nav=guarded"}else{detail+=";top_nav=added"}}
@@ -265,6 +266,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
+ if a.dsmFileIconRedirect(w,r){return}
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
