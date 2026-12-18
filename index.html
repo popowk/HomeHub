@@ -193,7 +193,13 @@ function probeActionAdvice(d,s){
  if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
  return '';
 }
-function canFrame(s){return !!s&&legacyFrame(s)&&actualRoute(s)==='proxy'}
+function inlineWorkspace(s){
+ return !!s&&navSettings.inline_workspace===true&&!navSettings.over_limit&&navSettings.origin_ready===true&&
+  ['auto','adapt'].includes(s.mode)&&navSettings.workspaces?.includes(s.id)&&actualRoute(s)==='proxy';
+}
+function canFrame(s){return !!s&&(legacyFrame(s)||inlineWorkspace(s))&&actualRoute(s)==='proxy'}
+function discardFrame(id,frame){frame.remove();frames.delete(id)}
+function discardExcept(id){for(const [k,f] of frames){if(k!==id)discardFrame(k,f)}}
 function ensureFrame(s){
  if(!canFrame(s)||frames.has(s.id))return;
  const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
@@ -210,12 +216,17 @@ function select(id){
   if(route==='direct'){
    showConnection('当前无法在此标签页代理设备。可在设备卡片选择「新标签页直连」。');return
   }
-  if(!legacyFrame(s)){location.assign(address(s));return}
+  if(!canFrame(s)){
+   const docked=navSettings?.workspaces?.includes(s.id)&&!navSettings.over_limit;
+   location.assign(docked?'/.homehub/device-view/'+encodeURIComponent(s.id):address(s));return
+  }
  }
  active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+ const dedicated=navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
+ if(dedicated){secondary='';discardExcept(id)}
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
- $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||services.filter(canFrame).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
+ $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
  $('address').textContent=s?s.name+' · 代理 · '+address(s):'总览';
  $('external').hidden=!s;if(s)$('external').href=address(s);directLink($('directExternal'),s);
  $('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
@@ -405,7 +416,7 @@ $('backupClose').onclick=()=>$('backupDialog').close();
 $('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入到编辑区，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim(),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})}));if(v.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;b.disabled=true;const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};
-$('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
+$('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&legacyFrame(x)&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};

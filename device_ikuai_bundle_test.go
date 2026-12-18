@@ -1,0 +1,119 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestIKuaiKnownLoginBundleScoped(t *testing.T) {
+	body := `transport.post("/Action/login", request);post("/Action/call");use("/Action/upload");go("/login");use("/Action/callback")`
+	sum := sha256.Sum256([]byte(body))
+	for _, tc := range []struct {
+		path, mime, cache, expected string
+		status                      int
+		rewrite                     bool
+	}{
+		{ikuaiKnownLoginAsset, "application/javascript", "", hex.EncodeToString(sum[:]), 200, true},
+		{ikuaiKnownLoginAsset, "application/javascript", "", ikuaiKnownLoginSHA, 200, false},
+		{"/static/js/other.js", "application/javascript", "", hex.EncodeToString(sum[:]), 200, false},
+		{ikuaiKnownLoginAsset, "text/html", "", hex.EncodeToString(sum[:]), 200, false},
+		{ikuaiKnownLoginAsset, "application/javascript", "no-transform", hex.EncodeToString(sum[:]), 200, false},
+		{ikuaiKnownLoginAsset, "application/javascript", "", hex.EncodeToString(sum[:]), 403, false},
+	} {
+		req := httptest.NewRequest("GET", "https://192.168.2.1"+tc.path, nil)
+		h := http.Header{"Content-Type": {tc.mime}, "Cache-Control": {tc.cache}, "Etag": {`"orig"`}, "Content-Security-Policy": {"default-src 'self'"}}
+		resp := &http.Response{StatusCode: tc.status, Request: req, Header: h, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body))}
+		if err := adaptIKuaiLoginBundle(resp, tc.expected, encodeServiceCookie("ikuai", "sess_key"), false); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := io.ReadAll(resp.Body)
+		if tc.rewrite {
+			for _, p := range []string{"login", "call", "upload"} {
+				if !strings.Contains(string(got), `"/p/ikuai/Action/`+p+`"`) {
+					t.Errorf("missing %s", p)
+				}
+			}
+			if !strings.Contains(string(got), `go("/login");use("/Action/callback")`) || h.Get("Etag") != "" {
+				t.Fatal("wrong scope or stale validator")
+			}
+		} else if string(got) != body || h.Get("Etag") == "" {
+			t.Fatal("modified unmatched response")
+		}
+		if h.Get("Content-Security-Policy") != "default-src 'self'" || resp.StatusCode != tc.status {
+			t.Fatal("changed response security policy or status")
+		}
+	}
+}
+
+func TestIKuaiBundleReadsOnlyItsEncodedSessionCookie(t *testing.T) {
+	body := `f.get("sess_key");f.remove("sess_key");f.remove("sess_key",{path:"/"});f.set("sess_key",Z);f.set("username","other");window.location.href="/";window.location.href="/support"`
+	sum := sha256.Sum256([]byte(body))
+	for _, native := range []bool{false, true} {
+		name := encodeServiceCookie("ikuai", "sess_key")
+		if native {
+			name = nativeDeviceCookiePrefix + name
+		}
+		req := httptest.NewRequest("GET", "https://192.168.2.1"+ikuaiKnownLoginAsset, nil)
+		resp := &http.Response{StatusCode: 200, Request: req, Header: http.Header{"Content-Type": {"application/javascript"}}, Body: io.NopCloser(strings.NewReader(body))}
+		if err := adaptIKuaiLoginBundle(resp, hex.EncodeToString(sum[:]), name, native); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		got := string(b)
+		if !strings.Contains(got, `f.get("`+name+`")`) || strings.Contains(got, `"sess_key"`) || strings.Contains(got, `path:"/"`) ||
+			strings.Contains(got, `secure:true`) != native || !strings.Contains(got, `f.set("username","other");window.location.href="/p/ikuai/";window.location.href="/support"`) {
+			t.Fatalf("unexpected session alias adaptation: %s", got)
+		}
+	}
+}
+
+func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
+	body := "const u=(" + ikuaiViteRoot + ")(e);import(\"./overview-BCWshGDa.js\");"
+	sum := sha256.Sum256([]byte(body))
+	r := httptest.NewRequest("GET", "https://192.168.2.1"+ikuaiKnownLoginAsset, nil)
+	h := http.Header{"Content-Type": {"application/javascript"}}
+	resp := &http.Response{StatusCode: 200, Request: r, Header: h, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body))}
+	if err := adaptIKuaiLoginBundle(resp, hex.EncodeToString(sum[:]), "", false); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	if string(got) != "const u=("+ikuaiViteMounted+")(e);import(\"./overview-BCWshGDa.js\");" {
+		t.Fatalf("unscoped Vite dependencies: %s", got)
+	}
+	for _, path := range []string{ikuaiWorkspacePath, ikuaiOverviewPath} {
+		asset, ok := ikuaiDashboardAsset(path)
+		if !ok {
+			t.Fatal(path)
+		}
+		src := strings.Repeat(`post("/Action/call");`, asset.edits[0].count) + `other("/Action/callback");` + strings.Repeat("x", maxWorkspaceAsset)
+		d := sha256.Sum256([]byte(src))
+		for _, verified := range []bool{false, true} {
+			a := asset
+			if verified {
+				a.digest = hex.EncodeToString(d[:])
+			}
+			req := httptest.NewRequest("GET", "https://192.168.2.1"+path, nil)
+			resp := &http.Response{StatusCode: 200, Request: req, Header: http.Header{"Content-Type": {"text/javascript"}}, ContentLength: int64(len(src)), Body: io.NopCloser(strings.NewReader(src))}
+			if err := adaptWorkspaceAssetWithLimit(resp, a, maxIKuaiLoginJS); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			out := string(b)
+			if verified {
+				if strings.Count(out, `"/p/ikuai/Action/call"`) != asset.edits[0].count || !strings.Contains(out, `other("/Action/callback")`) {
+					t.Fatalf("wrong rewrite for %s", path)
+				}
+			} else if out != src {
+				t.Fatalf("rewrote unverified asset %s", path)
+			}
+		}
+	}
+	if _, ok := ikuaiDashboardAsset("/static/js/unknown.js"); ok {
+		t.Fatal("accepted unknown asset")
+	}
+}

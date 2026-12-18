@@ -169,12 +169,21 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 }
 
 func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, options ...*deviceTopNav) error {
-	if resp.Body == nil || resp.StatusCode != http.StatusOK || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
+	if resp.Body == nil || resp.Request == nil || resp.Request.URL == nil || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
 		noTransform(resp.Header) || resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
 		return nil
 	}
 	mimeType, params, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || mimeType != "text/html" {
+	if err != nil {
+		return nil
+	}
+	upath := resp.Request.URL.Path
+	luci := base == "/p/openwrt" && resp.Request.Method == http.MethodGet
+	theme := luci && upath == "/luci-static/vantage/vantage.css" && mimeType == "text/css" && resp.StatusCode == http.StatusOK
+	// Vantage correctly returns a populated login page with a 403. Asset links
+	// still need the device prefix; never normalize the response status to 200.
+	authDoc := luci && (upath == "/cgi-bin/luci" || strings.HasPrefix(upath, "/cgi-bin/luci/")) && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
+	if !theme && (mimeType != "text/html" || (resp.StatusCode != http.StatusOK && !authDoc)) {
 		return nil
 	}
 	switch strings.ToLower(params["charset"]) {
@@ -193,12 +202,26 @@ func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, opti
 		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
 		return nil
 	}
-	if values := resp.Header.Values("Refresh"); len(values) == 1 {
+	if values := resp.Header.Values("Refresh"); !theme && len(values) == 1 {
 		if next, ok := scopeDeviceRefresh(values[0], target, base); ok && localRefreshBase(b, target) {
 			resp.Header.Set("Refresh", next)
 		}
 	}
-	next, changed := adaptDeviceHTML(b, target, base, options...)
+	var next []byte
+	var changed bool
+	if theme {
+		// The known Vantage stylesheet references a sibling SVG by a root URL.
+		// Preserve every other token (including fragment filters, arbitrary CSS
+		// and third-party URLs). A sibling automatically remains in this device.
+		if !utf8.Valid(b) {
+			next = b
+		} else {
+			next = bytes.ReplaceAll(b, []byte("url('/luci-static/vantage/pattern.svg')"), []byte("url('pattern.svg')"))
+			changed = !bytes.Equal(next, b)
+		}
+	} else {
+		next, changed = adaptDeviceHTML(b, target, base, options...)
+	}
 	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
 	if changed {
 		resp.ContentLength = int64(len(next))

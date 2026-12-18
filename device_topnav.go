@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -15,6 +16,7 @@ var errTopNavLimit = errors.New("最多为 8 台设备开启顶部导航（含�
 const deviceTopNavEnv = "HOMEHUB_DEVICE_TOP_NAV"
 const deviceTopNavCSSPath = "/.homehub/device-top-nav.css"
 const deviceTopNavJSPath = "/.homehub/device-top-nav.js"
+const deviceWorkspacePrefix = "/.homehub/device-view/"
 
 // A private HTTP document may have no Fetch Metadata at all. Only activate
 // the inert template in an actual top-level window; never weaken device CSP.
@@ -30,7 +32,10 @@ const deviceTopNavJS = `(() => {
 const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2147483000;isolation:isolate;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.55rem .75rem;background:#182334;color:#fff;font:14px system-ui,sans-serif}
 #homehub-device-top-nav a{display:inline-block;padding:.3rem .55rem;color:#fff;text-decoration:underline}
 #homehub-device-top-nav a[aria-current=page]{background:#31517d;border-radius:.35rem;font-weight:bold}
-#homehub-device-top-nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}`
+#homehub-device-top-nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+body.hh-device-workspace{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.hh-device-workspace #homehub-device-top-nav{position:static;z-index:auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+.hh-device-workspace iframe{display:block;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;border:0}`
 
 type deviceTopNav struct {
 	markup  string
@@ -90,14 +95,21 @@ func (a *App) deviceTopNavOrigin(r *http.Request) string {
 // Caller holds a.mu for the same snapshot returned by /api/config.
 func (a *App) deviceTopNavSettingsLocked(r *http.Request) map[string]any {
 	defaults := make([]string, 0)
+	workspaces := make([]string, 0)
 	for _, s := range a.services {
+		if a.wantsTopNav(s) && a.workspaceProfile(s) {
+			workspaces = append(workspaces, s.ID)
+		}
 		if a.deviceTopNav[s.ID] {
 			defaults = append(defaults, s.ID)
 		}
 	}
+	originReady := a.deviceTopNavOrigin(r) != ""
+	status := a.adaptiveProxyStatus(r)
 	return map[string]any{
-		"defaults": defaults, "origin_ready": a.deviceTopNavOrigin(r) != "",
-		"over_limit": !a.withinTopNavLimit(a.services),
+		"defaults": defaults, "workspaces": workspaces, "origin_ready": originReady,
+		"over_limit":       !a.withinTopNavLimit(a.services),
+		"inline_workspace": a.inlineWorkspace && originReady && (status == "ready" || status == "lan_http_ready"),
 	}
 }
 
@@ -168,6 +180,12 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 	if origin == "" || (guarded && !a.lanDocumentCandidate(r, origin)) {
 		return nil
 	}
+	return a.deviceNavMarkup(current, origin, guarded, false)
+}
+
+// Always use a registry service for destinations. HTML escaping alone is not
+// permission to select an upstream. Navigation is opt-in for each device.
+func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace bool) *deviceTopNav {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	// A save can finish while the upstream is loading. Never inject into
@@ -192,7 +210,11 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 			found = true
 			currentAttr = " aria-current=\"page\""
 		}
-		fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\"%s>%s</a>", html.EscapeString(origin+deviceLaunchPath(entry)), currentAttr, html.EscapeString(entry.Name))
+		dest := deviceLaunchPath(entry)
+		if a.workspaceProfile(entry) && (workspace || entry.ID != current.ID) {
+			dest = deviceWorkspacePrefix + entry.ID
+		}
+		fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\"%s>%s</a>", html.EscapeString(origin+dest), currentAttr, html.EscapeString(entry.Name))
 	}
 	if !found {
 		return nil
@@ -202,6 +224,73 @@ func (a *App) buildDeviceTopNav(r *http.Request, current Service) *deviceTopNav 
 		fmt.Fprintf(&b, `</template><script defer src="%s"></script>`, html.EscapeString(origin+deviceTopNavJSPath))
 	}
 	return &deviceTopNav{markup: b.String(), guarded: guarded}
+}
+
+// The two default verified SAMEORIGIN UIs need a real, independent viewport:
+// DSM uses a fixed title bar, and LuCI Vantage uses a centered flex body.
+// Restrict to these known service profiles; never infer frameability for all
+// upstreams, and never relax their own framing policy.
+func (a *App) workspaceProfile(s Service) bool {
+	if !a.deviceWorkspaces[s.ID] || !adaptiveDeviceMode(s.Mode) {
+		return false
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		return false
+	}
+	switch s.ID {
+	case "nas":
+		return (u.Scheme == "http" && u.Port() == "5000") || (u.Scheme == "https" && u.Port() == "5001")
+	case "openwrt":
+		return ((u.Scheme == "http" && (u.Port() == "" || u.Port() == "80")) || (u.Scheme == "https" && (u.Port() == "" || u.Port() == "443"))) && (u.Path == "" || u.Path == "/" || u.Path == "/cgi-bin/luci" || strings.HasPrefix(u.Path, "/cgi-bin/luci/"))
+	}
+	return false
+}
+func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, deviceWorkspacePrefix)
+	if !idRE.MatchString(id) || r.URL.RawPath != "" || r.URL.RawQuery != "" || !a.deviceTopNavStyleAvailable(r) || a.disableSharedProxy {
+		http.NotFound(w, r)
+		return
+	}
+	a.mu.RLock()
+	var s Service
+	for _, entry := range a.services {
+		if entry.ID == id {
+			s = entry
+			break
+		}
+	}
+	a.mu.RUnlock()
+	if !a.workspaceProfile(s) || !a.wantsTopNav(s) {
+		http.NotFound(w, r)
+		return
+	}
+	origin := a.deviceTopNavOrigin(r)
+	if origin == "" {
+		http.NotFound(w, r)
+		return
+	}
+	nav := a.deviceNavMarkup(s, origin, false, true)
+	if nav == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Applies only to this script-free shell. Browser still independently
+	// enforces the complete framed device policy and the device's own login.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Referrer-Policy", "same-origin")
+	if r.Method == http.MethodHead {
+		return
+	}
+	name := html.EscapeString(s.Name)
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · HomeHub</title></head><body class="hh-device-workspace">%s<iframe title="%s" referrerpolicy="same-origin" src="%s"></iframe></body></html>`, name, nav.markup, name, html.EscapeString(origin+deviceLaunchPath(s)))
 }
 
 func noTransform(h http.Header) bool {
