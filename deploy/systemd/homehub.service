@@ -1,0 +1,26 @@
+[Unit]
+Description=HomeHub behind the local Baota Nginx reverse proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=homehub
+Group=homehub
+EnvironmentFile=/etc/homehub/homehub.env
+Environment=HOMEHUB_DATA=/var/lib/homehub
+StateDirectory=homehub
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/env HOMEHUB_LOOPBACK_HTTP=1 HOMEHUB_DATA=/var/lib/homehub /usr/local/bin/homehub-supervisor
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=25
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

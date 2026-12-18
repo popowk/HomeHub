@@ -7,7 +7,7 @@ cleanup(){ if [ -n "$PID" ];then kill "$PID" 2>/dev/null||true;wait "$PID" 2>/de
 trap cleanup EXIT
 mkdir -p "$ROOT/bin" "$ROOT/data" "$ROOT/release"
 export HOMEHUB_DATA="$ROOT/data" HOMEHUB_BUNDLED_BINARY="$ROOT/bundled"
-export HOMEHUB_PASSWORD="1" HOMEHUB_AUTO_UPDATE=0
+export HOMEHUB_PASSWORD="1" HOMEHUB_AUTO_UPDATE=0 HOMEHUB_LOOPBACK_HTTP=1
 export HOMEHUB_UPDATE_PROXY="http://192.168.2.2:7890"
 export HOMEHUB_UPDATE_MIRROR="https://mirror.invalid"
 export MOCK_ROOT="$ROOT"
@@ -17,6 +17,7 @@ make_binary(){
  cat > "$file" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ];then echo "$ver";exit 0;fi
+if [ "\$1" = --supports-loopback-http ];then [ "$ver" != v0.1.13 ] && echo 1;exit 0;fi
 if [ "\$1" = --update-network ];then printf '{"proxy":"%s","mirror":"%s"}\\n' "\$HOMEHUB_UPDATE_PROXY" "\$HOMEHUB_UPDATE_MIRROR";exit 0;fi
 if [ "$good" = no ];then exit 1;fi
 echo "$ver" > "\$MOCK_ROOT/running"
@@ -108,4 +109,9 @@ touch "$ROOT/crash-v0.1.12"
 wait_state watchdog_rollback v0.1.12
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
 [ "$(cat "$ROOT/running")" = v0.1.9 ]
-echo "update, checksum rejection, startup and post-start rollback passed"
+release v0.1.13 yes good
+touch "$ROOT/data/update/request"
+wait_state download_failed v0.1.13
+[ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
+[ "$(cat "$ROOT/running")" = v0.1.9 ]
+echo "update, checksum rejection, startup and post-start rollback, and loopback downgrade protection passed"

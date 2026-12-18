@@ -301,8 +301,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  default:http.NotFound(w,r)
  }
 }
+func httpListenAddr(loopbackOnly bool) string {
+ if loopbackOnly { return "127.0.0.1:8080" }
+ return ":8080"
+}
 func main(){
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
+ if len(os.Args)>1&&os.Args[1]=="--supports-loopback-http"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--supports-web-password"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--supports-persistent-sessions"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--update-network"{dir:=os.Getenv("HOMEHUB_DATA");if dir==""{dir="/data"};c,e:=readUpdateNetwork(dir);if e!=nil{os.Exit(2)};_ = json.NewEncoder(os.Stdout).Encode(c);return}
@@ -326,7 +331,7 @@ func main(){
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{ID: "ikuai", Name: "iKuai", URL: "http://192.168.2.1", Mode: "direct"},{ID: "openwrt", Name: "OpenWrt", URL: "http://192.168.2.2", Mode: "direct"},{ID: "nas", Name: "群晖 NAS", URL: "http://192.168.2.5:5000", Mode: "direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  a.loadDeviceTrust()
- srv:=&http.Server{Addr:":8080",Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
+ srv:=&http.Server{Addr:httpListenAddr(os.Getenv("HOMEHUB_LOOPBACK_HTTP")=="1"),Handler:a,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:1<<20}
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  if err:=a.loadAppLAN();err!=nil{log.Print("HomeHub LAN HTTP settings ignored: invalid saved configuration")}
@@ -335,6 +340,6 @@ func main(){
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
  go a.startNativeHTTPS()
- log.Printf("HomeHub %s listening on :8080",version)
+ log.Printf("HomeHub %s listening on %s",version,srv.Addr)
  log.Fatal(srv.ListenAndServe())
 }

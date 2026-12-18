@@ -47,7 +47,11 @@ healthy(){
  startup_health timeout "$i";echo "HomeHub 启动健康检查超时，请检查容器日志" >&2;return 1
 }
 version_number(){ printf '%s\n' "$1" | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p'; }
+loopback_compatible(){
+ [ "${HOMEHUB_LOOPBACK_HTTP:-0}" != 1 ] || [ "$("$1" --supports-loopback-http 2>/dev/null || true)" = 1 ]
+}
 bundled=${HOMEHUB_BUNDLED_BINARY:-/usr/local/bin/homehub}
+if ! loopback_compatible "$bundled";then echo "HomeHub: bundled release does not support loopback-only HTTP" >&2;exit 1;fi
 if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
@@ -65,7 +69,7 @@ printf '1\n' > "$STATE/session-capable"
 # Discard interrupted temporary downloads; retain current and rollback binaries.
 for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
 compatible(){
- [ -x "$1" ] || return 1
+ [ -x "$1" ] && loopback_compatible "$1" || return 1
  if [ -f "$DATA/password.json" ];then [ "$("$1" --supports-web-password 2>/dev/null || true)" = 1 ] || return 1;fi
  if [ -n "${HOMEHUB_TOTP_SECRET:-}" ] || [ "${#HOMEHUB_PASSWORD}" -lt 16 ]; then
   v=$(version_number "$("$1" --version 2>/dev/null || true)")
@@ -91,8 +95,8 @@ if [ -f "$STATE/pending" ] && [ "${fresh_bundle:-0}" != 1 ]; then
  if [ -n "$(version_number "$tag")" ]; then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi
  rm -f "$STATE/pending"
 else status starting;fi
-if [ -f "$DATA/password.json" ] && [ "$("$current" --supports-web-password 2>/dev/null || true)" != 1 ];then
- restore_previous || { echo "No password-compatible executable" >&2;exit 1; }
+if ! loopback_compatible "$current" || { [ -f "$DATA/password.json" ] && [ "$("$current" --supports-web-password 2>/dev/null || true)" != 1 ]; };then
+ restore_previous || { echo "No compatible executable; refusing to start" >&2;exit 1; }
 fi
 start "$current"
 if ! healthy; then
@@ -198,6 +202,7 @@ check_update(){
     download_asset &&
     chmod 700 "$tmp/$asset" &&
     [ "$("$tmp/$asset" --version)" = "$tag" ] &&
+    loopback_compatible "$tmp/$asset" &&
     { [ ! -f "$DATA/password.json" ] || [ "$("$tmp/$asset" --supports-web-password 2>/dev/null || true)" = 1 ]; }; then
   cp "$current" "$previous.new" && mv "$previous.new" "$previous" || { rm -rf "$tmp";return 0; }
   printf '%s\n' "$tag" > "$STATE/pending.tmp" && mv "$STATE/pending.tmp" "$STATE/pending" || { rm -rf "$tmp";return 0; }
