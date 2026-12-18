@@ -160,8 +160,8 @@ func TestIKuaiMenuLookupUsesDeviceMount(t *testing.T) {
 }
 
 func TestIKuaiIPv4PageRetainsNativeBrandPlaceholder(t *testing.T) {
-	const body = "l.device_icon?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon"
-	const want = "l.device_icon&&l.device_icon!==\"1_\"?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon&&t.vendor_icon!==\"1_\"?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon&&e.device_icon!==\"1_\"?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon"
+	const body = "l.device_icon?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon;C(\"/Action/call/associationalWord\",{keyword:e})"
+	const want = "l.device_icon&&l.device_icon!==\"1_\"?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon&&t.vendor_icon!==\"1_\"?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon&&e.device_icon!==\"1_\"?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon;C(\"/p/ikuai/Action/call/associationalWord\",{keyword:e})"
 	for _, tc := range []struct {
 		source, expected string
 		verified         bool
@@ -248,7 +248,7 @@ func TestIKuaiObservedLineMonitoringArtifact(t *testing.T) {
 
 func rewriteIKuaiLineFixture(t *testing.T, asset workspaceAsset, source string) string {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "https://appliance.example.test"+ikuaiLineMonitoringPath, nil)
+	req := httptest.NewRequest(http.MethodGet, "https://appliance.example.test"+asset.path, nil)
 	resp := &http.Response{
 		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/javascript"}},
 		Request: req, ContentLength: int64(len(source)), Body: io.NopCloser(strings.NewReader(source)),
@@ -261,4 +261,92 @@ func rewriteIKuaiLineFixture(t *testing.T, asset workspaceAsset, source string) 
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestIKuaiTerminalMonitoringReadsStayMounted(t *testing.T) {
+	asset, ok := ikuaiDashboardAsset(ikuaiTerminalReadPath)
+	if !ok {
+		t.Fatal("missing terminal helper recipe")
+	}
+	const list = `r=(a,n,o)=>l("/Action/call",{func_name:a,action:"show",param:i({TYPE:""+(1===n?"data,total":"offline,offline_total")},o)})`
+	const summary = `u=()=>l("/Action/call",{func_name:"monitor_lanip",action:"show",param:{TYPE:"remote_addr"}})`
+	const vendor = `let o="/json/vendor.json";(o="/json/vendor.json");return e.get(o,{withCredentials:!0})`
+	const writes = `;l("/Action/call",{func_name:"monitor_lanip",action:"add"});l("/Action/call",{func_name:"monitor_lanip",action:"del"});l("/Action/call",{func_name:"monitor_lanip",action:"EXPORT_online"});l("/Action/call",{func_name:"route_object",action:"show"});`
+	const wantList = `r=(a,n,o)=>l(a==="monitor_lanip"?"/p/ikuai/Action/call":"/Action/call",{func_name:a,action:"show",param:i({TYPE:""+(1===n?"data,total":"offline,offline_total")},o)})`
+	const wantSummary = `u=()=>l("/p/ikuai/Action/call",{func_name:"monitor_lanip",action:"show",param:{TYPE:"remote_addr"}})`
+	const wantVendor = `let o="/p/ikuai/json/vendor.json";(o="/p/ikuai/json/vendor.json");return e.get(o,{withCredentials:!0})`
+	body := list + ";" + summary + ";" + vendor + writes
+	for _, tc := range []struct {
+		name, body, want string
+		verified         bool
+	}{
+		{"verified", body, wantList + ";" + wantSummary + ";" + wantVendor + writes, true},
+		{"changed_signature", body + list, body + list, true},
+		{"wrong_digest", body, body, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := asset
+			if tc.verified {
+				sum := sha256.Sum256([]byte(tc.body))
+				v.digest = hex.EncodeToString(sum[:])
+			}
+			if got := rewriteIKuaiLineFixture(t, v, tc.body); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIKuaiObservedTerminalAssets(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, path, literal string
+		count                    int
+	}{
+		{"read_helper", "HOMEHUB_TEST_IKUAI_TERMINAL_JS", ikuaiTerminalReadPath, `"/p/ikuai/Action/call"`, 2},
+		{"ipv4_app", "HOMEHUB_TEST_IKUAI_IPV4_JS", ikuaiIPv4PagePath, `C("/p/ikuai/Action/call/associationalWord",{keyword:e})`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := os.Getenv(tc.env)
+			if f == "" {
+				t.Skip("set " + tc.env + " to captured vendor asset")
+			}
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asset, ok := ikuaiDashboardAsset(tc.path)
+			sum := sha256.Sum256(b)
+			if !ok || hex.EncodeToString(sum[:]) != asset.digest {
+				t.Fatal("wrong asset or digest")
+			}
+			req := httptest.NewRequest(http.MethodGet, "https://appliance.example.test"+tc.path, nil)
+			resp := &http.Response{
+				StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/javascript"}},
+				Request: req, ContentLength: int64(len(b)), Body: io.NopCloser(strings.NewReader(string(b))),
+			}
+			if err := adaptWorkspaceAssetWithLimit(resp, asset, maxIKuaiLoginJS); err != nil {
+				t.Fatal(err)
+			}
+			result, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(result)
+			if strings.Count(got, tc.literal) != tc.count {
+				t.Fatalf("wrong number of mounted read calls")
+			}
+			for _, e := range asset.edits {
+				if strings.Count(got, e.after) != e.count {
+					t.Fatalf("missing expected edit: %s", e.after)
+				}
+			}
+			for i := len(asset.edits) - 1; i >= 0; i-- {
+				e := asset.edits[i]
+				got = strings.ReplaceAll(got, e.after, e.before)
+			}
+			if got != string(b) {
+				t.Fatal("unrelated vendor bytes changed")
+			}
+		})
+	}
 }

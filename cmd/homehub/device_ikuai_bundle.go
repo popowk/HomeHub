@@ -25,6 +25,9 @@ const ikuaiOverviewSHA = "a84f23237524359ab6aee5ba3e5d4818422cbbe2276f963e43b466
 const ikuaiLineMonitoringPath = "/static/js/index-CxSgx3wy.js"
 const ikuaiLineMonitoringSHA = "f434327293a093a8a36b0626a843ebe7f6505ebb938172314bb61bc9c29f96ca"
 
+const ikuaiTerminalReadPath = "/static/js/terminalMonitoring-CEqdnlSy.js"
+const ikuaiTerminalReadSHA = "d44436a757011ec526cb729ec81d393678a081816221904f10fd5b64ec361820"
+
 const ikuaiIPv4PagePath = "/static/js/IPv4Page-Dc9KWpPv.js"
 const ikuaiIPv4PageSHA = "7e6665375f754a9bf0432ec287101b7f27fff465dd609b1bf2954cf596f8e9ea"
 
@@ -56,11 +59,25 @@ func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 			{iface, `M("/p/ikuai/Action/call",{func_name:"monitor_iface",action:"show"`, 4},
 			{ipv6, `M("/p/ikuai/Action/call",{func_name:"ipv6_stream",action:"show"`, 1},
 		}}, true
+	case ikuaiTerminalReadPath:
+		// The IPv4 terminal workspace uses the shared vendor helper for its
+		// online/offline list, remote-address summary and vendor lookup.
+		// Keep the list mount conditional on monitor_lanip: other callers,
+		// modifications, deletes and exports retain their original paths.
+		const list = `r=(a,n,o)=>l("/Action/call",{func_name:a,action:"show",param:i({TYPE:""+(1===n?"data,total":"offline,offline_total")},o)})`
+		const summary = `u=()=>l("/Action/call",{func_name:"monitor_lanip",action:"show",param:{TYPE:"remote_addr"}})`
+		const mountedList = `r=(a,n,o)=>l(a==="monitor_lanip"?"/p/ikuai/Action/call":"/Action/call",{func_name:a,action:"show",param:i({TYPE:""+(1===n?"data,total":"offline,offline_total")},o)})`
+		const mountedSummary = `u=()=>l("/p/ikuai/Action/call",{func_name:"monitor_lanip",action:"show",param:{TYPE:"remote_addr"}})`
+		return workspaceAsset{path, ikuaiTerminalReadSHA, "js", []workspaceAssetEdit{
+			{list, mountedList, 1},
+			{summary, mountedSummary, 1},
+			{`"/json/vendor.json"`, `"/p/ikuai/json/vendor.json"`, 2},
+		}}, true
 	case ikuaiIPv4PagePath:
 		// This firmware sends the incomplete brand key "1_" for some
 		// devices. Let its own image component display its existing
 		// defaultSrc for this exact missing icon, without changing valid URLs.
-		edits := make([]workspaceAssetEdit, 0, 3)
+		edits := make([]workspaceAssetEdit, 0, 4)
 		for _, field := range []string{"l.device_icon", "t.vendor_icon", "e.device_icon"} {
 			url := "`${O}/images/brand/${" + field + "}.png`"
 			edits = append(edits, workspaceAssetEdit{
@@ -68,6 +85,10 @@ func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 				field + "&&" + field + `!=="1_"?` + url, 1,
 			})
 		}
+		edits = append(edits, workspaceAssetEdit{
+			`C("/Action/call/associationalWord",{keyword:e})`,
+			`C("/p/ikuai/Action/call/associationalWord",{keyword:e})`, 1,
+		})
 		return workspaceAsset{path, ikuaiIPv4PageSHA, "js", edits}, true
 	default:
 		return workspaceAsset{}, false
