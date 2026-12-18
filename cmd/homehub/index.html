@@ -208,6 +208,7 @@ function ensureFrame(s){
 function select(id){
  const s=services.find(x=>x.id===id);
  if(s){
+  if(id==='jellyfin'&&navSettings.jellyfin_isolated===true){location.assign('/.homehub/jellyfin');return}
   if(canSetupLAN(s)){openLANSetup(s);return}
   const block=adaptiveLaunchBlock(s);
   if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「新标签页直连」。':''));return}

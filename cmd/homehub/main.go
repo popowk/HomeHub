@@ -267,6 +267,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }else{http.Error(w,"登录已失效，请重新登录。",401)}
   return
  }
+ if g:=jellyIsoFrom(r);g!=nil&&g.portalRoute(w,r){return}
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
@@ -369,6 +370,7 @@ func main(){
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
  go a.startNativeHTTPS()
+ go a.startIsolatedJellyfinHTTPS()
  log.Printf("HomeHub %s listening on %s",version,srv.Addr)
  log.Fatal(srv.ListenAndServe())
 }

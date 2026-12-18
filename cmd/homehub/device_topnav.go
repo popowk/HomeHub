@@ -107,11 +107,15 @@ func (a *App) deviceTopNavSettingsLocked(r *http.Request) map[string]any {
 	}
 	originReady := a.deviceTopNavOrigin(r) != ""
 	status := a.adaptiveProxyStatus(r)
-	return map[string]any{
+	settings := map[string]any{
 		"defaults": defaults, "workspaces": workspaces, "origin_ready": originReady,
 		"over_limit":       !a.withinTopNavLimit(a.services),
 		"inline_workspace": a.inlineWorkspace && originReady && (status == "ready" || status == "lan_http_ready"),
 	}
+	if jellyIsoFrom(r) != nil {
+		settings["jellyfin_isolated"] = true
+	}
+	return settings
 }
 
 func (a *App) deviceTopNavStyleAvailable(r *http.Request) bool {

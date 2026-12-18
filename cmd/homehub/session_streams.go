@@ -30,12 +30,17 @@ func (a *App) bindProxySession(r *http.Request)(*http.Request,func(),bool){
  c,e:=r.Cookie(requestSessionCookie(r));if e!=nil{return r,func(){},false}
  p:=strings.Split(c.Value,".");if len(p)!=3{return r,func(){},false}
  t,e:=time.Parse(time.RFC3339,p[0]);if e!=nil||!hmac.Equal([]byte(a.signSession(r,p[0]+"."+p[1])),[]byte(p[2])){return r,func(){},false}
+ return a.bindProxySessionID(r,p[1],t)
+}
+// Only callers that already validated a portal cookie or a device-specific,
+// opaque gate may bind a request to the corresponding server-side session.
+func (a *App) bindProxySessionID(r *http.Request,id string,t time.Time)(*http.Request,func(),bool){
  a.authMu.Lock()
- until,ok:=a.sessions[p[1]]
+ until,ok:=a.sessions[id]
  if !ok||!until.Equal(t)||!until.After(time.Now()){a.authMu.Unlock();return r,func(){},false}
  if a.sessionStreams==nil{a.sessionStreams=make(map[string]*sessionStream)}
- s:=a.sessionStreams[p[1]]
- if s==nil{ctx,cancel:=context.WithDeadline(context.Background(),until);s=&sessionStream{ctx,cancel};a.sessionStreams[p[1]]=s}
+ s:=a.sessionStreams[id]
+ if s==nil{ctx,cancel:=context.WithDeadline(context.Background(),until);s=&sessionStream{ctx,cancel};a.sessionStreams[id]=s}
  a.authMu.Unlock()
  ctx,cancel:=context.WithCancel(r.Context())
  stop:=context.AfterFunc(s.ctx,cancel)
