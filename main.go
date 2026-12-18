@@ -73,6 +73,7 @@ type App struct {
  lanHTTPAdaptSubnet netip.Prefix
  deviceTopNav map[string]bool
  lanHTTPSubnetConfigInvalid, lanHTTPClientConfigInvalid bool
+ lanRelay lanHTTPRelay
  origin string
  authMu sync.Mutex
  sessions map[string]time.Time
@@ -162,7 +163,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if adaptiveDeviceMode(s.Mode){
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
    w.Header().Set("X-HomeHub-Adapt-Reason",status)
-   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；不支持从反向代理进入。",403);return
+   http.Error(w,"网页代理（试验）默认需要 HTTPS 入口和安全 Cookie；HTTPS 请使用 HOMEHUB_INSECURE_HTTP=0。无公网入口的可信局域网也可明确允许一个内网网段或指定内网客户端，并直接访问；同机局域网反代须核对其专用入口配置。",403);return
   }
   if !validAdaptivePath(r.URL.Path){http.Error(w,"Invalid device path",400);return}
  }
@@ -320,6 +321,8 @@ func main(){
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
  a.standaloneWebPassword=standalonePasswordEnabled(os.Getenv("HOMEHUB_STANDALONE"),os.Getenv("HOMEHUB_LOOPBACK_HTTP"))
+ a.lanRelay=configureLANHTTPRelay(os.Getenv(lanRelayKeyEnv),os.Getenv(lanRelaySubnetEnv),os.Getenv(lanRelayGatewayEnv),a.origin,os.Getenv("HOMEHUB_STANDALONE")=="1",os.Getenv("HOMEHUB_LOOPBACK_HTTP")=="1",!a.secure)
+ if a.lanRelay.invalid{log.Print("HomeHub LAN relay disabled: invalid dedicated local ingress configuration")}
  if nav,ok:=parseDeviceTopNav(os.Getenv(deviceTopNavEnv));ok{a.deviceTopNav=nav}else{log.Print("HomeHub top navigation disabled: invalid device list")}
  clients,clientErr:=parseLANHTTPClients(os.Getenv(lanHTTPClientEnv))
  if clientErr!=nil{a.lanHTTPClientConfigInvalid=true;log.Print("HomeHub LAN HTTP client list disabled: invalid client list")}else{a.lanHTTPAdaptClients=clients}

@@ -30,3 +30,15 @@
 - 先验门户：正确密码能进入首页，旧密码、失效会话和其他来源被拒绝；改密后用新密码重登，并在重启后复查。
 - 再验当前标签：在代理就绪的入口选择设备。同一个标签页内打开、切换、回首页；逐台验证资源、登录和会话，不能用首页 200 代替。设备明确禁止的嵌入或未兼容的页面不改写成“成功”，应说明原因并保留直连入口。
 - 宝塔仅转发 HTTP 到本机、且没有登记可信 HTTPS 入口时，门户登录成功不等于设备页代理已授权；不能仅凭回环连接或客户端转发头授予代理权限。建议给独立服务配置已验证的局域网 HTTPS 站点，并登记实际入口及其固定反代对端。不得因此扩大防火墙范围、开放公网或关闭设备证书验证。
+
+### 保留 8098 的宝塔局域网 HTTP 入口
+仅适用于同机 Nginx、明确没有公网转发的可信内网；HTTP 上的登录和设备会话仍未加密。HomeHub 必须仅监听回环，Nginx 站点绑定私网地址、仅允许明确网段，拒绝网关与其他客户端。两边必须配置相同的 32 字节随机凭据（64 位小写十六进制），并同时配置真实局域网网段和网关地址。不要把凭据放进仓库、浏览器、诊断或设备上游。
+
+在 root 可读的 HomeHub 环境文件设置 `HOMEHUB_LAN_RELAY_KEY`、`HOMEHUB_LAN_RELAY_SUBNET`、`HOMEHUB_LAN_RELAY_GATEWAY`，保留 `HOMEHUB_STANDALONE=1`、`HOMEHUB_LOOPBACK_HTTP=1`、`HOMEHUB_INSECURE_HTTP=1` 及精确私网 HTTP 入口 `HOMEHUB_ORIGIN`。在现有 Nginx `location` 中，用仅 root 可读的 include 设置：
+
+```nginx
+proxy_set_header X-HomeHub-LAN-Relay <与后端匹配的随机凭据>;
+proxy_set_header X-HomeHub-LAN-Client $realip_remote_addr;
+```
+
+此方式需要 Nginx realip 模块：`$realip_remote_addr` 保留原始 TCP 对端，不能用客户端的 X-Forwarded-For 代替。保持原有 Host 与反代头清理。入口回环、精确 Host、凭据与单一原始来源必须同时匹配；外部来源、网关转发或配置不完整都不会开通设备代理。认证、同源校验、设备目标及上游 TLS 验证不变。启用后请从真实局域网客户端验证登录和设备打开；不把上游首页返回 200 当作设备登录通过。

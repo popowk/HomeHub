@@ -43,7 +43,7 @@ func (a *App) appLANSettings() lanHTTPSettings {
 }
 
 func (a *App) appLANManagedByEnv() bool {
-	return len(a.lanHTTPAdaptClients) > 0 || a.lanHTTPAdaptSubnet.IsValid() ||
+	return a.lanRelay.enabled || a.lanRelay.invalid || len(a.lanHTTPAdaptClients) > 0 || a.lanHTTPAdaptSubnet.IsValid() ||
 		a.lanHTTPClientConfigInvalid || a.lanHTTPSubnetConfigInvalid
 }
 
