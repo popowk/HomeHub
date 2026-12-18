@@ -189,7 +189,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    }
    pr.Out.Header.Del("Authorization")
    pr.Out.Header.Del("Cookie")
-   for _,c:=range r.Cookies(){if name,ok:=decodeServiceCookie(s.ID,c.Name);ok&&name!=cookieName{c.Name=name;pr.Out.AddCookie(c)}}
+   for _,c:=range r.Cookies(){if name,ok:=decodeRequestServiceCookie(r,s.ID,c.Name);ok&&!reservedHubCookie(name){c.Name=name;pr.Out.AddCookie(c)}}
    a.adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
    pr.SetXForwarded()
    if a.requestUsesSecureCookies(r){pr.Out.Header.Set("X-Forwarded-Proto","https")}
@@ -211,7 +211,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    }
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
    if a.getRuntimeConfig().VerboseProxy{a.proxyLoginTrace(s,r,resp,cs)}
-   for _,c:=range cs{if c.Name==cookieName{continue};c.Name=encodeServiceCookie(s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   for _,c:=range cs{if reservedHubCookie(c.Name){continue};c.Name=encodeRequestServiceCookie(r,s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
    // An upstream must not clear every other application's browser state.
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
@@ -334,6 +334,7 @@ func main(){
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
  go a.monitorLoop()
+ go a.startNativeHTTPS()
  log.Printf("HomeHub %s listening on :8080",version)
  log.Fatal(srv.ListenAndServe())
 }
