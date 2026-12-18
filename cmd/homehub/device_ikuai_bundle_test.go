@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -187,4 +188,77 @@ func TestIKuaiIPv4PageRetainsNativeBrandPlaceholder(t *testing.T) {
 			t.Fatalf("got %q (%v), want %q", got, err, tc.expected)
 		}
 	}
+}
+
+func TestIKuaiLineMonitoringReadActionsStayMounted(t *testing.T) {
+	const iface = `M("/Action/call",{func_name:"monitor_iface",action:"show",param:p});`
+	const ipv6 = `M("/Action/call",{func_name:"ipv6_stream",action:"show",param:p});`
+	const untouched = `M("/Action/call",{func_name:"monitor_iface",action:"clean_statis",param:p});M("/Action/call",{func_name:"other",action:"show"});`
+	body := strings.Repeat(iface, 4) + ipv6 + untouched
+	want := strings.ReplaceAll(strings.Repeat(iface, 4)+ipv6, `"/Action/call"`, `"/p/ikuai/Action/call"`) + untouched
+	for _, tc := range []struct {
+		name, input, expected string
+		verified              bool
+	}{
+		{"verified", body, want, true},
+		{"wrong_digest", body, body, false},
+		{"unexpected_script_shape", body + iface, body + iface, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			asset, ok := ikuaiDashboardAsset(ikuaiLineMonitoringPath)
+			if !ok {
+				t.Fatal("missing pinned line monitoring recipe")
+			}
+			if tc.verified {
+				sum := sha256.Sum256([]byte(tc.input))
+				asset.digest = hex.EncodeToString(sum[:])
+			}
+			if got := rewriteIKuaiLineFixture(t, asset, tc.input); got != tc.expected {
+				t.Fatalf("got %q, want %q", got, tc.expected)
+			}
+		})
+	}
+}
+
+func TestIKuaiObservedLineMonitoringArtifact(t *testing.T) {
+	fixture := os.Getenv("HOMEHUB_TEST_IKUAI_LINE_JS")
+	if fixture == "" {
+		t.Skip("set HOMEHUB_TEST_IKUAI_LINE_JS to the verified vendor script")
+	}
+	b, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, ok := ikuaiDashboardAsset(ikuaiLineMonitoringPath)
+	if !ok || asset.digest == "" {
+		t.Fatal("missing digest-pinned line asset")
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != asset.digest {
+		t.Fatal("unexpected vendor asset digest")
+	}
+	got := rewriteIKuaiLineFixture(t, asset, string(b))
+	if strings.Count(got, `M("/p/ikuai/Action/call"`) != 5 ||
+		strings.Count(got, `M("/Action/call"`) != 1 ||
+		!strings.Contains(got, `M("/Action/call",{func_name:"monitor_iface",action:"clean_statis"`) ||
+		strings.ReplaceAll(got, `M("/p/ikuai/Action/call"`, `M("/Action/call"`) != string(b) {
+		t.Fatal("expected five mounted reads and otherwise byte-identical script")
+	}
+}
+
+func rewriteIKuaiLineFixture(t *testing.T, asset workspaceAsset, source string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "https://appliance.example.test"+ikuaiLineMonitoringPath, nil)
+	resp := &http.Response{
+		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/javascript"}},
+		Request: req, ContentLength: int64(len(source)), Body: io.NopCloser(strings.NewReader(source)),
+	}
+	if err := adaptWorkspaceAssetWithLimit(resp, asset, maxIKuaiLoginJS); err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

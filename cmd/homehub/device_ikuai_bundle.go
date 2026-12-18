@@ -22,6 +22,9 @@ const ikuaiWorkspaceSHA = "a0e0508807654533e82204109cd882181ca73fb7bc01a24db1139
 const ikuaiOverviewPath = "/static/js/overview-BCWshGDa.js"
 const ikuaiOverviewSHA = "a84f23237524359ab6aee5ba3e5d4818422cbbe2276f963e43b466ca2b51c135"
 
+const ikuaiLineMonitoringPath = "/static/js/index-CxSgx3wy.js"
+const ikuaiLineMonitoringSHA = "f434327293a093a8a36b0626a843ebe7f6505ebb938172314bb61bc9c29f96ca"
+
 const ikuaiIPv4PagePath = "/static/js/IPv4Page-Dc9KWpPv.js"
 const ikuaiIPv4PageSHA = "7e6665375f754a9bf0432ec287101b7f27fff465dd609b1bf2954cf596f8e9ea"
 
@@ -43,6 +46,16 @@ func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 	case ikuaiOverviewPath:
 		edits := mountedPathEdits(base, mountedPathLiteral{"/Action/call", 41}, mountedPathLiteral{"/static/images/defaultMachine-BGiu1XaM.png", 1})
 		return workspaceAsset{path, ikuaiOverviewSHA, "js", edits}, true
+	case ikuaiLineMonitoringPath:
+		// The original read queries use the HomeHub root rather than the
+		// authenticated iKuai mount. Keep the separate clear-statistics action
+		// and all other request types untouched.
+		const iface = `M("/Action/call",{func_name:"monitor_iface",action:"show"`
+		const ipv6 = `M("/Action/call",{func_name:"ipv6_stream",action:"show"`
+		return workspaceAsset{path, ikuaiLineMonitoringSHA, "js", []workspaceAssetEdit{
+			{iface, `M("/p/ikuai/Action/call",{func_name:"monitor_iface",action:"show"`, 4},
+			{ipv6, `M("/p/ikuai/Action/call",{func_name:"ipv6_stream",action:"show"`, 1},
+		}}, true
 	case ikuaiIPv4PagePath:
 		// This firmware sends the incomplete brand key "1_" for some
 		// devices. Let its own image component display its existing
