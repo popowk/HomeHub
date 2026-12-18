@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -208,5 +209,147 @@ func TestWorkspaceBrowserGeometry(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Test only workspace eligibility. It does not probe or claim frameability,
+// which remains enforced by the application's own response headers.
+func TestWorkspaceProfileKnownProductsOnly(t *testing.T) {
+	a := &App{deviceWorkspaces: map[string]bool{"qbit": true, "dpanel": true, "peerbanhelper": true, "jellyfin": true, "ikuai": true, "other": true}}
+	for _, tc := range []struct {
+		id, url string
+		ok      bool
+	}{
+		{"qbit", "http://192.168.2.5:8095", true},
+		{"qbit", "http://192.168.2.5:8095/", true},
+		{"qbit", "http://192.168.2.5:8095/api/v2/app/version", false},
+		{"qbit", "http://192.168.2.5:8096/", false},
+		{"qbit", "https://192.168.2.5:8095/", false},
+		{"dpanel", "http://192.168.2.5:8807/", true},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui", true},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui/", true},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui/other", false},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/uibase", false},
+		{"dpanel", "http://192.168.2.5:8807/dpanel%2fui", false},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui?target=x", false},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui?#", false},
+		{"peerbanhelper", "http://192.168.2.5:9898/dashboard", true},
+		{"peerbanhelper", "http://192.168.2.5:9898/", false},
+		{"peerbanhelper", "https://192.168.2.5:9898/dashboard", false},
+		{"peerbanhelper", "http://192.168.2.5:9898/dashboard/other", false},
+		{"jellyfin", "http://192.168.2.5:8096/", true},
+		{"jellyfin", "http://192.168.2.5:8096/web/", true},
+		{"jellyfin", "http://[fd00::5]:8096/web/", true},
+		{"jellyfin", "http://192.168.2.5:8096/web/#/login", false},
+		{"jellyfin", "http://192.168.2.5:8096/Web/Other", false},
+		{"jellyfin", "http://192.168.2.5:8096/web/%2e%2e/", false},
+		{"jellyfin", "http://203.0.113.5:8096/web/", false},
+		{"jellyfin", "http://192.168.2.5:8096//web/", false},
+		{"jellyfin", "http://127.0.0.1:8096/web/", false},
+		{"jellyfin", "http://router.test:8096/web/", false},
+		{"jellyfin", "http://u:p@192.168.2.5:8096/web/", false},
+		{"ikuai", "https://192.168.2.1", true},
+		{"ikuai", "https://192.168.2.1:443/", true},
+		{"ikuai", "https://192.168.2.1:8443/", false},
+		{"ikuai", "https://192.168.2.1:/", false},
+		{"ikuai", "https://192.168.2.1/login", false},
+		{"ikuai", "http://192.168.2.1/", false},
+		{"ikuai", "https://[::ffff:192.168.2.1]/", false},
+		{"other", "http://192.168.2.5:8096/web/", false},
+	} {
+		t.Run(tc.id+" "+tc.url, func(t *testing.T) {
+			for _, mode := range []string{"adapt", "auto", "strip", "prefix", "browser", "direct"} {
+				s := Service{ID: tc.id, URL: tc.url, Mode: mode}
+				want := tc.ok && (mode == "adapt" || mode == "auto")
+				if got := a.workspaceProfile(s); got != want {
+					t.Errorf("mode=%s eligibility=%t want=%t", mode, got, want)
+				}
+			}
+		})
+	}
+	delete(a.deviceWorkspaces, "jellyfin")
+	if a.workspaceProfile(Service{ID: "jellyfin", Mode: "adapt", URL: "http://192.168.2.5:8096/"}) {
+		t.Fatal("explicit opt-in not required")
+	}
+}
+
+// Legacy workspace eligibility stays independent from the five new profiles.
+// The service registry and transport retain their existing validation.
+func TestLegacyWorkspaceProfilesKeepPriorEligibility(t *testing.T) {
+	a := &App{deviceWorkspaces: map[string]bool{"nas": true, "openwrt": true}}
+	for _, s := range []Service{
+		{ID: "nas", Mode: "adapt", URL: "https://nas.lan:5001/custom/landing"},
+		{ID: "nas", Mode: "auto", URL: "http://192.168.2.5:5000/webman/index.cgi"},
+		{ID: "openwrt", Mode: "adapt", URL: "http://router.lan/cgi-bin/luci/admin/status"},
+		{ID: "openwrt", Mode: "auto", URL: "https://192.168.2.2:443/cgi-bin/luci/admin/services"},
+	} {
+		if !a.workspaceProfile(s) {
+			t.Fatalf("legacy profile rejected: %s", s.URL)
+		}
+	}
+}
+
+func TestAdditionalWorkspacesOnlyAdvertiseRegisteredMounts(t *testing.T) {
+	a, req := workspaceFixture(t)
+	a.inlineWorkspace = true
+	extra := []struct{ id, target, launch string }{
+		{"qbit", "http://192.168.2.5:8095", "/p/qbit/"},
+		{"dpanel", "http://192.168.2.5:8807/dpanel/ui", "/p/dpanel/dpanel/ui"},
+		{"peerbanhelper", "http://192.168.2.5:9898/dashboard", "/p/peerbanhelper/dashboard"},
+		{"jellyfin", "http://192.168.2.5:8096/web/", "/p/jellyfin/web/"},
+		{"ikuai", "https://192.168.2.1:443/", "/p/ikuai/"},
+	}
+	for _, app := range extra {
+		a.services = append(a.services, Service{ID: app.id, Name: app.id, URL: app.target, Mode: "adapt", TopNav: "on"})
+		a.deviceWorkspaces[app.id] = true
+	}
+	readProfile := func() map[string]bool {
+		t.Helper()
+		w := req("GET", "/api/config", true)
+		var data struct {
+			Nav struct {
+				Workspace []string `json:"workspaces"`
+				Inline    bool     `json:"inline_workspace"`
+			} `json:"device_top_nav"`
+		}
+		if e := json.Unmarshal(w.Body.Bytes(), &data); e != nil || w.Code != 200 || !data.Nav.Inline {
+			t.Fatal("config did not advertise inline bindings", w.Code, e)
+		}
+		got := map[string]bool{}
+		for _, id := range data.Nav.Workspace {
+			got[id] = true
+		}
+		return got
+	}
+	got := readProfile()
+	if len(got) != 7 || got["other"] {
+		t.Fatal("registry includes unexpected device", got)
+	}
+	for _, app := range extra {
+		if !got[app.id] {
+			t.Fatalf("missing %s", app.id)
+		}
+		if w := req("GET", deviceWorkspacePrefix+app.id, false); w.Code != 401 {
+			t.Fatal("shell without login")
+		}
+		if w := req("GET", deviceWorkspacePrefix+app.id+"?target=other", true); w.Code != 404 {
+			t.Fatal("arbitrary target accepted")
+		}
+		w := req("GET", deviceWorkspacePrefix+app.id, true)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `src="`+shellTestOrigin+app.launch+`"`) ||
+			strings.Contains(w.Body.String(), `src="`+app.target+`"`) || w.Header().Get("X-Frame-Options") != "DENY" ||
+			!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'self'") {
+			t.Fatalf("wrong shell for %s: %d", app.id, w.Code)
+		}
+	}
+	// Retargeting to the wrong port must remove the frame eligibility even
+	// when the device ID and per-device UI opt-in are unchanged.
+	for i := range a.services {
+		if a.services[i].ID == "jellyfin" {
+			a.services[i].URL = "http://192.168.2.5:8095/"
+		}
+	}
+	if readProfile()["jellyfin"] || req("GET", deviceWorkspacePrefix+"jellyfin", true).Code != 404 {
+		t.Fatal("retargeted service remained embedded")
 	}
 }

@@ -234,6 +234,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    // Never remove the upstream frame or content security policy.
    if adaptiveDeviceMode(s.Mode)&&allowTransform{
     nav:=a.buildDeviceTopNav(r,s)
+    if e:=adaptVerifiedDPanelAsset(resp,s,target,base);e!=nil{return e}
     if e:=adaptDeviceResponseWithWorkspace(resp,target,base,a.workspaceProfile(s),nav);e!=nil{return e}
     if e:=a.adaptVerifiedIKuaiBundle(resp,r,s,base);e!=nil{return e}
     if e:=a.adaptVerifiedWorkspaceAsset(resp,s,base);e!=nil{return e}

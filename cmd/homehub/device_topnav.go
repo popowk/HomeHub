@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 )
@@ -226,10 +227,10 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 	return &deviceTopNav{markup: b.String(), guarded: guarded}
 }
 
-// The two default verified SAMEORIGIN UIs need a real, independent viewport:
-// DSM uses a fixed title bar, and LuCI Vantage uses a centered flex body.
-// Restrict to these known service profiles; never infer frameability for all
-// upstreams, and never relax their own framing policy.
+// Registry-only workspaces are opt-in for each service. Match only the native
+// scheme/port and known entry paths of supported devices. This only selects
+// a layout: the existing LAN policy, upstream TLS, native login and upstream
+// frame headers still determine whether the requested device can be used.
 func (a *App) workspaceProfile(s Service) bool {
 	if !a.deviceWorkspaces[s.ID] || !adaptiveDeviceMode(s.Mode) {
 		return false
@@ -238,13 +239,41 @@ func (a *App) workspaceProfile(s Service) bool {
 	if err != nil {
 		return false
 	}
+	port, landing := u.Port(), u.Path
+	root := landing == "" || landing == "/"
+	// Keep the two established workspace profiles as they were. Their saved
+	// service targets still go through the ordinary proxy validation and TLS.
 	switch s.ID {
 	case "nas":
-		return (u.Scheme == "http" && u.Port() == "5000") || (u.Scheme == "https" && u.Port() == "5001")
+		return (u.Scheme == "http" && port == "5000") || (u.Scheme == "https" && port == "5001")
 	case "openwrt":
-		return ((u.Scheme == "http" && (u.Port() == "" || u.Port() == "80")) || (u.Scheme == "https" && (u.Port() == "" || u.Port() == "443"))) && (u.Path == "" || u.Path == "/" || u.Path == "/cgi-bin/luci" || strings.HasPrefix(u.Path, "/cgi-bin/luci/"))
+		return ((u.Scheme == "http" && (port == "" || port == "80")) || (u.Scheme == "https" && (port == "" || port == "443"))) &&
+			(root || landing == "/cgi-bin/luci" || strings.HasPrefix(landing, "/cgi-bin/luci/"))
 	}
-	return false
+	// Only newly supported profiles require these additional checks. They
+	// may never opt an arbitrary address or app-shaped page into the layout.
+	if !validDeviceLandingPath(u) || u.User != nil || strings.HasSuffix(u.Host, ":") ||
+		strings.ContainsAny(s.URL, "?#\\\r\n\t") {
+		return false
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if err != nil || !ip.IsPrivate() || ip.Zone() != "" || ip.Is4In6() {
+		return false
+	}
+	switch s.ID {
+	case "qbit":
+		return u.Scheme == "http" && port == "8095" && root
+	case "dpanel":
+		return u.Scheme == "http" && port == "8807" && (root || landing == "/dpanel/ui" || landing == "/dpanel/ui/")
+	case "peerbanhelper":
+		return u.Scheme == "http" && port == "9898" && landing == "/dashboard"
+	case "jellyfin":
+		return u.Scheme == "http" && port == "8096" && (root || landing == "/web/")
+	case "ikuai":
+		return u.Scheme == "https" && (port == "" || port == "443") && root
+	default:
+		return false
+	}
 }
 func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
