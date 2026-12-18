@@ -85,6 +85,10 @@ func adaptiveURLAttribute(tag, attr string) bool {
 // Parse HTML tokens, not arbitrary Javascript or CSS. Preserve raw script
 // content, comments, document text, and every unchanged token as received.
 func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*deviceTopNav) ([]byte, bool) {
+	return adaptDeviceHTMLWithQuickstart(input, target, base, "", options...)
+}
+
+func adaptDeviceHTMLWithQuickstart(input []byte, target *url.URL, base, quickstartRoot string, options ...*deviceTopNav) ([]byte, bool) {
 	var nav *deviceTopNav
 	if len(options) > 0 {
 		nav = options[0]
@@ -98,6 +102,7 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 	var changed, inserted bool
 	var checkedRefreshBase, localBase bool
 	nested := 0
+	patchQuickstart := false
 	for {
 		switch tt := z.Next(); tt {
 		case html.ErrorToken:
@@ -114,6 +119,7 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 			// first so unchanged HTML is passed through byte for byte.
 			raw := bytes.Clone(z.Raw())
 			t := z.Token()
+			patchQuickstart = quickstartRoot != "" && nested == 0 && tt == html.StartTagToken && quickstartInlineScript(t)
 			dirty := false
 			if nested == 0 && t.Data == "meta" {
 				if i := metaRefreshContent(t); i >= 0 {
@@ -154,6 +160,7 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 				}
 			}
 		case html.EndTagToken:
+			patchQuickstart = false
 			raw := bytes.Clone(z.Raw())
 			if nested > 0 {
 				switch z.Token().Data {
@@ -162,6 +169,16 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 				}
 			}
 			output.Write(raw)
+		case html.TextToken:
+			if patchQuickstart {
+				patchQuickstart = false
+				if next, ok := scopeQuickstartPrefix(z.Raw(), base, quickstartRoot); ok {
+					output.Write(next)
+					changed = true
+					continue
+				}
+			}
+			output.Write(z.Raw())
 		default:
 			output.Write(z.Raw())
 		}
@@ -169,6 +186,10 @@ func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*dev
 }
 
 func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, options ...*deviceTopNav) error {
+	return adaptDeviceResponseWithWorkspace(resp, target, base, false, options...)
+}
+
+func adaptDeviceResponseWithWorkspace(resp *http.Response, target *url.URL, base string, workspace bool, options ...*deviceTopNav) error {
 	if resp.Body == nil || resp.Request == nil || resp.Request.URL == nil || resp.Request.Method == http.MethodHead || resp.ContentLength > maxAdaptiveHTML ||
 		noTransform(resp.Header) || resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Range") != "" || resp.Header.Get("Content-Disposition") != "" {
 		return nil
@@ -220,7 +241,14 @@ func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, opti
 			changed = !bytes.Equal(next, b)
 		}
 	} else {
-		next, changed = adaptDeviceHTML(b, target, base, options...)
+		var quickstartRoot string
+		if workspace && luci && resp.StatusCode == http.StatusOK {
+			quickstartRoot = quickstartPageBase(upath, resp.Request.URL.RawPath)
+			if quickstartRoot != "" && !quickstartInlinePolicy(resp.Header, b) {
+				quickstartRoot = ""
+			}
+		}
+		next, changed = adaptDeviceHTMLWithQuickstart(b, target, base, quickstartRoot, options...)
 	}
 	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
 	if changed {
