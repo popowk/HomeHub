@@ -160,10 +160,33 @@ verified_asset(){
  actual=$(sha256sum "$tmp/$asset" | awk '{print $1}') || return 1
  [ "$actual" = "$expected" ]
 }
+# This relay sends GitHub's CDN Location back to the client. Keep both hops
+# on the opted-in relay, and never send redirects to arbitrary destinations.
+wksite_asset() (
+ dest="$1"
+ response=$(curl --proxy "" --noproxy "*" --proto '=https' -fsS --connect-timeout 5 --max-time 15 --max-filesize 52428800 -o "$dest" -w '%{http_code}\n%{redirect_url}' "$mirror/popowk/HomeHub/releases/download/$tag/$asset" 2>/dev/null) || return 1
+ [ "$response" != 200 ] || return 0
+ code=$(printf '%s\n' "$response" | sed -n '1p')
+ [ "$code" = 302 ] || return 1
+ next=$(printf '%s\n' "$response" | sed -n '2p')
+ case "$next" in
+  https://release-assets.githubusercontent.com/github-production-release-asset/*) ;;
+  *) return 1 ;;
+ esac
+ code=$(curl --proxy "" --noproxy "*" --proto '=https' -fsS --connect-timeout 5 --max-time 120 --max-filesize 52428800 --speed-limit 1024 --speed-time 20 -o "$dest" -w '%{http_code}' "$mirror/$next" 2>/dev/null) || return 1
+ [ "$code" = 200 ]
+)
+mirror_asset(){
+ if [ "$mirror" = "https://git.wksite.cn" ];then
+  wksite_asset "$tmp/$asset"
+ else
+  direct_fetch --max-time 120 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset"
+ fi
+}
 download_asset(){
  if [ -n "$mirror" ];then
   status downloading "$tag";network_status mirror downloading
-  if direct_fetch --max-time 120 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset";then
+  if mirror_asset;then
    if verified_asset;then network_status mirror ok;return 0;fi
    network_status mirror checksum_failed
   else network_status mirror failed;fi
