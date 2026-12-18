@@ -22,6 +22,9 @@ const ikuaiWorkspaceSHA = "a0e0508807654533e82204109cd882181ca73fb7bc01a24db1139
 const ikuaiOverviewPath = "/static/js/overview-BCWshGDa.js"
 const ikuaiOverviewSHA = "a84f23237524359ab6aee5ba3e5d4818422cbbe2276f963e43b466ca2b51c135"
 
+const ikuaiIPv4PagePath = "/static/js/IPv4Page-Dc9KWpPv.js"
+const ikuaiIPv4PageSHA = "7e6665375f754a9bf0432ec287101b7f27fff465dd609b1bf2954cf596f8e9ea"
+
 const ikuaiViteRoot = `function(e){return"/"+e}`
 const ikuaiViteMounted = `function(e){return e.startsWith("static/")?"/p/ikuai/"+e:"/"+e}`
 
@@ -40,6 +43,19 @@ func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 	case ikuaiOverviewPath:
 		edits := mountedPathEdits(base, mountedPathLiteral{"/Action/call", 41}, mountedPathLiteral{"/static/images/defaultMachine-BGiu1XaM.png", 1})
 		return workspaceAsset{path, ikuaiOverviewSHA, "js", edits}, true
+	case ikuaiIPv4PagePath:
+		// This firmware sends the incomplete brand key "1_" for some
+		// devices. Let its own image component display its existing
+		// defaultSrc for this exact missing icon, without changing valid URLs.
+		edits := make([]workspaceAssetEdit, 0, 3)
+		for _, field := range []string{"l.device_icon", "t.vendor_icon", "e.device_icon"} {
+			url := "`${O}/images/brand/${" + field + "}.png`"
+			edits = append(edits, workspaceAssetEdit{
+				field + "?" + url,
+				field + "&&" + field + `!=="1_"?` + url, 1,
+			})
+		}
+		return workspaceAsset{path, ikuaiIPv4PageSHA, "js", edits}, true
 	default:
 		return workspaceAsset{}, false
 	}

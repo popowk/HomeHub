@@ -157,3 +157,34 @@ func TestIKuaiMenuLookupUsesDeviceMount(t *testing.T) {
 		})
 	}
 }
+
+func TestIKuaiIPv4PageRetainsNativeBrandPlaceholder(t *testing.T) {
+	const body = "l.device_icon?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon"
+	const want = "l.device_icon&&l.device_icon!==\"1_\"?`${O}/images/brand/${l.device_icon}.png`:\"\";t.vendor_icon&&t.vendor_icon!==\"1_\"?`${O}/images/brand/${t.vendor_icon}.png`:\"\";e.device_icon&&e.device_icon!==\"1_\"?`${O}/images/brand/${e.device_icon}.png`:\"\";const img={defaultSrc:te};other.device_icon"
+	for _, tc := range []struct {
+		source, expected string
+		verified         bool
+	}{
+		{body, want, true},
+		{body, body, false},
+		{body + body, body + body, true},
+	} {
+		asset, ok := ikuaiDashboardAsset(ikuaiIPv4PagePath)
+		if !ok {
+			t.Fatal("missing pinned IPv4Page compatibility recipe")
+		}
+		if tc.verified {
+			sum := sha256.Sum256([]byte(tc.source))
+			asset.digest = hex.EncodeToString(sum[:])
+		}
+		req := httptest.NewRequest(http.MethodGet, "https://192.168.2.1"+ikuaiIPv4PagePath, nil)
+		resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/javascript"}}, Request: req, Body: io.NopCloser(strings.NewReader(tc.source))}
+		if err := adaptWorkspaceAsset(resp, asset); err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		if err != nil || string(got) != tc.expected {
+			t.Fatalf("got %q (%v), want %q", got, err, tc.expected)
+		}
+	}
+}
