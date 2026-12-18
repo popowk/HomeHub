@@ -26,17 +26,23 @@ const ikuaiViteRoot = `function(e){return"/"+e}`
 const ikuaiViteMounted = `function(e){return e.startsWith("static/")?"/p/ikuai/"+e:"/"+e}`
 
 func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
-	var digest string
-	var calls int
+	const base = "/p/ikuai"
 	switch path {
 	case ikuaiWorkspacePath:
-		digest, calls = ikuaiWorkspaceSHA, 28
+		edits := mountedPathEdits(base, mountedPathLiteral{"/Action/call", 28}, mountedPathLiteral{"/Action/message", 3})
+		// Keep the vendor WebSocket scheme and current authority. Only move
+		// its observed path behind the existing authenticated device mount.
+		edits = append(edits, workspaceAssetEdit{
+			`${window.location.host}/Action/rtcollect/websocket`,
+			`${window.location.host}/p/ikuai/Action/rtcollect/websocket`, 1,
+		})
+		return workspaceAsset{path, ikuaiWorkspaceSHA, "js", edits}, true
 	case ikuaiOverviewPath:
-		digest, calls = ikuaiOverviewSHA, 41
+		edits := mountedPathEdits(base, mountedPathLiteral{"/Action/call", 41}, mountedPathLiteral{"/static/images/defaultMachine-BGiu1XaM.png", 1})
+		return workspaceAsset{path, ikuaiOverviewSHA, "js", edits}, true
 	default:
 		return workspaceAsset{}, false
 	}
-	return workspaceAsset{path, digest, "js", mountedPathEdits("/p/ikuai", mountedPathLiteral{"/Action/call", calls})}, true
 }
 
 func (a *App) adaptVerifiedIKuaiBundle(resp *http.Response, r *http.Request, s Service, base string) error {
@@ -89,6 +95,16 @@ func adaptIKuaiLoginBundle(resp *http.Response, expected, sessionCookie string, 
 	}
 	for _, p := range []string{"/Action/login", "/Action/call", "/Action/upload", "/json/protocols_appid_cn.json"} {
 		next = bytes.ReplaceAll(next, []byte(`"`+p+`"`), []byte(`"/p/ikuai`+p+`"`))
+	}
+	// The authenticated workspace builds its visible navigation from this
+	// native menu response. Keep credentials and device-side access rules.
+	const menuFetch = `oe.get("/json/menu.json",{withCredentials:!0})`
+	if bytes.Count(b, []byte(menuFetch)) == 1 {
+		next = bytes.Replace(next, []byte(menuFetch), []byte(`oe.get("/p/ikuai/json/menu.json",{withCredentials:!0})`), 1)
+	}
+	const firstFetch = `oe.get("/static/js/first.json",{withCredentials:!0})`
+	if bytes.Count(b, []byte(firstFetch)) == 1 {
+		next = bytes.Replace(next, []byte(firstFetch), []byte(`oe.get("/p/ikuai/static/js/first.json",{withCredentials:!0})`), 1)
 	}
 	// All four full-page resets in this exact firmware must stay in its mounted origin path.
 	next = bytes.ReplaceAll(next, []byte(`window.location.href="/"`), []byte(`window.location.href="/p/ikuai/"`))

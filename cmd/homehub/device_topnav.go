@@ -283,6 +283,7 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.TrimPrefix(r.URL.Path, deviceWorkspacePrefix)
 	if !idRE.MatchString(id) || r.URL.RawPath != "" || r.URL.RawQuery != "" || !a.deviceTopNavStyleAvailable(r) || a.disableSharedProxy {
+		a.localRoute404(r, "homehub_workspace", "", "invalid_or_unavailable_workspace", "", "")
 		http.NotFound(w, r)
 		return
 	}
@@ -296,16 +297,19 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.RUnlock()
 	if !a.workspaceProfile(s) || !a.wantsTopNav(s) {
+		a.localRoute404(r, "homehub_workspace", s.ID, "workspace_not_configured", "", "")
 		http.NotFound(w, r)
 		return
 	}
 	origin := a.deviceTopNavOrigin(r)
 	if origin == "" {
+		a.localRoute404(r, "homehub_workspace", s.ID, "workspace_origin_unavailable", "", "")
 		http.NotFound(w, r)
 		return
 	}
 	nav := a.deviceNavMarkup(s, origin, false, true)
 	if nav == nil {
+		a.localRoute404(r, "homehub_workspace", s.ID, "workspace_navigation_unavailable", "", "")
 		http.NotFound(w, r)
 		return
 	}

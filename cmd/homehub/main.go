@@ -88,6 +88,7 @@ type App struct {
  browserCount int
  authDiagMu sync.Mutex
  authDiag map[string]time.Time
+ route404 route404Budget
  sessionStreams map[string]*sessionStream
  totpSecret []byte
  lastTOTPStep int64
@@ -160,9 +161,10 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
  if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
  p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
- if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
+ if len(p)!=2||!idRE.MatchString(p[0]){a.localRoute404(r,"homehub_mount","","invalid_mount","","");http.NotFound(w,r);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
- if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
+ if s.ID==""{a.localRoute404(r,"homehub_mount","","unregistered_device","","");http.NotFound(w,r);return}
+ if s.Mode=="direct"{a.localRoute404(r,"homehub_mount",s.ID,"direct_device","","");http.NotFound(w,r);return}
  if adaptiveDeviceMode(s.Mode){
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
    w.Header().Set("X-HomeHub-Adapt-Reason",status)
@@ -241,6 +243,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
     if nav!=nil{if !nav.added{detail+=";top_nav=skipped"}else if nav.guarded{detail+=";top_nav=guarded"}else{detail+=";top_nav=added"}}
    }
    a.recordProxy(s.ID,resp.StatusCode,time.Since(start),false)
+   if resp.StatusCode==http.StatusNotFound{detail+=";"+route404Detail("upstream",device404RouteClass(s.ID,"/"+p[1]),r.Method,"registered_upstream","")}
    if resp.StatusCode>=400||a.getRuntimeConfig().VerboseProxy {a.event("proxy_response",s.ID,resp.StatusCode,time.Since(start),detail)}
    return nil
   },
@@ -268,7 +271,6 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
  if a.dsmFileIconRedirect(w,r){return}
- if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
  case "/":
@@ -279,7 +281,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Write(index)
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
-  if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
+  if !a.deviceTopNavStyleAvailable(r){a.localRoute404(r,"homehub_root","","portal_asset","","");http.NotFound(w,r);return}
   if r.Method!="GET"&&r.Method!="HEAD"{w.Header().Set("Allow","GET, HEAD");http.Error(w,"Method not allowed",405);return}
   w.Header().Set("Content-Type","text/css; charset=utf-8")
   if r.Method=="GET"{fmt.Fprint(w,deviceTopNavCSS)}
@@ -319,7 +321,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   e:=a.revokeSession(r);a.expireCookie(w,r);if e!=nil{http.Error(w,"会话已在当前进程注销，但磁盘保存失败，请检查数据目录。",500);return};a.event("logout","",200,0,"")
   http.Redirect(w,r,"/login",303)
- default:http.NotFound(w,r)
+ default:a.rootRoute404(r);http.NotFound(w,r)
  }
 }
 func httpListenAddr(loopbackOnly bool) string {

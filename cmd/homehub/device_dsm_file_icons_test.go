@@ -93,6 +93,21 @@ func TestDSMFileIconRedirectOnlyUsesAuthorizedNASProxy(t *testing.T) {
 	}
 }
 
+func TestDSMFileIconRetinaSameAuthorization(t *testing.T) {
+	for _, plainLAN := range []bool{false, true} {
+		a, request := dsmImageFixture(t, plainLAN)
+		for _, basename := range dsmFileIconNames {
+			path := dsmRetinaFileIconRoot + basename + "?v=7.2.2-72806"
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, request(http.MethodGet, path, true))
+			if w.Code != http.StatusTemporaryRedirect || w.Header().Get("Location") != "/p/nas"+path ||
+				w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("2x %s LAN HTTP=%v: %d %v", basename, plainLAN, w.Code, w.Header())
+			}
+		}
+	}
+}
+
 func TestDSMFileIconRedirectFailsClosed(t *testing.T) {
 	a, request := dsmImageFixture(t, false)
 	for _, row := range []struct {
@@ -103,6 +118,13 @@ func TestDSMFileIconRedirectFailsClosed(t *testing.T) {
 		{"unsigned", "GET", knownFileIcon, false, nil},
 		{"post", "POST", knownFileIcon, true, nil},
 		{"non-icon", "GET", dsmFileIconRoot + "not-reviewed.png", true, nil},
+		{"unknown retina icon", "GET", dsmRetinaFileIconRoot + "not-reviewed.png", true, nil},
+		{"unknown density", "GET", "/webman/modules/FileBrowser/images/3x/files_ext/folder.png", true, nil},
+		{"unsigned retina icon", "GET", dsmRetinaFileIconRoot + "folder.png", false, nil},
+		{"retina alias", "GET", dsmRetinaFileIconRoot + "%66older.png", true, nil},
+		{"retina icon from non-NAS document", "GET", dsmRetinaFileIconRoot + "folder.png", true, func(r *http.Request) {
+			r.Header.Set("Referer", shellTestOrigin+"/p/openwrt/")
+		}},
 		{"device login", "GET", "/webman/login", true, nil},
 		{"alternate spelling", "GET", dsmFileIconRoot + "%66older.png", true, nil},
 		{"unverified version query", "GET", knownFileIcon + "?v=1&another=2", true, nil},

@@ -73,7 +73,7 @@ func TestIKuaiBundleReadsOnlyItsEncodedSessionCookie(t *testing.T) {
 }
 
 func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
-	body := "const u=(" + ikuaiViteRoot + ")(e);import(\"./overview-BCWshGDa.js\");"
+	body := "const u=(" + ikuaiViteRoot + ")(e);import(\"./overview-BCWshGDa.js\"); oe.get(\"/static/js/first.json\",{withCredentials:!0}); oe.get(\"/static/js/another.json\",{withCredentials:!0});"
 	sum := sha256.Sum256([]byte(body))
 	r := httptest.NewRequest("GET", "https://192.168.2.1"+ikuaiKnownLoginAsset, nil)
 	h := http.Header{"Content-Type": {"application/javascript"}}
@@ -82,7 +82,7 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := io.ReadAll(resp.Body)
-	if string(got) != "const u=("+ikuaiViteMounted+")(e);import(\"./overview-BCWshGDa.js\");" {
+	if string(got) != "const u=("+ikuaiViteMounted+")(e);import(\"./overview-BCWshGDa.js\"); oe.get(\"/p/ikuai/static/js/first.json\",{withCredentials:!0}); oe.get(\"/static/js/another.json\",{withCredentials:!0});" {
 		t.Fatalf("unscoped Vite dependencies: %s", got)
 	}
 	for _, path := range []string{ikuaiWorkspacePath, ikuaiOverviewPath} {
@@ -90,7 +90,11 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 		if !ok {
 			t.Fatal(path)
 		}
-		src := strings.Repeat(`post("/Action/call");`, asset.edits[0].count) + `other("/Action/callback");` + strings.Repeat("x", maxWorkspaceAsset)
+		src := `other("/Action/callback");other("/Action/messages");other("/static/images/other.png");`
+		for _, edit := range asset.edits {
+			src += strings.Repeat(edit.before+";", edit.count)
+		}
+		src += strings.Repeat("x", maxWorkspaceAsset)
 		d := sha256.Sum256([]byte(src))
 		for _, verified := range []bool{false, true} {
 			a := asset
@@ -105,8 +109,13 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 			b, _ := io.ReadAll(resp.Body)
 			out := string(b)
 			if verified {
-				if strings.Count(out, `"/p/ikuai/Action/call"`) != asset.edits[0].count || !strings.Contains(out, `other("/Action/callback")`) {
-					t.Fatalf("wrong rewrite for %s", path)
+				for _, edit := range asset.edits {
+					if strings.Count(out, edit.after) != edit.count || strings.Contains(out, edit.before) {
+						t.Fatalf("wrong rewrite for %s: %s", path, edit.before)
+					}
+				}
+				if !strings.Contains(out, `other("/Action/callback");other("/Action/messages");other("/static/images/other.png");`) {
+					t.Fatalf("rewrote unrelated request for %s", path)
 				}
 			} else if out != src {
 				t.Fatalf("rewrote unverified asset %s", path)
@@ -115,5 +124,36 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 	}
 	if _, ok := ikuaiDashboardAsset("/static/js/unknown.js"); ok {
 		t.Fatal("accepted unknown asset")
+	}
+}
+
+func TestIKuaiMenuLookupUsesDeviceMount(t *testing.T) {
+	const fetch = `oe.get("/json/menu.json",{withCredentials:!0})`
+	const mounted = `oe.get("/p/ikuai/json/menu.json",{withCredentials:!0})`
+	const other = `oe.get("/json/menu-old.json",{withCredentials:!0})`
+	for _, tc := range []struct {
+		name, body, want string
+		verified         bool
+	}{
+		{"verified", fetch + ";" + other, mounted + ";" + other, true},
+		{"unknown_digest", fetch, fetch, false},
+		{"unexpected_occurrence_count", fetch + ";" + fetch, fetch + ";" + fetch, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			digest := ikuaiKnownLoginSHA
+			if tc.verified {
+				sum := sha256.Sum256([]byte(tc.body))
+				digest = hex.EncodeToString(sum[:])
+			}
+			req := httptest.NewRequest(http.MethodGet, "https://192.168.2.1"+ikuaiKnownLoginAsset, nil)
+			resp := &http.Response{StatusCode: http.StatusOK, Request: req, Header: http.Header{"Content-Type": {"application/javascript"}}, Body: io.NopCloser(strings.NewReader(tc.body))}
+			if err := adaptIKuaiLoginBundle(resp, digest, "", false); err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || string(body) != tc.want {
+				t.Fatalf("got %q (%v), want %q", body, err, tc.want)
+			}
+		})
 	}
 }

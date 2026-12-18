@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-const dsmFileIconRoot = "/webman/modules/FileBrowser/images/1x/files_ext/"
+const (
+	dsmFileIconRoot       = "/webman/modules/FileBrowser/images/1x/files_ext/"
+	dsmRetinaFileIconRoot = "/webman/modules/FileBrowser/images/2x/files_ext/"
+)
 
 var dsmFileIconNames = [...]string{
 	"folder.png", "recycle_bin.png", "osheet.png", "misc.png", "key.png", "dat.png", "html.png",
@@ -15,7 +18,10 @@ var dsmFileIconNames = [...]string{
 func knownDSMFileIcon(path string) bool {
 	name, ok := strings.CutPrefix(path, dsmFileIconRoot)
 	if !ok {
-		return false
+		name, ok = strings.CutPrefix(path, dsmRetinaFileIconRoot)
+		if !ok {
+			return false
+		}
 	}
 	for _, icon := range dsmFileIconNames {
 		if name == icon {
@@ -43,7 +49,8 @@ func dsmFileIconVersion(raw string, forceQuery bool) bool {
 	return true
 }
 
-// DSM emits these seven built-in public file icons at the origin root.
+// DSM emits these seven built-in public file icons at the origin root,
+// in either the standard (1x) or high-density (2x) variant.
 // Redirect only a verified image request originating in the authorized NAS
 // workspace. No upstream work happens here; the browser re-enters through
 // the existing /p/nas/ session, origin, and registered-target checks.

@@ -85,12 +85,45 @@ const dsmWidgetCSSDigest = "f46245d79f4a6f61e22846c5c9017801ea125b208acf1c31707f
 const dsmEnginePath = "/synoSDSjslib/dist/sds.bundle.js"
 const dsmEngineDigest = "fcd07eb145c89175fa4eb9aae3a53a2f8157ef388562ee4e6bf0d49a3e5ac1af"
 
+const (
+	luciPassWallRoot        = "/cgi-bin/luci/admin/services/passwall/"
+	luciPassWallURLTestPath = luciPassWallRoot + "urltest_node"
+	luciPassWallConnectPath = luciPassWallRoot + "connect_status"
+)
+
+// The installed LuCI bootstrap gives legacy XHR.get the device's bare
+// route. Keep the existing status checks and the configured-node URL test
+// within this device's authenticated path. For the homepage test, only the
+// exact built-in type/URL pairs from upstream and the installed fork qualify.
+// The browser forwards the original query values unchanged.
+// This adds no proxy alias, methods, targets, or server-side permissions.
+func luciPassWallGETRewrite() string {
+	const paths = `/^[/]cgi-bin[/]luci[/]admin[/]services[/]passwall[/](?:index_status|socks_status)(?:[?][^#\r\n]*)?$/`
+	return `
+if(String((options&&options.method)||"GET").toUpperCase()==="GET"){
+ const q=options&&options.query;
+ if(url===` + strconv.Quote(luciPassWallConnectPath) + `){
+  const builtIn=new Map([
+   ["aliyun",["https://www.aliyun.com/","https://www.aliyun.com/favicon.ico"]],
+   ["google",["https://www.google.com/generate_204"]],
+   ["github",["https://github.com/","https://github.com/favicon.ico"]],
+   ["youtube",["https://www.youtube.com/generate_204"]]
+  ]);
+  if(q&&typeof q==="object"&&Object.keys(q).sort().join(",")==="type,url"&&
+     typeof q.url==="string"&&builtIn.get(q.type)?.includes(q.url))url="/p/openwrt"+url;
+ }else if(url===` + strconv.Quote(luciPassWallURLTestPath) + `){
+  if(q&&typeof q==="object"&&Object.keys(q).join(",")==="id"&&
+     typeof q.id==="string"&&q.id.length>=1&&q.id.length<=64&&!/[^A-Za-z0-9_]/.test(q.id))url="/p/openwrt"+url;
+ }else url=` + mountedRuntimeURL("/p/openwrt", "url", paths) + `;
+}`
+}
+
 func luciWorkspaceAsset() workspaceAsset {
 	const init = "setenv.cgi_base=setenv.scriptname.replace"
 	const cache = "rpcBaseURL=Session.getLocalData('rpcBaseURL');"
 	const store = "Session.setLocalData('rpcBaseURL',url);"
 	return workspaceAsset{luciBootstrapPath, luciBootstrapDigest, "js", []workspaceAssetEdit{
-		{`request(target,options){return Promise.resolve(target).then(url=>{const state=`, `request(target,options){return Promise.resolve(target).then(url=>{if(String((options&&options.method)||"GET").toUpperCase()==="GET")url=` + mountedRuntimeURL("/p/openwrt", "url", `/^[/]cgi-bin[/]luci[/]admin[/]services[/]passwall[/](?:index_status|socks_status)(?:[?][^#]*)?$/`) + `;const state=`, 1},
+		{`request(target,options){return Promise.resolve(target).then(url=>{const state=`, `request(target,options){return Promise.resolve(target).then(url=>{` + luciPassWallGETRewrite() + `const state=`, 1},
 		{init, `{
 const paths={scriptname:"/cgi-bin/luci",ubuspath:"/ubus",resource:"/luci-static/resources",media:"/luci-static/vantage"};
 for(const k of Object.keys(paths)){

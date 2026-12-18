@@ -5,7 +5,6 @@ import (
  "net/url"
  "strings"
  "strconv"
- "time"
 )
 
 // Only called after HomeHub has authenticated the request and checked its origin.
@@ -63,28 +62,6 @@ func(a *App) proxyLoginTrace(s Service,r *http.Request,resp *http.Response,cs []
  if resp.Header.Get("Location")!=""{detail+=";redirect"}
  a.event("proxy_login_trace",s.ID,resp.StatusCode,0,detail)
 }
-func(a *App) proxyPathDiagnostic(r *http.Request){
- raw:=r.Header.Get("Referer")
- if raw==""||normalizedOrigin(raw,true)!=a.expectedOrigin(r){return}
- u,e:=url.Parse(raw);if e!=nil||!strings.HasPrefix(u.Path,"/p/"){return}
- p:=strings.SplitN(strings.TrimPrefix(u.Path,"/p/"),"/",2)
- if len(p)!=2{return}
- a.mu.RLock();found:=false;for _,s:=range a.services{if s.ID==p[0]&&s.Mode!="direct"{found=true;break}};a.mu.RUnlock()
- if !found{return}
- // Never route a root-level request automatically from Referer. Multiple
- // applications share the origin and root API paths belong to HomeHub.
- a.authDiagMu.Lock()
- if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
- routeClass:=escapedServiceRouteClass(p[0],r.URL.Path)
- key:="escaped_proxy:"+p[0]+":"+routeClass
- if time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
- a.authDiag[key]=time.Now();a.authDiagMu.Unlock()
- detail:="request_left_service_prefix"
- if routeClass!="other"{detail+=";class="+routeClass}
- a.event("proxy_path_escape",p[0],0,0,detail)
-}
-
-
 // Fixed class names are useful for support without recording API paths,
 // identifiers, URL parameters, request bodies or credentials.
 func escapedServiceRouteClass(id,path string)string{
@@ -100,6 +77,7 @@ func escapedServiceRouteClass(id,path string)string{
   if strings.EqualFold(path,"/Users/AuthenticateByName"){return "device_login"}
   if strings.EqualFold(path,"/System/Info/Public"){return "device_manifest"}
  case "openwrt":
+  if path==luciPassWallURLTestPath||path==luciPassWallConnectPath{return "device_latency"}
   if strings.HasPrefix(path,"/luci-static/"){return "device_theme"}
   if path=="/ubus"||path=="/ubus/"||path=="/cgi-bin/luci/admin/ubus"{return "device_rpc"}
  case "nas":
