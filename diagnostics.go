@@ -277,7 +277,9 @@ func validRelease(s string)bool{
 func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{http.Error(w,"Forbidden",403);return}
- report:=a.diagnosticReport();report["adaptive_proxy"]=a.adaptiveDiagnostic(r);events:=a.recentEvents()
+ report:=a.diagnosticReport();adaptive:=a.adaptiveDiagnostic(r);report["adaptive_proxy"]=adaptive
+ if nativeRequestOrigin(r)!=""{adaptive["ingress"]="native_https";report["secure_cookie"]=true;report["configured_origin"]=true;if auth,ok:=report["authentication"].(map[string]any);ok{markNativeAuthSummary(auth,r)}}
+ events:=a.recentEvents()
  if r.URL.Path=="/api/diagnostics"{
   w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events});return
  }

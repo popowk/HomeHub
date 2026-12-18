@@ -20,6 +20,22 @@ func decodeServiceCookie(id,name string)(string,bool){
  if e!=nil||len(b)==0||len(b)>256{return "",false}
  return string(b),true
 }
+// Device auth cookies are separate across the native TLS / legacy routes,
+// too. The Secure prefix is used with (deliberately) device-specific paths.
+const nativeDeviceCookiePrefix = "__Secure-hhn_"
+func encodeRequestServiceCookie(r *http.Request,id,name string)string{
+	encoded:=encodeServiceCookie(id,name)
+	if nativeRequestOrigin(r)!=""{return nativeDeviceCookiePrefix+encoded}
+	return encoded
+}
+func decodeRequestServiceCookie(r *http.Request,id,name string)(string,bool){
+	if nativeRequestOrigin(r)!=""{
+		var ok bool
+		name,ok=strings.CutPrefix(name,nativeDeviceCookiePrefix)
+		if !ok{return "",false}
+	}
+	return decodeServiceCookie(id,name)
+}
 // Preserve upstream cookie paths within the service prefix, so equal names in
 // separate services cannot collide. This is not an origin security boundary.
 func proxyCookiePath(base,mode,p string)string{

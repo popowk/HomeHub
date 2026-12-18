@@ -51,14 +51,14 @@ func (a *App) pruneSessions(now time.Time){
 }
 func (a *App) addSession(id string,until time.Time)bool{return a.createSession(id,until)==nil}
 func (a *App) revokeSession(r *http.Request)error{
- c,e:=r.Cookie(cookieName);if e!=nil{return nil}
+ c,e:=r.Cookie(requestSessionCookie(r));if e!=nil{return nil}
  p:=strings.Split(c.Value,".");if len(p)!=3{return nil}
  a.authMu.Lock();defer a.authMu.Unlock();a.cancelSessionLocked(p[1]);delete(a.sessions,p[1])
  return a.persistRevocationLocked()
 }
 func (a *App) expireCookie(w http.ResponseWriter,req ...*http.Request){
- secure:=a.secure;if len(req)>0{secure=a.requestUsesSecureCookies(req[0])}
- http.SetCookie(w,&http.Cookie{Name:cookieName,Path:"/",MaxAge:-1,HttpOnly:true,Secure:secure,SameSite:http.SameSiteStrictMode})
+ secure:=a.secure;name:=cookieName;if len(req)>0{secure=a.requestUsesSecureCookies(req[0]);name=requestSessionCookie(req[0])}
+ http.SetCookie(w,&http.Cookie{Name:name,Path:"/",MaxAge:-1,HttpOnly:true,Secure:secure,SameSite:http.SameSiteStrictMode})
 }
 func (a *App) authSummary()map[string]any{
  a.authMu.Lock();defer a.authMu.Unlock();a.pruneSessions(time.Now())
@@ -66,7 +66,8 @@ func (a *App) authSummary()map[string]any{
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
- w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(a.authSummary())
+ s:=a.authSummary();markNativeAuthSummary(s,r)
+ w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(s)
 }
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}

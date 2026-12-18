@@ -53,7 +53,7 @@ func(a *App) proxyLoginTrace(s Service,r *http.Request,resp *http.Response,cs []
  // request paths, query parameters, cookie names/values or authorization.
  method:="other";switch r.Method{case "GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS":method=r.Method}
  sent:=0
- for _,c:=range r.Cookies(){if _,ok:=decodeServiceCookie(s.ID,c.Name);ok{sent++}}
+ for _,c:=range r.Cookies(){if _,ok:=decodeRequestServiceCookie(r,s.ID,c.Name);ok{sent++}}
  readable,secure:=0,0
  for _,c:=range cs{if !c.HttpOnly{readable++};if c.Secure{secure++}}
  policy:="default_same_origin"

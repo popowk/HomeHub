@@ -126,6 +126,9 @@ func oneProxyValue(r *http.Request, key string) (string, bool) {
 // untrusted request header. Scheme and forwarded host are useful only when
 // supplied by the exact configured socket peer, with no header chains.
 func (a *App) publicOrigin(r *http.Request) (origin, reason string) {
+	if native := nativeRequestOrigin(r); native != "" {
+		return native, ""
+	}
 	c := a.externalEntryConfig()
 	if c.Origin == "" {
 		return "", ""
