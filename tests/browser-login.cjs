@@ -287,15 +287,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    for (const id of ['fixture-router','fixture-nas','fixture-router','fixture-nas']){
     await page.locator('#tabs button[data-id="'+id+'"]').click();
     const path='/p/'+id+'/';
-    assert.match(await page.locator('#address').innerText(),new RegExp(path+'
-   await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
-   assert.equal((await context.request.get(url+'/api/config')).status(),401);
-   console.log(name+': native HTTP form login, redirect and logout passed');
-   await context.close();
-  }finally{await browser.close()}
- }
-})().catch(e=>{console.error(e);process.exitCode=1});
-));
+    assert.ok((await page.locator('#address').innerText()).endsWith(path));
     assert.equal(await external.getAttribute('href'),path);
     const [popup]=await Promise.all([context.waitForEvent('page'),external.click()]);
     await popup.getByText('Fixture device '+path).waitFor();
