@@ -19,7 +19,7 @@ func TestProbeReportsCertificateReasonWithoutExposingAddress(t *testing.T) {
 	}))
 	defer server.Close()
 	device := Service{ID: "router", Name: "Fixture", URL: server.URL, Mode: "direct"}
-	p := runProbe(context.Background(), device)
+	p := runProbeTrusted(context.Background(), device, false, nil)
 	if p.Error != "tls_certificate" || p.ErrorStage != "tls_handshake" || p.TLSProblem != "untrusted_issuer" {
 		t.Fatalf("unexpected untrusted probe: %+v", p)
 	}
@@ -53,7 +53,7 @@ func TestProbeDistinguishesWaitingForHTTPResponse(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 650*time.Millisecond)
 	defer cancel()
-	p := runProbe(ctx, Service{ID: "nas", Name: "Fixture", URL: server.URL, Mode: "direct"})
+	p := runProbeTrusted(ctx, Service{ID: "nas", Name: "Fixture", URL: server.URL, Mode: "direct"}, false, nil)
 	if !reached.Load() || p.Error != "timeout" || p.ErrorStage != "http_response" {
 		t.Fatalf("expected HTTP response timeout after successful connection: %+v", p)
 	}
@@ -72,7 +72,7 @@ func TestTopLevelProbeDoesNotFlagFrameOnlyPolicies(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, mode := range []string{"direct", adaptiveMode} {
-		p := runProbeMode(context.Background(), Service{ID: "nas", Name: "Fixture", URL: server.URL, Mode: mode}, true)
+		p := runProbeTrusted(context.Background(), Service{ID: "nas", Name: "Fixture", URL: server.URL, Mode: mode}, true, nil)
 		if p.FrameOptions != "deny" || !p.CSPFrameAncestors {
 			t.Fatal("raw frame evidence should be retained")
 		}

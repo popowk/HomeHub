@@ -117,7 +117,7 @@ func TestLuCIForbiddenLoginAndThemeRemainScoped(t *testing.T) {
 		resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
 		resp.Header.Set("Cache-Control", tc.cache)
 		resp.Header.Set("WWW-Authenticate", "Test fixture")
-		if err := adaptDeviceResponse(resp, target, tc.base); err != nil {
+		if err := adaptDeviceResponseWithWorkspace(resp, target, tc.base, false); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := io.ReadAll(resp.Body)

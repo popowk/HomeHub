@@ -156,7 +156,7 @@ func TestOnlyUnambiguousDeviceRefreshIsAdapted(t *testing.T) {
 		`<svg><meta http-equiv="refresh" content="0;url=/home"/></svg>`,
 		`<script>let text='<meta http-equiv="refresh" content="0;url=/home">'</script>`,
 	} {
-		out, ok := adaptDeviceHTML([]byte(doc), target, "/p/router")
+		out, ok := adaptDeviceHTMLWithQuickstart([]byte(doc), target, "/p/router", "")
 		if ok || string(out) != doc {
 			t.Errorf("ambiguous/inert content changed: %s", out)
 		}
@@ -166,7 +166,7 @@ func TestOnlyUnambiguousDeviceRefreshIsAdapted(t *testing.T) {
 		`<head><base href="/web/"><meta http-equiv="refresh" content="0;url=/home"></head>`,
 		`<head><base href="https://192.168.2.1:443/web/"><meta http-equiv="refresh" content="0;url=/home"></head>`,
 	} {
-		out, ok := adaptDeviceHTML([]byte(doc), target, "/p/router")
+		out, ok := adaptDeviceHTMLWithQuickstart([]byte(doc), target, "/p/router", "")
 		if !ok || !strings.Contains(string(out), "0; url=/p/router/home") {
 			t.Errorf("same-device refresh not scoped: %s", out)
 		}

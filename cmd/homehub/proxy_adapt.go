@@ -84,10 +84,6 @@ func adaptiveURLAttribute(tag, attr string) bool {
 
 // Parse HTML tokens, not arbitrary Javascript or CSS. Preserve raw script
 // content, comments, document text, and every unchanged token as received.
-func adaptDeviceHTML(input []byte, target *url.URL, base string, options ...*deviceTopNav) ([]byte, bool) {
-	return adaptDeviceHTMLWithQuickstart(input, target, base, "", options...)
-}
-
 func adaptDeviceHTMLWithQuickstart(input []byte, target *url.URL, base, quickstartRoot string, options ...*deviceTopNav) ([]byte, bool) {
 	var nav *deviceTopNav
 	if len(options) > 0 {
@@ -183,10 +179,6 @@ func adaptDeviceHTMLWithQuickstart(input []byte, target *url.URL, base, quicksta
 			output.Write(z.Raw())
 		}
 	}
-}
-
-func adaptDeviceResponse(resp *http.Response, target *url.URL, base string, options ...*deviceTopNav) error {
-	return adaptDeviceResponseWithWorkspace(resp, target, base, false, options...)
 }
 
 func adaptDeviceResponseWithWorkspace(resp *http.Response, target *url.URL, base string, workspace bool, options ...*deviceTopNav) error {

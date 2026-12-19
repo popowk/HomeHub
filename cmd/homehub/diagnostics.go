@@ -198,8 +198,6 @@ func tcpFailureResult(e error) string {
  }
 }
 
-func runProbe(parent context.Context,s Service) Probe {return runProbeMode(parent,s,false)}
-func runProbeMode(parent context.Context,s Service,deep bool) Probe {return runProbeTrusted(parent,s,deep,nil)}
 func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Config) Probe {
  return runProbeObserved(parent,s,deep,trust,nil)
 }
