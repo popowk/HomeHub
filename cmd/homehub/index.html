@@ -23,6 +23,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 /* The optional native panels share the existing navigation, shell and settings. */
 .native-workspace{height:100%;overflow:auto;padding:22px 20px 34px}.native-sheet{max-width:960px;margin:auto;border:1px solid var(--line);border-radius:11px;background:var(--panel);padding:clamp(14px,3vw,24px)}.native-sheet h2{margin:0 0 2px;font-size:21px;overflow-wrap:anywhere}.native-sheet h3{margin:16px 0 6px;font-size:14px}.native-access{color:var(--muted);font-size:12px}.native-tag{color:var(--accent)}.native-status{margin:10px 0;color:var(--muted)}.native-status:empty{display:none}.native-status[data-error="true"]{color:var(--bad)}.native-status output{letter-spacing:.12em;font-weight:700}.native-fields{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.native-fields label{display:grid;flex:0 1 220px;gap:4px;color:var(--muted);font-size:13px}.native-fields input{min-width:0;max-width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;font:inherit;color:var(--ink);background:var(--bg)}.native-list{list-style:none;padding:0;margin:8px 0}.native-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.native-list small{display:block;color:var(--muted)}.native-list progress{display:block;width:min(100%,230px);height:8px;margin-top:6px;accent-color:var(--accent)}.native-notice{color:var(--warn)}.native-rows{margin-top:12px}.native-rows button{white-space:normal;overflow-wrap:anywhere}.native-note{margin:12px 0;color:var(--muted)}
 @media(max-width:700px){.native-workspace{padding:12px 10px 22px}}
+.native-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-top:14px}.native-detail-block{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0}.native-detail-block h3{margin:0 0 8px}.native-detail-block dl{margin:0}.native-detail-block dl div{display:grid;grid-template-columns:minmax(90px,.65fr) 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.native-detail-block dt{color:var(--muted)}.native-detail-block dd{margin:0;font-variant-numeric:tabular-nums}.native-detail-tools{margin-top:10px}.native-folder-title{overflow-wrap:anywhere;color:var(--muted)}.native-folder-list{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.native-folder-list button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -50,11 +51,29 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
   <div id="nativeJLibraries" class="native-rows"></div><div id="nativeJTitles"></div>
   <p class="native-note">这个面板只浏览目录，播放请使用 Jellyfin。</p>
  </div>
+ <div id="nativeDetail" hidden>
+  <form id="nativeDetailForm" method="post" action="/api/native-workspace" autocomplete="off" hidden>
+   <div class="native-fields">
+    <label id="nativeDetailUserRow" hidden>设备账号<input id="nativeDetailUser" maxlength="128" disabled spellcheck="false" autocapitalize="none" autocomplete="off"></label>
+    <label id="nativeDetailPasswordRow" hidden>设备密码<input id="nativeDetailPassword" type="password" maxlength="512" disabled autocomplete="off"></label>
+    <label id="nativeDetailTokenRow" hidden>PeerBanHelper 访问令牌<input id="nativeDetailToken" type="password" maxlength="2048" disabled autocomplete="off"></label>
+    <label id="nativeDetailOTPRow" hidden>设备动态验证码<input id="nativeDetailOTP" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" disabled autocomplete="off"></label>
+   </div>
+   <button type="submit" data-native-detail="login" disabled>连接设备</button>
+  </form>
+  <div class="diagactions native-detail-tools">
+   <button id="nativeDetailRead" type="button" data-native-detail="open" disabled>刷新状态</button>
+   <button id="nativeDetailFolders" type="button" data-native-detail="folders" disabled hidden>查看共享文件夹</button>
+   <button id="nativeDetailLogout" type="button" data-native-detail="logout" disabled hidden>断开设备</button>
+  </div>
+  <div id="nativeDetailOverview" class="native-detail-grid"></div>
+  <div id="nativeFolderPage"></div>
+ </div>
 </div></section>
 <section id="nativeLegacy" class="native-workspace" aria-labelledby="nativeLegacyHeading" hidden><div class="native-sheet">
  <h2 id="nativeLegacyHeading" tabindex="-1"></h2><span class="native-access">原有访问</span>
  <p id="nativeLegacyStatus" class="native-note"></p>
- <div class="diagactions"><a class="action" id="nativeLegacyLink" target="_blank" rel="noopener noreferrer" hidden>新标签页直连</a></div>
+ <div class="diagactions"><a class="action" id="nativeLegacyLink" target="_blank" rel="noopener noreferrer" hidden>手动直连原网页</a></div>
 </div></section>
 </main>
 <dialog id="settingsMenu" aria-labelledby="settingsTitle">
@@ -140,7 +159,13 @@ const $=s=>document.getElementById(s);let services=[],active='',frames=new Map()
 // Legacy device routes are never embedded or opened under the isolated workspace's origin.
 let nativeIsolated=false,nativeKinds=new Map(),nativeView=null;
 const nativeAPI='/api/native-workspace';
-const nativeOperations={q:new Set(['q.login','q.read','q.logout']),j:new Set(['j.pair','j.poll','j.libraries','j.titles','j.logout'])};
+const nativeOperations={
+ q:new Set(['q.login','q.read','q.logout']),j:new Set(['j.pair','j.poll','j.libraries','j.titles','j.logout']),
+ openwrt:new Set(['openwrt.open','openwrt.login','openwrt.logout']),
+ pbh:new Set(['pbh.open','pbh.login','pbh.logout']),
+ dsm:new Set(['dsm.open','dsm.login','dsm.logout','dsm.folders'])
+};
+const nativeDetailKinds=new Set(['openwrt','pbh','dsm']);
 function nativeHostLink(s){
  return directAvailable(s)&&!sharedHost(s); // Same host, different port is not a cookie boundary.
 }
@@ -150,7 +175,7 @@ function configureNativeWorkspace(d){
  const m=d.native_workspace;nativeKinds=new Map();
  if(!nativeIsolated||!m||typeof m!=='object'||Array.isArray(m))return;
  for(const s of d.services){
-  if(Object.prototype.hasOwnProperty.call(m,s.id)&&(m[s.id]==='q'||m[s.id]==='j'))nativeKinds.set(s.id,m[s.id])
+  if(Object.prototype.hasOwnProperty.call(m,s.id)&&typeof m[s.id]==='string'&&Object.prototype.hasOwnProperty.call(nativeOperations,m[s.id]))nativeKinds.set(s.id,m[s.id])
  }
 }
 function nativeNode(tag,value,cls){
@@ -161,7 +186,8 @@ const nativeID=v=>typeof v==='string'&&/^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]
 function nativeMessage(text,problem=false){$('nativeStatus').textContent=text;$('nativeStatus').dataset.error=String(problem)}
 function clearNativeData(){
  $('nativeQUser').value='';$('nativeQPassword').value='';
- for(const id of ['nativeQResult','nativeJPair','nativeJLibraries','nativeJTitles'])$(id).replaceChildren()
+ for(const id of ['nativeDetailUser','nativeDetailPassword','nativeDetailToken','nativeDetailOTP'])$(id).value='';
+ for(const id of ['nativeQResult','nativeJPair','nativeJLibraries','nativeJTitles','nativeDetailOverview','nativeFolderPage'])$(id).replaceChildren()
 }
 function closeNativeWorkspace(){
  if(nativeView){nativeView.request?.abort();nativeView=null;clearNativeData();nativeMessage('');$('nativeWorkspace').removeAttribute('aria-busy')}
@@ -183,16 +209,17 @@ function selectExistingDevice(s){
  closeNativeWorkspace();nativeToolbar(s,'原有访问');
  $('nativeLegacyHeading').textContent=s.name;$('nativeLegacy').hidden=false;
  const direct=nativeHostLink(s);directLink($('nativeLegacyLink'),direct?s:null);
- $('nativeLegacyStatus').textContent=direct?'此设备沿用局域网直连。':directAvailable(s)?'当前地址与 HomeHub 共用主机，不能隔离登录会话。':'当前入口不能直连此设备。请从局域网 IP 打开 HomeHub。';
+ $('nativeLegacyStatus').textContent='原生面板未就绪。'+(direct?'下面是手动访问设备原网页。':directAvailable(s)?'当前地址与 HomeHub 共用主机，不能隔离登录会话。':'当前入口不能直连此设备。请从局域网 IP 打开 HomeHub。');
  $('nativeLegacyHeading').focus({preventScroll:true})
 }
 function selectNativeWorkspace(s,kind){
  const same=nativeView?.id===s.id&&nativeView.kind===kind&&nativeView.url===s.url;
  nativeToolbar(s,'原生只读');$('nativeHeading').textContent=s.name;if(same)return;
  closeNativeWorkspace();
- const view={id:s.id,kind,url:s.url,csrf:'',request:null};nativeView=view;
+ const view={id:s.id,kind,url:s.url,csrf:'',request:null,detailState:''};nativeView=view;
  $('nativeWorkspace').hidden=false;$('nativeWorkspace').scrollTop=0;
- $('nativeQ').hidden=kind!=='q';$('nativeJ').hidden=kind!=='j';$('nativePlain').hidden=true;$('nativeSignIn').hidden=true;
+ $('nativeQ').hidden=kind!=='q';$('nativeJ').hidden=kind!=='j';$('nativeDetail').hidden=!nativeDetailKinds.has(kind);$('nativePlain').hidden=true;$('nativeSignIn').hidden=true;
+ if(nativeDetailKinds.has(kind))displayNativeDetail(view,'');
  $('nativeHeading').focus({preventScroll:true});requestNativeWorkspace(view)
 }
 function nativeRate(n){
@@ -241,12 +268,81 @@ function drawNativeTitles(view,d){
  if(d.Page<10000&&d.Titles.more===true)pager.append(nativeTitleButton(view,'下一页',d.Library,d.Page+1));
  $('nativeJTitles').replaceChildren(list,pager)
 }
+function nativeDetailState(v){
+ return typeof v==='string'&&Object.prototype.hasOwnProperty.call(nativeDetailMessages,v)?v:''
+}
+const nativeDetailMessages={
+ ready:'',
+ auth_required:'需要先登录这台设备。',
+ otp_required:'请重新输入设备密码和本次动态验证码。',
+ unsupported:'此设备的版本或权限不支持已登记的只读接口。',
+ unreachable:'未收到设备的有效响应。'
+};
+function displayNativeDetail(view,state){
+ view.detailState=state;
+ const auth=state==='auth_required'||state==='otp_required',token=view.kind==='pbh',otp=view.kind==='dsm'&&state==='otp_required';
+ $('nativeDetailForm').hidden=!auth;
+ $('nativeDetailUser').maxLength=view.kind==='dsm'?512:128;
+ $('nativeDetailPassword').maxLength=view.kind==='dsm'?4096:1024;
+ for(const [type,show] of [['User',auth&&!token],['Password',auth&&!token],['Token',auth&&token],['OTP',auth&&otp]]){
+  const input=$('nativeDetail'+type);$('nativeDetail'+type+'Row').hidden=!show;input.disabled=!show;input.required=show;
+  if(!show)input.value=''
+ }
+ $('nativeDetailFolders').hidden=view.kind!=='dsm'||state!=='ready';
+ $('nativeDetailLogout').hidden=state!=='ready';
+ if(state!=='ready'){
+  $('nativeDetailOverview').replaceChildren();$('nativeFolderPage').replaceChildren()
+ }
+}
+function nativeDetailSection(view,overview){
+ if(overview?.kind!==view.kind||!Array.isArray(overview.sections)||overview.sections.length>8)throw Error();
+ const sections=[];
+ for(const s of overview.sections){
+  if(typeof s?.title!=='string'||!Array.isArray(s.fields)||s.fields.length>20)throw Error();
+  const block=nativeNode('section',null,'native-detail-block'),list=nativeNode('dl');
+  for(const f of s.fields){
+   if(typeof f?.label!=='string'||typeof f.value!=='string')throw Error();
+   const row=nativeNode('div');row.append(nativeNode('dt',nativeText(f.label)),nativeNode('dd',nativeText(f.value)));list.append(row)
+  }
+  if(list.childElementCount)block.append(nativeNode('h3',nativeText(s.title)),list);else block.append(nativeNode('p','没有可显示的项目。'));
+  sections.push(block)
+ }
+ $('nativeDetailOverview').replaceChildren(...(sections.length?sections:[nativeNode('p','没有可显示的概览数据。','native-note')]))
+}
+function nativeFolderHandle(v){return typeof v==='string'&&/^[\x21-\x7E]{1,64}$/.test(v)}
+function requestDSMPage(view,trail=[{handle:'',name:'共享文件夹'}],offsets=[0],page=0){
+ if(view?.kind!=='dsm'||view!==nativeView||view.detailState!=='ready')return;
+ const folder=trail.at(-1)?.handle,offset=offsets[page];
+ if(folder!==''&&!nativeFolderHandle(folder)||!Number.isSafeInteger(offset)||offset<0)return;
+ requestNativeWorkspace(view,'dsm.folders',{folder,offset,trail,offsets,page})
+}
+function drawNativeFolders(view,reply,context){
+ if(!reply||(reply.folders!=null&&!Array.isArray(reply.folders))||(reply.folders?.length||0)>256)throw Error();
+ const {trail,offsets,page}=context,list=nativeNode('div',null,'native-folder-list'),controls=nativeNode('div',null,'diagactions');
+ const button=(label,click)=>{
+  const b=nativeNode('button',label);b.type='button';b.dataset.nativeDetail='page';b.addEventListener('click',click);return b
+ };
+ for(const r of (reply.folders||[])){
+  if(!nativeFolderHandle(r?.handle)||!nativeText(r.name))continue;
+  list.append(button(nativeText(r.name),()=>requestDSMPage(view,[...trail,{handle:r.handle,name:nativeText(r.name)}])))
+ }
+ if(!list.childElementCount)list.append(nativeNode('p','没有可见的文件夹。','native-note'));
+ if(trail.length>1)controls.append(button('返回上一级',()=>requestDSMPage(view,trail.slice(0,-1))));
+ if(page>0)controls.append(button('上一页',()=>requestDSMPage(view,trail,offsets,page-1)));
+ if(Number.isSafeInteger(reply.nextOffset)&&reply.nextOffset>offsets[page]){
+  controls.append(button('下一页',()=>requestDSMPage(view,trail,[...offsets.slice(0,page+1),reply.nextOffset],page+1)))
+ }
+ $('nativeFolderPage').replaceChildren(nativeNode('h3',trail.map(t=>t.name).join(' / '),'native-folder-title'),list,controls)
+}
 function nativeControls(view,busy){
  const w=$('nativeWorkspace');if(busy)w.setAttribute('aria-busy','true');else w.removeAttribute('aria-busy');
- for(const b of w.querySelectorAll('[data-native-op],[data-native-title]'))b.disabled=busy||!view.csrf
+ for(const b of w.querySelectorAll('[data-native-op],[data-native-title],[data-native-detail]'))b.disabled=busy||!view.csrf
 }
 async function requestNativeWorkspace(view,op='',fields={}){
  if(!view||view!==nativeView||view.request||op&&(!view.csrf||!nativeOperations[view.kind]?.has(op)))return;
+ const detailed=nativeDetailKinds.has(view.kind);
+ if(detailed&&op.endsWith('.login')&&!['auth_required','otp_required'].includes(view.detailState))return;
+ if(detailed&&(op.endsWith('.logout')||op==='dsm.folders')&&view.detailState!=='ready')return;
  let url=nativeAPI,body;
  if(!op)url+='?'+new URLSearchParams({device:view.id});
  else{
@@ -256,20 +352,30 @@ async function requestNativeWorkspace(view,op='',fields={}){
    if(!nativeID(fields.library)||!Number.isInteger(fields.page)||fields.page<0||fields.page>10000)return;
    body.set('library',fields.library);body.set('page',String(fields.page))
   }
+  if(op==='openwrt.login'||op==='dsm.login'){
+   body.set('user',fields.user);body.set('password',fields.password);
+   if(op==='dsm.login')body.set('otp',fields.otp)
+  }
+  if(op==='pbh.login')body.set('token',fields.token);
+  if(op==='dsm.folders'){
+   if((fields.folder!==''&&!nativeFolderHandle(fields.folder))||!Number.isSafeInteger(fields.offset)||fields.offset<0)return;
+   body.set('folder',fields.folder);body.set('offset',String(fields.offset))
+  }
  }
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),16000);view.request=controller;
  nativeControls(view,true);nativeMessage(op?'正在读取设备…':'正在打开原生面板…');
- let failure='';
+ let failure='',followup='';
  try{
   const r=await fetch(url,{method:op?'POST':'GET',headers:{Accept:'application/json'},body,signal:controller.signal,cache:'no-store',credentials:'same-origin',redirect:'error'});
   if(view!==nativeView)return;
   if(r.status===401){
    view.csrf='';clearNativeData();failure='登录已失效，请重新登录 HomeHub。';$('nativeSignIn').hidden=false;showConnection(failure,true);return
   }
-  if(r.status===404){
+  const json=/^application\/json(?:\s*;|$)/i.test(r.headers.get('Content-Type')||'');
+  if(r.status===404&&!json){
    view.csrf='';clearNativeData();failure='设备未登记或地址已改，请刷新此页后重试。';return
   }
-  if(!/^application\/json(?:\s*;|$)/i.test(r.headers.get('Content-Type')||'')){
+  if(!json){
    failure=r.status===403?'原生访问被拒绝。':'原生面板暂不可用，请重试。';return
   }
   const d=await r.json();if(view!==nativeView)return;
@@ -277,6 +383,13 @@ async function requestNativeWorkspace(view,op='',fields={}){
    failure='原生设备配置已变更或响应不匹配。请先重试连接。';return
   }
   if(!r.ok){
+   if(detailed){
+    let state=nativeDetailState(d.State)||'unreachable';
+    if(r.status===429&&state==='auth_required'&&view.detailState==='otp_required')state='otp_required';
+    if(op!=='dsm.folders'||state==='auth_required'||state==='otp_required')displayNativeDetail(view,state);
+    else $('nativeFolderPage').replaceChildren();
+    failure=nativeText(d.Note)||nativeDetailMessages[state]||'设备暂不可用，请重试。';return
+   }
    if(r.status===403||r.status===409)clearNativeData();
    else if(op==='q.read')$('nativeQResult').replaceChildren();
    else if(op==='j.titles')$('nativeJTitles').replaceChildren();
@@ -284,7 +397,20 @@ async function requestNativeWorkspace(view,op='',fields={}){
   }
   if(!op){
    if(typeof d.CSRF!=='string'||!d.CSRF||d.CSRF.length>256)throw Error();
-   view.csrf=d.CSRF;$('nativePlain').hidden=!(view.kind==='q'?d.QPlain===true:d.JPlain===true);$('nativeSignIn').hidden=true
+   view.csrf=d.CSRF;$('nativePlain').hidden=!(view.kind==='q'?d.QPlain===true:view.kind==='j'?d.JPlain===true:d.Plain===true);$('nativeSignIn').hidden=true;
+   if(detailed){followup=view.kind+'.open';return}
+  }
+  if(detailed){
+   const state=op.endsWith('.logout')?'auth_required':nativeDetailState(d.State);
+   if(!state)throw Error();
+   displayNativeDetail(view,state);if(d.Plain===true)$('nativePlain').hidden=false;
+   if(state==='ready'){
+    if(d.Overview)nativeDetailSection(view,d.Overview);
+    if(op==='dsm.folders')drawNativeFolders(view,d.Folders,fields);
+    if(op.endsWith('.login')&&!d.Overview)followup=view.kind+'.open';
+    if(op.endsWith('.open')&&!d.Overview)$('nativeDetailOverview').replaceChildren(nativeNode('p','没有可显示的概览数据。','native-note'));
+   }
+   nativeMessage(nativeText(d.Note)||nativeDetailMessages[state],state==='unsupported'||state==='unreachable');return
   }
   switch(op){
    case 'q.read':drawNativeQ(d.Snapshot);break;
@@ -294,19 +420,36 @@ async function requestNativeWorkspace(view,op='',fields={}){
    case 'q.logout':case 'j.logout':clearNativeData();break;
   }
   nativeMessage(d.Note==='媒体库'?'':nativeText(d.Note))
- }catch(e){failure=e?.name==='AbortError'?'设备没有及时响应，请重试。':'暂时无法读取原生面板，请重试。'}
+ }catch(e){
+  if(detailed&&view===nativeView&&op.endsWith('.open'))displayNativeDetail(view,'unreachable');
+  failure=e?.name==='AbortError'?'设备没有及时响应，请重试。':'暂时无法读取原生面板，请重试。'
+ }
  finally{
   clearTimeout(timer);view.request=null;
-  if(view===nativeView){if(failure)nativeMessage(failure,true);nativeControls(view,false)}
+  if(view===nativeView){if(failure)nativeMessage(failure,true);nativeControls(view,false);if(followup)requestNativeWorkspace(view,followup)}
  }
 }
 $('nativeQForm').addEventListener('submit',e=>{
  e.preventDefault();const pass=$('nativeQPassword'),password=pass.value;pass.value='';
  if(password&&$('nativeQUser').value)requestNativeWorkspace(nativeView,'q.login',{user:$('nativeQUser').value,password})
 });
+$('nativeDetailForm').addEventListener('submit',e=>{
+ e.preventDefault();const view=nativeView;
+ const pass=$('nativeDetailPassword'),token=$('nativeDetailToken'),code=$('nativeDetailOTP');
+ const user=$('nativeDetailUser').value,password=pass.value,key=token.value,otp=code.disabled?'':code.value;
+ pass.value='';token.value='';code.value='';
+ if(!view||!nativeDetailKinds.has(view.kind))return;
+ if(view.kind==='pbh'){if(key)requestNativeWorkspace(view,'pbh.login',{token:key})}
+ else if(user&&password&&(view.detailState!=='otp_required'||/^[0-9]{6}$/.test(otp)))requestNativeWorkspace(view,view.kind+'.login',{user,password,otp})
+});
 $('nativeWorkspace').addEventListener('click',e=>{
- const b=e.target.closest('button[data-native-op]');
- if(b&&b.type!=='submit')requestNativeWorkspace(nativeView,b.dataset.nativeOp)
+ const b=e.target.closest('button[data-native-op],button[data-native-detail]'),view=nativeView;
+ if(!b||!view||b.type==='submit')return;
+ if(b.dataset.nativeOp){requestNativeWorkspace(view,b.dataset.nativeOp);return}
+ switch(b.dataset.nativeDetail){
+  case 'open':case 'logout':requestNativeWorkspace(view,view.kind+'.'+b.dataset.nativeDetail);break;
+  case 'folders':requestDSMPage(view);break;
+ }
 });
 window.addEventListener('pagehide',()=>{if(nativeIsolated)closeNativeWorkspace()});
 window.addEventListener('pageshow',e=>{if(e.persisted&&nativeIsolated){select('');load()}});
@@ -470,8 +613,8 @@ function render(keepNative=''){
     const label=nativeNode('div',kind?'原生只读':'原有访问',kind?'native-access native-tag':'native-access');
     tile.append(head,label,addr,state,metric);
     if(kind){open.textContent='打开原生面板';actions.append(open)}
-    if(route==='direct'){external.textContent=kind?'设备原网页 · 局域网直连':'新标签页直连';directLink(external,s);actions.append(external)}
-    else if(!kind){const hint=nativeNode('p','当前入口不能直连此设备。','tile-pilot-hint');actions.append(hint)}
+    if(route==='direct'){external.textContent=kind?'设备原网页 · 局域网直连':'手动直连原网页';directLink(external,s);actions.append(external)}
+    if(!kind){const hint=nativeNode('p',route==='direct'?'原生面板未就绪。':'原生面板未就绪，当前入口不能直连。','tile-pilot-hint');actions.append(hint)}
    }else{
     if(setup){
      open.classList.add('setup-proxy');open.textContent=lanSetupButtonLabel();actions.append(open)
@@ -638,7 +781,7 @@ $('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>({id:s.id
 $('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&legacyFrame(x)&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
-$('reload').onclick=()=>{if(nativeView){requestNativeWorkspace(nativeView,nativeView.csrf?(nativeView.kind==='q'?'q.read':'j.libraries'):'');return}const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
+$('reload').onclick=()=>{if(nativeView){requestNativeWorkspace(nativeView,nativeView.csrf?(nativeView.kind==='q'?'q.read':nativeView.kind==='j'?'j.libraries':nativeView.kind+'.open'):'');return}const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
 async function fetchJSON(path,options){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  try{

@@ -44,16 +44,20 @@ type nativePortal struct {
 	sessions       map[string]*nativePortalSession
 }
 type nativePortalSession struct {
-	mu    sync.Mutex
-	stop  func() bool
-	done  sync.Once
-	dead  bool
-	bound map[string]bool
-	life  context.Context
-	q     *qbitROSession
-	qt    *time.Timer
+	mu     sync.Mutex
+	stop   func() bool
+	done   sync.Once
+	dead   bool
+	bound  map[string]bool
+	reader *isolatedReadSession
+	life   context.Context
+	q      *qbitROSession
+	qt     *time.Timer
 }
 type nativePortalView struct {
+	State                            string
+	Overview                         *nativeOverview
+	Folders                          *nativeDSMPage
 	CSRF, Tab, Note, Library, Device string
 	Nonce                            string `json:"-"`
 	HasQ, HasJ, Demo                 bool
@@ -386,9 +390,15 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 func nativePortalFields(f url.Values) bool {
 	fields := "op csrf"
 	switch f.Get("op") {
-	case "q.open", "q.read", "q.logout", "j.open", "j.pair", "j.poll", "j.libraries", "j.logout", "hub.logout":
-	case "q.login":
+	case "q.open", "q.read", "q.logout", "j.open", "j.pair", "j.poll", "j.libraries", "j.logout", "hub.logout", "openwrt.open", "openwrt.logout", "pbh.open", "pbh.logout", "dsm.open", "dsm.logout":
+	case "q.login", "openwrt.login":
 		fields += " user password"
+	case "pbh.login":
+		fields += " token"
+	case "dsm.login":
+		fields += " user password otp"
+	case "dsm.folders":
+		fields += " folder offset"
 	case "j.titles":
 		fields += " library page"
 	default:

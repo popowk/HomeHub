@@ -59,27 +59,56 @@ func (nw *nativeWorkspace) close() {
 
 type nativeWorkspaceSelection struct{ id, url string }
 
-func decodeNativeWorkspace(r io.Reader) (origin string, q, j nativeWorkspaceSelection, e error) {
+type workspaceSpec struct {
+	config, kind, ca string
+	tlsOnly          bool
+}
+
+var nativeWorkspaceSpecs = []workspaceSpec{
+	{"qbittorrent", "q", "qbittorrent-ca.pem", false}, {"jellyfin", "j", "jellyfin-ca.pem", false},
+	{"openwrt", "openwrt", "openwrt-ca.pem", true}, {"peerbanhelper", "pbh", "peerbanhelper-ca.pem", true},
+	{"dsm", "dsm", "dsm-ca.pem", true},
+}
+
+func decodeNativeWorkspaceAll(r io.Reader) (string, map[string]nativeWorkspaceSelection, error) {
 	d := json.NewDecoder(r)
-	slot := func(out *nativeWorkspaceSelection) func() error {
-		return func() error {
-			return laneObject(d, map[string]func() error{"id": laneString(d, &out.id), "url": laneString(d, &out.url)})
+	var origin string
+	got := make(map[string]nativeWorkspaceSelection)
+	fields := map[string]func() error{"origin": laneString(d, &origin)}
+	for _, spec := range nativeWorkspaceSpecs {
+		fields[spec.config] = func() error {
+			var v nativeWorkspaceSelection
+			if e := laneObject(d, map[string]func() error{"id": laneString(d, &v.id), "url": laneString(d, &v.url)}); e != nil {
+				return e
+			}
+			if !idRE.MatchString(v.id) || v.url == "" {
+				return errors.New("invalid chosen device")
+			}
+			got[spec.kind] = v
+			return nil
 		}
 	}
-	e = laneObject(d, map[string]func() error{"origin": laneString(d, &origin), "qbittorrent": slot(&q), "jellyfin": slot(&j)})
-	valid := func(t nativeWorkspaceSelection) bool {
-		return t.id == "" && t.url == "" || idRE.MatchString(t.id) && t.url != ""
+	bad := errors.New("native workspace: invalid device assignment")
+	if e := laneObject(d, fields); e != nil || d.Decode(&struct{}{}) != io.EOF || origin == "" || len(got) == 0 {
+		return "", nil, bad
 	}
-	if e != nil || d.Decode(&struct{}{}) != io.EOF || origin == "" || q.id == j.id || !valid(q) || !valid(j) {
-		return "", nativeWorkspaceSelection{}, nativeWorkspaceSelection{}, errors.New("native workspace: invalid device assignment")
+	selected := map[string]bool{}
+	for _, v := range got {
+		if selected[v.id] {
+			return "", nil, bad
+		}
+		selected[v.id] = true
 	}
-	return origin, q, j, nil
+	return origin, got, nil
 }
 func nativeWorkspaceBackend(s Service) (*nativeLaneTarget, error) {
+	return nativeWorkspaceTarget("", s)
+}
+func nativeWorkspaceTarget(kind string, s Service) (*nativeLaneTarget, error) {
 	bad := errors.New("native workspace: select a fixed literal-IP device root")
 	u, e := url.Parse(s.URL)
 	if e != nil || u.Opaque != "" || u.User != nil || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
-		strings.ContainsAny(s.URL, "?#\\\r\n\t") || u.Path != "" && u.Path != "/" {
+		strings.ContainsAny(s.URL, "?#\\\r\n\t") || u.Path != "" && u.Path != "/" && !(kind == "pbh" && u.Path == "/dashboard") {
 		return nil, bad
 	}
 	ip, e := netip.ParseAddr(u.Hostname())
@@ -170,25 +199,22 @@ func (a *App) loadNativeWorkspace(c nativeHTTPSConfig) (*nativeWorkspace, error)
 	if e != nil {
 		return nil, errors.New("native workspace: activation file must be private")
 	}
-	origin, q, j, e := decodeNativeWorkspace(bytes.NewReader(b))
+	origin, selected, e := decodeNativeWorkspaceAll(bytes.NewReader(b))
 	if e != nil {
 		return nil, e
 	}
 	if origin != c.Origin {
 		return nil, errors.New("native workspace: configured origin no longer matches")
 	}
-	choices := []struct {
-		nativeWorkspaceSelection
-		kind, ca string
-	}{{q, "q", "qbittorrent-ca.pem"}, {j, "j", "jellyfin-ca.pem"}}
 	a.mu.RLock()
 	serviceList := append([]Service(nil), a.services...)
 	a.mu.RUnlock()
 	records := make(map[string]nativeWorkspaceDevice)
 	boot := make(map[string]isolatedBoot)
 	used := map[netip.AddrPort]bool{}
-	for _, choice := range choices {
-		if choice.id == "" {
+	for _, spec := range nativeWorkspaceSpecs {
+		choice, ok := selected[spec.kind]
+		if !ok {
 			continue
 		}
 		var s Service
@@ -201,11 +227,14 @@ func (a *App) loadNativeWorkspace(c nativeHTTPSConfig) (*nativeWorkspace, error)
 		if s.ID == "" || s.URL != choice.url {
 			return nil, errors.New("native workspace: selected service ID or URL no longer matches")
 		}
-		target, e := nativeWorkspaceBackend(s)
+		target, e := nativeWorkspaceTarget(spec.kind, s)
 		if e != nil {
 			return nil, e
 		}
-		reg, e := target.backend(r, front, choice.ca)
+		if spec.tlsOnly && target.existingHTTPAddress != "" {
+			return nil, errors.New("native workspace: this device's authorization requires verified HTTPS")
+		}
+		reg, e := target.backend(r, front, spec.ca)
 		if e != nil {
 			return nil, e
 		}
@@ -215,13 +244,13 @@ func (a *App) loadNativeWorkspace(c nativeHTTPSConfig) (*nativeWorkspace, error)
 		used[reg.addr] = true
 		b := isolatedBoot{Address: reg.addr.String(), Name: reg.name, Plain: reg.plain != nil}
 		if !b.Plain {
-			b.Trust, e = nativeFile(r, choice.ca, 128<<10, false)
+			b.Trust, e = nativeFile(r, spec.ca, 128<<10, false)
 			if e != nil {
 				return nil, errors.New("native workspace: unreadable registered CA")
 			}
 		}
-		boot[choice.kind] = b
-		records[s.ID] = nativeWorkspaceDevice{choice.kind, s.ID, s.URL}
+		boot[spec.kind] = b
+		records[s.ID] = nativeWorkspaceDevice{spec.kind, s.ID, s.URL}
 	}
 	if len(records) == 0 {
 		return nil, errors.New("native workspace: no devices selected")
@@ -232,7 +261,8 @@ func (a *App) loadNativeWorkspace(c nativeHTTPSConfig) (*nativeWorkspace, error)
 	}
 	p := &nativePortal{hub: a, origin: c.Origin, front: front, workers: map[string]*isolatedWorker{}, sessions: map[string]*nativePortalSession{}}
 	nw := &nativeWorkspace{hub: a, origin: c.Origin, dir: dir, portal: p, devices: records}
-	for _, kind := range []string{"q", "j"} {
+	for _, spec := range nativeWorkspaceSpecs {
+		kind := spec.kind
 		data, ok := boot[kind]
 		if !ok {
 			continue

@@ -30,12 +30,13 @@ func TestNativeWorkspaceExactHTTPRegistration(t *testing.T) {
 	}
 }
 func TestNativeWorkspaceConfigBindOriginAndDevice(t *testing.T) {
-	origin, q, _, e := decodeNativeWorkspace(strings.NewReader(`{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit","url":"https://127.0.0.1:2342"}}`))
+	origin, picked, e := decodeNativeWorkspaceAll(strings.NewReader(`{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit","url":"https://127.0.0.1:2342"}}`))
+	q := picked["q"]
 	if e != nil || origin != "https://portal.test:19098" || q.id != "qbit" || q.url != "https://127.0.0.1:2342" {
 		t.Fatal("strict workspace input", e)
 	}
 	for _, raw := range []string{`{"qbittorrent":{"id":"qbit","url":"http://192.168.2.5:8095"}}`, `{"origin":"https://portal.test:19098","qbittorrent":"qbit"}`, `{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit"}}`, `{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit","url":"x","skip_verify":true}}`, `{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit","id":"qbit","url":"x"}}`, `{"origin":"https://portal.test:19098","qbittorrent":{"id":"qbit","url":"x"},"jellyfin":{"id":"qbit","url":"x"}}`} {
-		if _, _, _, e := decodeNativeWorkspace(strings.NewReader(raw)); e == nil {
+		if _, _, e := decodeNativeWorkspaceAll(strings.NewReader(raw)); e == nil {
 			t.Errorf("invalid config accepted: %s", raw)
 		}
 	}
@@ -62,5 +63,31 @@ func TestNativeWorkspaceManagedStateLink(t *testing.T) {
 	if root, e = nativeWorkspaceRoot(link); e == nil {
 		root.Close()
 		t.Fatal("enabled from public state directory")
+	}
+}
+
+func TestNativeWorkspaceAdditionalStatusRegistration(t *testing.T) {
+	all := `{"origin":"https://portal.test:19098","openwrt":{"id":"openwrt","url":"https://192.168.10.2"},"peerbanhelper":{"id":"pbh","url":"https://192.168.10.5:9898/dashboard"},"dsm":{"id":"nas","url":"https://192.168.10.5:5001/"}}`
+	_, config, err := decodeNativeWorkspaceAll(strings.NewReader(all))
+	if err != nil || len(config) != 3 || config["pbh"].id != "pbh" {
+		t.Fatal(config, err)
+	}
+	target, err := nativeWorkspaceTarget("pbh", Service{URL: config["pbh"].url})
+	if err != nil || target.address != "192.168.10.5:9898" {
+		t.Fatalf("fixed API origin for explicit /dashboard registration: %#v %v", target, err)
+	}
+	if _, err = nativeWorkspaceTarget("pbh", Service{URL: "https://192.168.10.5:9898/dashboard/other"}); err == nil {
+		t.Fatal("accepted unrecognized dashboard path")
+	}
+	if _, err = nativeWorkspaceTarget("openwrt", Service{URL: config["pbh"].url}); err == nil {
+		t.Fatal("PeerBanHelper landing rule leaked into other device types")
+	}
+	for _, spec := range nativeWorkspaceSpecs {
+		switch spec.kind {
+		case "openwrt", "pbh", "dsm":
+			if !spec.tlsOnly {
+				t.Fatalf("%s must keep TLS", spec.kind)
+			}
+		}
 	}
 }

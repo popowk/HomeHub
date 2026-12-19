@@ -133,7 +133,7 @@ func (s *nativeStatusSession) readResponse(req *http.Request, out any) error {
 		return errNativeStatusAuth
 	case http.StatusForbidden:
 		return errNativeStatusDenied
-	case http.StatusNotFound, http.StatusNotImplemented:
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
 		return errNativeStatusMissing
 	case http.StatusTooManyRequests:
 		return errNativeStatusBusy
