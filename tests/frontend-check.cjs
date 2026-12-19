@@ -84,3 +84,60 @@ console.log('three device routes and public-ingress isolation passed');
 assert.ok(!/id="pin(?:Fingerprint|Verified|Apply)"/.test(html),'no manual certificate enrollment controls');
 assert.match(html,/button\.hidden=!saved\?\.tls_pin/,'recovery appears for saved certificate settings');
 assert.match(html,/previous:saved\.tls_pin\|\|'',remove:true/,'leaf pin recovery can only remove the existing saved pin');
+
+const headerEls = Object.fromEntries(['address','external','directExternal'].map(id=>[id,{
+ attrs:{}, setAttribute(k,v){this.attrs[k]=v}, removeAttribute(k){delete this.attrs[k]}
+}]));
+const headerCtx = {$:id=>headerEls[id], directLink(link,s){link.service=s?.id??''},
+ calls:0};
+headerCtx.address=s=>{headerCtx.calls++;return s.path};
+vm.runInNewContext(docScript.slice(docScript.indexOf('function renderDeviceHeader('),docScript.indexOf('function select(id)')),headerCtx);
+assert.match(docScript,/function select\(id\)[\s\S]*?renderDeviceHeader\(s\)/);
+const nasalHeader={id:'nas',name:'群晖 NAS',path:'/p/nas/'};
+const routerHeader={id:'ikuai',name:'爱快',path:'/p/ikuai/'};
+for(const device of [routerHeader,nasalHeader,routerHeader,nasalHeader]){
+ const before=headerCtx.calls;
+ headerCtx.renderDeviceHeader(device);
+ assert.equal(headerCtx.calls-before,1,'label and link are based on one route snapshot');
+ assert.equal(headerEls.address.textContent,device.name+' · 代理 · '+device.path);
+ assert.equal(headerEls.external.attrs.href,device.path);
+ assert.equal(headerEls.external.hidden,false);
+ assert.equal(headerEls.directExternal.service,device.id);
+}
+headerCtx.renderDeviceHeader(undefined);
+assert.equal(headerEls.address.textContent,'总览');
+assert.equal(headerEls.external.hidden,true);
+assert.equal(Object.hasOwn(headerEls.external.attrs,'href'),false,'overview does not keep the previous device target');
+assert.equal(headerEls.directExternal.service,'');
+const buildFakeEl=()=>({classList:{toggle(){}},children:[]});
+for(const id of ['overview','workspace','closeBackground','split','reload','probe','remote','moreMenu','tabs']){
+ headerEls[id]=buildFakeEl();
+}
+const blockedHeader={id:'blocked',name:'不可用设备',path:'/p/blocked/',mode:'adapt'};
+Object.assign(headerCtx,{
+ services:[routerHeader,nasalHeader,blockedHeader],frames:new Map(),active:'',secondary:'',
+ releaseBackground:false,navSettings:{inline_workspace:false},document:{querySelector:()=>buildFakeEl()},
+ canSetupLAN:()=>false,adaptiveLaunchBlock:s=>s===blockedHeader?'网页代理不可用':'',
+ directAvailable:()=>false,recordBrowser(){},actualRoute:()=> 'proxy',canFrame:()=>true,
+ inlineWorkspace:()=>false,ensureFrame(){},legacyFrame:()=>true,
+ showConnection(message){headerCtx.blockMessage=message}
+});
+vm.runInNewContext(docScript.slice(docScript.indexOf('function select(id)'),docScript.indexOf('function serviceIcon(')),headerCtx);
+headerCtx.select('ikuai');
+assert.equal(headerEls.external.attrs.href,'/p/ikuai/');
+headerCtx.select('nas');
+assert.equal(headerEls.address.textContent,'群晖 NAS · 代理 · /p/nas/');
+assert.equal(headerEls.external.attrs.href,'/p/nas/');
+headerCtx.select('blocked');
+assert.equal(headerCtx.blockMessage,'网页代理不可用');
+assert.equal(headerCtx.active,'nas','blocked selection does not replace the current device');
+assert.equal(headerEls.external.attrs.href,'/p/nas/');
+for(const value of ['', 'no-such-device']){
+ headerCtx.select(value);
+ assert.equal(headerCtx.active,'');
+ assert.equal(headerEls.external.hidden,true);
+ assert.equal(Object.hasOwn(headerEls.external.attrs,'href'),false);
+ headerCtx.select('ikuai');
+ assert.equal(headerEls.external.attrs.href,'/p/ikuai/');
+}
+console.log('device header selection and stale href clearing passed');
