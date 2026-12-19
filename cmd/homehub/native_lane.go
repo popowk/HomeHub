@@ -245,7 +245,11 @@ func laneTrust(root *os.Root, file string) (*x509.CertPool, error) {
 }
 func lanePassword(root *os.Root) (*PasswordRecord, error) {
 	bad := errors.New("native lane: password file must be private and contain a new 16–256 byte password")
-	b, e := nativeFile(root, "native-lane.password", 258, true)
+	return lanePasswordFile(root, "native-lane.password", bad)
+}
+
+func lanePasswordFile(root *os.Root, name string, bad error) (*PasswordRecord, error) {
+	b, e := nativeFile(root, name, 258, true)
 	if e != nil {
 		return nil, bad
 	}

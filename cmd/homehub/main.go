@@ -327,6 +327,11 @@ func httpListenAddr(loopbackOnly bool) string {
  return ":8080"
 }
 func main(){
+ if len(os.Args)>1 && (os.Args[1]=="--isolated-portal" || os.Args[1]=="--isolated-worker") {
+  var err error
+  if os.Args[1]=="--isolated-portal"{err=isolatedMain(os.Args[2:])}else{err=isolatedWorkerMain(os.Args[2:])}
+  if err!=nil{log.Fatal(err)};return
+ }
  if len(os.Args)>1&&os.Args[1]==trustDeviceCommand{
   if e:=trustDeviceMain(os.Args[2:]);e!=nil{log.Fatal(e)}
   return

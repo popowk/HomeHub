@@ -227,6 +227,10 @@ func reservedHubCookie(n string) bool { return n == cookieName || n == nativeSes
 // This handler is installed exclusively on the real TLS server. Neither a
 // source address (including a Docker gateway) nor any HTTP header grants it.
 func (a *App) nativeHandler(c nativeHTTPSConfig) http.Handler {
+	return a.nativeHandlerFor(c, a.ServeHTTP)
+}
+
+func (a *App) nativeHandlerFor(c nativeHTTPSConfig, next http.HandlerFunc) http.Handler {
 	host, _ := c.hostname()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reject := func(status int, reason string) {
@@ -259,7 +263,7 @@ func (a *App) nativeHandler(c nativeHTTPSConfig) http.Handler {
 			}
 		}
 		ctx := context.WithValue(r.Context(), nativeTLSContextKey{}, c.Origin)
-		a.ServeHTTP(w, r.WithContext(ctx))
+		next(w, r.WithContext(ctx))
 	})
 }
 

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeHub · 设备</title>
+<style>
+:root{color-scheme:light;--ink:#152f3b;--muted:#49616b;--line:#d4e1e4;--brand:#075f62;--soft:#eef7f6;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;background:#f5f8f8;color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line)}.bar,main{max-width:64rem;margin:auto;padding:0 1rem}
+.bar{display:flex;align-items:center;gap:1rem;min-height:4rem}.brand{color:var(--ink);font-size:1.25rem;font-weight:750;text-decoration:none;letter-spacing:-.03em}.bar nav{flex:1;min-width:0;overflow:auto}
+nav form,.actions,.cards{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}nav form{flex-wrap:nowrap}.bar form{margin:0}
+button,input{font:inherit}button{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:.45rem .82rem;border-radius:.5rem;cursor:pointer;line-height:1.35}
+button:hover,a:hover{color:var(--brand)}button[aria-pressed=true],.primary{background:var(--brand);border-color:var(--brand);color:white}.bar button{white-space:nowrap}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #007a80;outline-offset:3px}
+main{padding-top:clamp(1rem,4vw,2.65rem);padding-bottom:3rem}.sheet{background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,2rem)}
+h1,h2,h3,p{margin:0 0 .6rem}h1{font-size:clamp(1.55rem,4vw,2.2rem)}h2{font-size:1.1rem}.section{margin-top:1.35rem}.muted,.empty{color:var(--muted)}.tag{font-size:.82rem;color:var(--muted)}
+.cards{align-items:stretch}.cards form{flex:1 1 12rem}.cards button{width:100%;text-align:left;min-height:4rem;font-size:1.04rem;font-weight:600;background:var(--soft)}.note{border-left:3px solid var(--brand);padding:.45rem .75rem;margin:0 0 .85rem;background:var(--soft)}.note:empty{display:none}.problem{border-color:#a64116;background:#fff5ed;color:#732609}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.75rem;max-width:38rem;margin:.75rem 0}.fields input{display:block;width:100%;padding:.5rem .6rem;border:1px solid #8da3a9;border-radius:.4rem}
+ul{padding:0;list-style:none;margin:.65rem 0}li{border-top:1px solid var(--line);padding:.55rem 0;overflow-wrap:anywhere}li:first-child{border-top:0}li small{display:block;color:var(--muted)}progress{display:block;height:.5rem;max-width:12rem;width:100%;accent-color:var(--brand);margin:.4rem 0}
+output{font-weight:700;letter-spacing:.14em}.pager{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.65rem}.notice{color:#644421;background:#fff9eb;padding:.55rem .7rem;border-radius:.4rem}.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}[hidden]{display:none!important}
+@media(max-width:38rem){.bar{flex-wrap:wrap;gap:.4rem .6rem;padding-top:.5rem;padding-bottom:.5rem}.bar nav{order:3;flex:1 1 100%}.brand{margin-right:auto}.bar nav form{width:max-content}}
+</style></head><body>
+{{define "itoken"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
+<header><div class="bar">
+<a class="brand" id="home-link" href="/" aria-label="HomeHub 首页">HomeHub</a>
+<nav aria-label="设备切换"><form action="/" method="post">{{template "itoken" .}}
+{{if .HasQ}}<button type="submit" id="nav-q" name="op" value="q.open" aria-pressed="{{if eq .Tab "q"}}true{{else}}false{{end}}">qBittorrent</button>{{end}}
+{{if .HasJ}}<button type="submit" id="nav-j" name="op" value="j.open" aria-pressed="{{if eq .Tab "j"}}true{{else}}false{{end}}">Jellyfin</button>{{end}}
+</form></nav><form action="/" method="post">{{template "itoken" .}}<button type="submit" name="op" value="hub.logout">退出</button></form>
+</div></header>
+<main id="main" data-pane="{{.Tab}}">
+<p id="notice" class="note" role="status" aria-live="polite">{{.Note}}</p>
+<p id="reauth" hidden><a href="/">重新登录 HomeHub</a></p>
+<section id="pane-home" class="sheet"{{if ne .Tab "home"}} hidden{{end}}><h1>我的设备</h1>
+{{if .Demo}}<p class="tag">模拟设备</p>{{end}}
+<div class="cards">
+{{if .HasQ}}<form action="/" method="post">{{template "itoken" .}}<button type="submit" name="op" value="q.open">qBittorrent · 下载任务</button></form>{{end}}
+{{if .HasJ}}<form action="/" method="post">{{template "itoken" .}}<button type="submit" name="op" value="j.open">Jellyfin · 媒体库</button></form>{{end}}
+</div></section>
+{{if .HasQ}}<section id="pane-q" class="sheet"{{if ne .Tab "q"}} hidden{{end}}>
+<h1>qBittorrent</h1>
+{{if .QPlain}}<p class="notice">此设备使用局域网 HTTP，设备登录信息和会话不会在传输中加密。</p>{{end}}
+<form id="q-login" action="/" method="post" autocomplete="off">{{template "itoken" .}}
+<div class="fields"><label>qBittorrent 账号<input name="user" maxlength="512" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>qBittorrent 密码<input name="password" type="password" maxlength="4096" required autocomplete="off"></label></div>
+<button type="submit" class="primary" name="op" value="q.login">连接 qBittorrent</button></form>
+<div class="section"><h2>下载任务</h2><form class="actions" action="/" method="post">{{template "itoken" .}}
+<button type="submit" name="op" value="q.read">刷新任务与速率</button><button type="submit" name="op" value="q.logout">断开设备</button></form></div>
+<div id="q-result" class="section">{{with .Snapshot}}<p>下载 {{.Rates.DownloadBPS}} B/s · 上传 {{.Rates.UploadBPS}} B/s</p>
+<ul>{{range .Tasks}}<li><strong>{{.Name}}</strong><small>{{.State}}</small><progress max="1" value="{{.Progress}}" aria-label="完成进度"></progress></li>{{else}}<li class="empty">没有下载任务</li>{{end}}</ul>{{end}}</div>
+</section>{{end}}
+{{if .HasJ}}<section id="pane-j" class="sheet"{{if ne .Tab "j"}} hidden{{end}}>
+<h1>Jellyfin</h1>{{if .JPlain}}<p class="notice">此设备使用局域网 HTTP，配对信息和会话不会在传输中加密。</p>{{end}}
+<form class="actions" action="/" method="post">{{template "itoken" .}}
+<button type="submit" class="primary" name="op" value="j.pair">生成配对码</button><button type="submit" name="op" value="j.poll">检查配对</button><button type="submit" name="op" value="j.logout">断开设备</button></form>
+<div id="j-pair" class="section">{{with .Pair}}{{if .Code}}<p>配对码：<output>{{.Code}}</output></p><p class="muted">在已登录的 Jellyfin 中确认，再点「检查配对」。</p>{{else if eq .State "connected"}}<p>已连接 Jellyfin</p>{{else}}<p>等待配对确认</p>{{end}}{{end}}</div>
+<div class="section"><h2>媒体库</h2><form action="/" method="post">{{template "itoken" .}}<button type="submit" name="op" value="j.libraries">查看媒体库</button></form>
+<div id="j-libraries" class="section">{{if eq .Note "媒体库"}}<div class="cards">{{range .Libraries}}<form action="/" method="post">{{template "itoken" $}}<input type="hidden" name="library" value="{{.ID}}"><input type="hidden" name="page" value="0"><button type="submit" name="op" value="j.titles">{{.Title}}</button></form>{{else}}<p class="empty">没有可见的媒体库</p>{{end}}</div>{{end}}</div></div>
+<div id="j-titles">{{with .Titles}}<ul>{{range .Titles}}<li><strong>{{.Title}}</strong><small>{{.Kind}}</small></li>{{else}}<li class="empty">这个媒体库还没有内容</li>{{end}}</ul>
+<div class="pager">{{if gt $.Page 0}}<form action="/" method="post">{{template "itoken" $}}<input type="hidden" name="library" value="{{$.Library}}"><input type="hidden" name="page" value="{{$.Prev}}"><button type="submit" name="op" value="j.titles">上一页</button></form>{{end}}
+{{if .More}}<form action="/" method="post">{{template "itoken" $}}<input type="hidden" name="library" value="{{$.Library}}"><input type="hidden" name="page" value="{{$.Next}}"><button type="submit" name="op" value="j.titles">下一页</button></form>{{end}}</div>{{end}}</div>
+</section>{{end}}</main>
+<script nonce="{{.Nonce}}">
+(() => {
+  'use strict';
+  // Per-document state only. Neither the address nor a shared cookie selects an upstream.
+  const el = id => document.getElementById(id);
+  const main = el('main'), notice = el('notice');
+  const panes = ['home', 'q', 'j'];
+  const ops = new Set(['q.open','q.login','q.read','q.logout','j.open','j.pair','j.poll','j.libraries','j.titles','j.logout']);
+  let pane = main.dataset.pane, epoch = 0, pending;
+  function status(message, problem = false) {
+    notice.textContent = message; notice.classList.toggle('problem', problem);
+  }
+  function empty(id) { const host = el(id); if (host) host.replaceChildren(); }
+  function clearQ() { empty('q-result'); if (el('q-login')) el('q-login').reset(); }
+  function clearJ() { ['j-pair','j-libraries','j-titles'].forEach(empty); }
+  function select(next) {
+    if (pane !== next) { clearQ(); clearJ(); }
+    pane = next; main.dataset.pane = next;
+    for (const name of panes) {
+      const section = el('pane-' + name), button = el('nav-' + name);
+      if (section) section.hidden = name !== next;
+      if (button) button.setAttribute('aria-pressed', String(name === next));
+    }
+    el('reauth').hidden = true;
+  }
+  function start() { const id = ++epoch; if (pending) pending.abort(); pending = new AbortController(); return [id, pending]; }
+  function tag(name, text, cls) {
+    const n = document.createElement(name); if (text != null) n.textContent = text;
+    if (cls) n.className = cls; return n;
+  }
+  // Only recognised data members are presented; no HTML, link or image URL from an upstream is used.
+  const string = value => typeof value === 'string' ? value.slice(0,512) : '';
+  function rate(n) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '—';
+    const units = ['B/s','KiB/s','MiB/s','GiB/s']; let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i ? n.toFixed(1) : Math.round(n)) + ' ' + units[i];
+  }
+  function qList(snapshot) {
+    if (!snapshot || !snapshot.rates || (snapshot.tasks != null && !Array.isArray(snapshot.tasks))) throw new Error();
+    const list = tag('ul'); const tasks = snapshot.tasks || [];
+    for (const t of tasks) {
+      const row = tag('li'); row.append(tag('strong', string(t.name)), tag('small', string(t.state)));
+      const bar = tag('progress'); bar.max = 1; bar.value = Number.isFinite(t.progress) ? Math.min(1, Math.max(0,t.progress)) : 0;
+      bar.setAttribute('aria-label','完成进度'); row.append(bar); list.append(row);
+    }
+    if (!tasks.length) list.append(tag('li','没有下载任务','empty'));
+    const r = snapshot.rates;
+    el('q-result').replaceChildren(tag('p','下载 ' + rate(r.download_bytes_per_second) + ' · 上传 ' + rate(r.upload_bytes_per_second)), list);
+  }
+  function pairInfo(pair) {
+    if (!pair || typeof pair.state !== 'string') throw new Error();
+    if (pair.code) {
+      const row = tag('p','配对码：'); row.append(tag('output',string(pair.code)));
+      el('j-pair').replaceChildren(row,tag('p','在已登录的 Jellyfin 中确认，再点「检查配对」。','muted'));
+    } else el('j-pair').replaceChildren(tag('p',pair.state === 'connected' ? '已连接 Jellyfin' : '等待配对确认'));
+  }
+  function titleForm(label, library, page, csrf) {
+    const f = tag('form'); f.method = 'post'; f.action = '/';
+    for (const [name, value] of [['csrf',csrf],['library',library],['page',String(page)]]) {
+      const field = tag('input'); field.type='hidden'; field.name=name; field.value=value; f.append(field);
+    }
+    const b = tag('button',label); b.type='submit'; b.name='op'; b.value='j.titles'; f.append(b);
+    return f;
+  }
+  function jLibraries(libraries, csrf) {
+    if (libraries != null && !Array.isArray(libraries)) throw new Error();
+    const wrap = tag('div',null,'cards');
+    for (const l of (libraries || [])) { if (string(l.id)) wrap.append(titleForm(string(l.title),string(l.id),0,csrf)); }
+    if (!wrap.childElementCount) wrap.append(tag('p','没有可见的媒体库','empty'));
+    el('j-libraries').replaceChildren(wrap); empty('j-titles');
+  }
+  function jTitles(v, csrf) {
+    if (!v.Titles || (v.Titles.titles != null && !Array.isArray(v.Titles.titles))) throw new Error();
+    const list = tag('ul'), titles = v.Titles.titles || [], pager = tag('div',null,'pager');
+    for (const t of titles) { const row=tag('li'); row.append(tag('strong',string(t.title)),tag('small',string(t.kind))); list.append(row); }
+    if (!titles.length) list.append(tag('li','这个媒体库还没有内容','empty'));
+    if (Number.isInteger(v.Page) && v.Page > 0 && string(v.Library)) pager.append(titleForm('上一页',v.Library,v.Page-1,csrf));
+    if (v.Titles.more === true && Number.isInteger(v.Page) && v.Page >= 0 && v.Page < 10000 && string(v.Library)) pager.append(titleForm('下一页',v.Library,v.Page+1,csrf));
+    el('j-titles').replaceChildren(list,pager);
+  }
+  el('home-link').addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault(); start(); select('home'); status(''); main.removeAttribute('aria-busy');
+  });
+  document.addEventListener('submit', async e => {
+    const form = e.target, op = e.submitter && e.submitter.value;
+    if (!ops.has(op)) return; // hub.logout continues to use the native POST and the server's own redirect.
+    e.preventDefault(); const device = op[0];
+    if (!el('pane-'+device)) return;
+    const csrf = form.elements.namedItem('csrf').value, body = new URLSearchParams({op,csrf});
+    // Positive allowlist: no other form fields, embedded links or browser state are forwarded.
+    if (op === 'q.login') {
+      body.set('user', form.elements.namedItem('user').value);
+      body.set('password', form.elements.namedItem('password').value);
+      form.elements.namedItem('password').value = '';
+    } else if (op === 'j.titles') {
+      body.set('library', form.elements.namedItem('library').value); body.set('page', form.elements.namedItem('page').value);
+    }
+    const [id, controller] = start(); select(device);
+    main.setAttribute('aria-busy','true'); status('正在读取…');
+    try {
+      const response = await fetch('/', {method:'POST',headers:{Accept:'application/json'},body,credentials:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal});
+      if (id !== epoch) return;
+      if (response.status === 401) {
+        clearQ(); clearJ(); status('HomeHub 登录已过期。',true); el('reauth').hidden = false; return;
+      }
+      if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type') || '')) {
+        status(response.ok ? '设备响应格式异常，请重试。' : '请求未完成，请重试。',true); return;
+      }
+      const v = await response.json();
+      if (id !== epoch) return;
+      if (!v || v.Tab !== device) { status('设备响应不匹配，未显示。',true); return; }
+      if (!response.ok) {
+        if (response.status === 403 || response.status === 409) device === 'q' ? clearQ() : clearJ();
+        status(string(v.Note) || '设备未完成此次请求。',true); return;
+      }
+      switch(op) {
+        case 'q.read': qList(v.Snapshot); break;
+        case 'q.logout': clearQ(); break;
+        case 'j.logout': clearJ(); break;
+        case 'j.pair': case 'j.poll': pairInfo(v.Pair); break;
+        case 'j.libraries': jLibraries(v.Libraries,csrf); break;
+        case 'j.titles': jTitles(v,csrf); break;
+      }
+      status(v.Note === '媒体库' ? '' : string(v.Note));
+    } catch (_) {
+      if (id === epoch) status('无法读取设备，请稍后重试。',true);
+    } finally {
+      if (id === epoch) { pending = null; main.removeAttribute('aria-busy'); }
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    ++epoch; if (pending) pending.abort(); pending = null; clearQ(); clearJ();
+    main.removeAttribute('aria-busy'); status('');
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+})();
+</script></body></html>
