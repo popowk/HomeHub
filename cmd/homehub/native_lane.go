@@ -26,7 +26,10 @@ import (
 
 const nativeLaneCommand = "--native-lane"
 
-type nativeLaneTarget struct{ address, name, existingHTTPAddress string }
+type nativeLaneTarget struct {
+	address, name, existingHTTPAddress string
+	skipVerify                         bool
+}
 type nativeLaneConfig struct {
 	listen string
 	q, j   *nativeLaneTarget
@@ -140,6 +143,15 @@ func decodeNativeLane(r io.Reader) (nativeLaneConfig, error) {
 			}
 			if e := laneObject(d, map[string]func() error{
 				"address": field(&t.address, &https), "tls_name": field(&t.name, &https),
+				"insecure_skip_verify": func() error {
+					https = true
+					var v *bool
+					if d.Decode(&v) != nil || v == nil {
+						return errors.New("expected boolean")
+					}
+					t.skipVerify = *v
+					return nil
+				},
 				"existing_http_address": field(&t.existingHTTPAddress, &plain),
 			}); e != nil || plain && (https || t.existingHTTPAddress == "") {
 				return errors.New("native lane: use one transport per registered device")

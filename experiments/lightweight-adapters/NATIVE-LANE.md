@@ -8,7 +8,7 @@
 - **HTTP 会明文传输密码、动态码和会话 Cookie。** 仅在可信网络直连使用，不要将此端口映射到公网。
 - 以普通服务账号运行，单独准备绝对路径的配置目录，权限 `0700`，不使用符号链接。设备不必都配置，但必须至少配置一个。
 - 使用设备现有入口，不要求改动其他程序。默认按 HTTPS 校验对应设备证书；若 qBittorrent 或 Jellyfin 本来就只开 HTTP，可以单独明确登记，见下文。Jellyfin 配对依赖其现有 Quick Connect 功能；未启用时不会修改设备。
-- HTTPS 设备证书的 SAN 应匹配 `tls_name`，不填写时则必须匹配 `address` 的 IP。
+- 默认校验模式下，HTTPS 设备证书的 SAN 应匹配 `tls_name`，不填写时则必须匹配 `address` 的 IP。
 
 目录中的文件：
 
@@ -17,7 +17,7 @@
 | `native-lane.json` | 固定登记的监听地址及设备 |
 | `native-lane.password` | 新建且只在此入口使用的 16–256 字节管理密码，`0600` |
 | `native-lane.totp`（可选） | 独立的 Base32 动态验证码密钥，`0600`；存在即启用验证 |
-| `qbittorrent-ca.pem` / `jellyfin-ca.pem` | 只为对应的 HTTPS 设备提供可信证书，各自加载，不共用；HTTP 设备不得留下此文件 |
+| `qbittorrent-ca.pem` / `jellyfin-ca.pem` | 为启用校验的 HTTPS 设备提供可信证书，各自加载，不共用；HTTP 设备不得留下此文件 |
 
 ```json
 {
@@ -28,6 +28,22 @@
 ```
 
 以上是示例地址，不是可直接用的设备配置。设备地址只接受固定的私网或本机 IP 与端口；如填写 `tls_name`，请填小写完整 DNS 名（如 `qbit.example.test`）。该字段只用于证书校验和虚拟主机，不改变拨号地址，也不从请求接收目标 URL。
+
+### 局域网 HTTPS 设备忽略证书校验
+
+在 `native-lane.json` 中为需要的设备单独设置 `insecure_skip_verify`，保存并重启原生入口。下面的示例假设 Jellyfin 已开启 HTTPS，qBittorrent 沿用 HTTP。
+
+```json
+{
+  "listen": "192.168.2.3:18443",
+  "qbittorrent": {"existing_http_address": "192.168.2.5:8095"},
+  "jellyfin": {"address": "192.168.2.5:8920", "insecure_skip_verify": true}
+}
+```
+
+省略该字段或设为 `false` 时，仍需对应设备的 CA 文件。设为 `true` 时仅允许固定私网 IP，忽略该设备的 CA 文件、证书链、有效期与主机名校验。此时 HTTPS 仍加密，但无法确认设备身份，可能连接到冒充设备的服务。页面会提示该状态。仅在可信局域网使用。该选项不能与 `existing_http_address` 同时填写，不影响浏览器入口或其他设备。
+
+### 局域网 HTTP 设备
 
 如果对应服务**原本就在局域网以 HTTP 提供**，只改 HomeHub 的对应登记项，例如：
 
@@ -47,7 +63,7 @@ CGO_ENABLED=0 go build -trimpath -o ./homehub-native-lane ./cmd/homehub
 
 - 登录使用新建的入口密码。qBittorrent 的设备密码只提交给登记的设备，不保存；Jellyfin 在原设备上确认配对码。仅展示只读数据。
 - 退出 HomeHub 会撤销该登录的设备会话。收到 SIGTERM 或 Ctrl+C 会停止入口、取消请求并尽力注销上游。会话只保存在内存，重启后需重新登录。
-- HTTPS 设备证书到期时更新对应证书；如果更换签发链，也一并更新对应的信任文件。配置和证书在启动时加载，更新文件后重启这个独立进程。不要跳过验证。
+- HTTPS 设备证书到期时更新对应证书；如果更换签发链，也一并更新对应的信任文件。配置和证书在启动时加载，更新文件后重启这个独立进程。
 - 这不是宝塔安装说明、不确认真实设备兼容，也不替换 8098。只有独立入口端到端通过、真实设备按登记的现有协议验证后再考虑整合。
 
 ## 回归

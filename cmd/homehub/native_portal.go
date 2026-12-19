@@ -52,6 +52,7 @@ type nativePortalView struct {
 	CSRF, Tab, Note, Library string
 	HasQ, HasJ, Demo         bool
 	QPlain, JPlain           bool
+	QUnverified, JUnverified bool
 	Snapshot                 *qbitROSnapshot
 	Pair                     *nativeJFPair
 	Libraries                []nativeJFLibrary
@@ -287,6 +288,8 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		return
 	}
 	v := nativePortalView{CSRF: p.csrf(k), Tab: "home", HasQ: p.q != nil, HasJ: p.j != nil, Demo: p.demo}
+	v.QUnverified = p.q != nil && laneUnverified(p.q.http)
+	v.JUnverified = p.j != nil && laneUnverified(p.j.client)
 	v.QPlain = !p.demo && p.q != nil && strings.HasPrefix(p.q.origin, "http://")
 	v.JPlain = !p.demo && p.j != nil && strings.HasPrefix(p.j.origin, "http://")
 	status := 200

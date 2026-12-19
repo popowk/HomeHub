@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"golang.org/x/net/html"
 	"io"
@@ -586,4 +587,78 @@ func TestNativeLaneHTTPLogin(t *testing.T) {
 	logout := extractPortalForm(t, home.Body.String(), "hub.logout")
 	request("POST", "/", origin, logout, 303)
 	request("GET", "/", "", nil, 303)
+}
+
+func TestNativeLaneDeviceTLSOption(t *testing.T) {
+	for _, fields := range []string{
+		`"address":"192.168.2.5:443","insecure_skip_verify":"true"`,
+		`"address":"192.168.2.5:443","insecure_skip_verify":null`,
+		`"address":"192.168.2.5:443","insecure_skip_verify":true,"insecure_skip_verify":false`,
+		`"existing_http_address":"192.168.2.5:8095","insecure_skip_verify":true`,
+	} {
+		if _, e := decodeNativeLane(strings.NewReader(`{"listen":"127.0.0.1:18443","jellyfin":{` + fields + `}}`)); e == nil {
+			t.Fatalf("accepted %s", fields)
+		}
+	}
+	root, e := os.OpenRoot(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer root.Close()
+	front := netip.MustParseAddrPort("127.0.0.1:18443")
+	for _, address := range []string{"127.0.0.1:443", "203.0.113.9:443", "[::1]:443"} {
+		if _, e := (&nativeLaneTarget{address: address, skipVerify: true}).backend(root, front, "ca.pem"); e == nil {
+			t.Fatal(address)
+		}
+	}
+	cfg, e := decodeNativeLane(strings.NewReader(`{"listen":"127.0.0.1:18443","qbittorrent":{"address":"192.168.2.5:8443","insecure_skip_verify":true},"jellyfin":{"address":"192.168.2.5:8920","insecure_skip_verify":false}}`))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = cfg.j.backend(root, front, "missing.pem"); e == nil {
+		t.Fatal("missing CA accepted")
+	}
+	b, e := cfg.q.backend(root, front, "missing.pem")
+	if e != nil {
+		t.Fatal(e)
+	}
+	q, e := b.qbit()
+	if e != nil {
+		t.Fatal(e)
+	}
+	j, e := b.jellyfin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	fixture := laneFixturePEM(t, "other.fixture.test")
+	pair, e := tls.X509KeyPair(fixture.cert, fixture.key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	strict, e := (nativeLaneBackend{addr: b.addr, name: b.name, roots: x509.NewCertPool()}).jellyfin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, c := range []*http.Client{q.http, j.client, strict.client} {
+		a, z := net.Pipe()
+		deadline := time.Now().Add(3 * time.Second)
+		a.SetDeadline(deadline)
+		z.SetDeadline(deadline)
+		done := make(chan error, 1)
+		go func() {
+			defer z.Close()
+			done <- tls.Server(z, &tls.Config{MaxVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}).Handshake()
+		}()
+		err := tls.Client(a, c.Transport.(*http.Transport).TLSClientConfig.Clone()).Handshake()
+		a.Close()
+		serverErr := <-done
+		if c == strict.client {
+			var verify *tls.CertificateVerificationError
+			if !errors.As(err, &verify) || laneUnverified(c) {
+				t.Fatalf("expected verification failure, got %v", err)
+			}
+		} else if err != nil || serverErr != nil || !laneUnverified(c) {
+			t.Fatalf("TLS exception failed: %v %v", err, serverErr)
+		}
+	}
 }
