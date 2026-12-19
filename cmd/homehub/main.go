@@ -264,10 +264,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }else{http.Error(w,"登录已失效，请重新登录。",401)}
   return
  }
- if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
- if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
- if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
- if a.dsmFileIconRedirect(w,r){return}
+ nw:=workspaceFrom(r)
+ if nw==nil {
+  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
+  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
+  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
+  if a.dsmFileIconRedirect(w,r){return}
+ } // No executable device response, vendor alias, or workspace frame on an enabled origin.
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
@@ -276,7 +279,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  if nw!=nil{
+   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'")
+  }
   w.Write(index)
+ case nativeWorkspacePath:
+  if nw==nil {http.NotFound(w,r);return};nw.serve(w,r)
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
@@ -307,7 +315,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{
+   a.mu.RLock();defer a.mu.RUnlock()
+   meta:=map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
+   if nw!=nil {meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()}
+   _=json.NewEncoder(w).Encode(meta);return
+  }
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

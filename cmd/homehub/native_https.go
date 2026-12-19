@@ -287,7 +287,16 @@ func (a *App) startNativeHTTPS() {
 		failed("listen_failed")
 		return
 	}
-	srv := &http.Server{Handler: a.nativeHandler(*c), TLSConfig: cfg, ReadHeaderTimeout: 10 * time.Second,
+	handler := a.nativeHandler(*c)
+	if workspace, e := a.loadNativeWorkspace(*c); e != nil {
+		log.Print("HomeHub native workspace not enabled: invalid registration or worker startup")
+		a.event("native_workspace_unavailable", "", 0, 0, "invalid_registration")
+	} else if workspace != nil {
+		defer workspace.close()
+		handler = workspace.handler(*c)
+		log.Print("HomeHub native workspace enabled on dedicated HTTPS origin")
+	}
+	srv := &http.Server{Handler: handler, TLSConfig: cfg, ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20, ErrorLog: log.New(io.Discard, "", 0)}
 	log.Print("HomeHub optional native HTTPS listening; existing HTTP unchanged")
 	a.event("native_https_listening", "", 200, 0, "")

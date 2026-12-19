@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -357,9 +358,25 @@ func isolatedWorkerMain(args []string) error {
 		return errIsolated
 	}
 	defer l.Close()
-	if l.Addr().Network() != "unix" {
+	ul, ok := l.(*net.UnixListener)
+	if !ok {
 		return errIsolated
 	}
+	path := ul.Addr().String()
+	dir := filepath.Dir(path)
+	name := filepath.Base(dir)
+	if filepath.Base(path) != args[0]+".sock" || dir != filepath.Join("/tmp", name) ||
+		!strings.HasPrefix(name, "hh-ipc-") && !strings.HasPrefix(name, "hh-workspace-") {
+		return errIsolated
+	}
+	fi, e := os.Lstat(dir)
+	if e != nil || !fi.IsDir() || fi.Mode().Perm()&0077 != 0 {
+		return errIsolated
+	}
+	// Remove only our inherited socket in a dedicated private directory. Also
+	// remove the (empty) directory after the last worker; never traverse it.
+	defer func() { _ = ul.Close(); _ = os.Remove(dir) }()
+	ul.SetUnlinkOnClose(true)
 	var size uint32
 	if binary.Read(os.Stdin, binary.BigEndian, &size) != nil || size == 0 || size > 256<<10 {
 		return errIsolated
