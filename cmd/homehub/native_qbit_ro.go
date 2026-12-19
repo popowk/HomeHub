@@ -6,13 +6,11 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -56,66 +54,14 @@ type qbitRODevice struct {
 }
 
 func newQBitRODevice(cfg qbitROConfig) (*qbitRODevice, error) {
-	ip := cfg.Addr.Addr().Unmap()
-	if !ip.IsValid() || cfg.Addr.Port() == 0 || ip.Zone() != "" || !(ip.IsPrivate() || ip.IsLoopback()) {
-		return nil, errQBitROConfig
-	}
-	host := strings.ToLower(cfg.TLSName)
-	if host == "" {
-		host = ip.String()
-	}
-	if a, err := netip.ParseAddr(host); err == nil {
-		if a.Zone() != "" || a.Unmap() != ip {
-			return nil, errQBitROConfig
-		}
-		host = ip.String()
-	} else if !qbitRODNSName(host) {
-		return nil, errQBitROConfig
-	}
 	if n := cfg.CookieName; n != "" && (len(n) > 128 || (&http.Cookie{Name: n, Value: "x"}).Valid() != nil) {
 		return nil, errQBitROConfig
 	}
-	port := strconv.Itoa(int(cfg.Addr.Port()))
-	authority := net.JoinHostPort(host, port)
-	fixed := net.JoinHostPort(ip.String(), port)
-	var pool *x509.CertPool
-	if cfg.Roots != nil {
-		pool = cfg.Roots.Clone()
+	endpoint, err := newNativeRegisteredHTTPS(cfg.Addr, cfg.TLSName, cfg.Roots)
+	if err != nil {
+		return nil, errQBitROConfig
 	}
-	d := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
-	tr := &http.Transport{
-		Proxy: nil, DisableCompression: true, MaxIdleConns: 2, MaxIdleConnsPerHost: 2,
-		MaxConnsPerHost: 4, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 4 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Second, MaxResponseHeaderBytes: 16 << 10,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, RootCAs: pool},
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			if network != "tcp" || address != authority {
-				return nil, errQBitROConfig
-			}
-			return d.DialContext(ctx, "tcp", fixed)
-		},
-	}
-	return &qbitRODevice{origin: "https://" + authority, host: host, cookieName: cfg.CookieName, http: &http.Client{
-		Transport: tr, Timeout: 8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
-}
-
-func qbitRODNSName(s string) bool {
-	if s == "" || len(s) > 253 {
-		return false
-	}
-	for _, label := range strings.Split(s, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		for _, c := range label {
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
-				return false
-			}
-		}
-	}
-	return true
+	return &qbitRODevice{origin: endpoint.origin, host: endpoint.host, cookieName: cfg.CookieName, http: endpoint.http}, nil
 }
 
 // The only upstream call sites are the four fixed operations below. Never proxy
