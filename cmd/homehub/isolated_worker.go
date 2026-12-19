@@ -42,8 +42,11 @@ type isolatedBoot struct {
 	Trust                 []byte
 	Plain                 bool
 }
-type isolatedCall struct{ Op, Owner, User, Password, Library, Page string }
+type isolatedCall struct{ Op, Owner, User, Password, Library, Page, Token, OTP, Folder, Offset string }
 type isolatedResult struct {
+	State            string
+	Overview         *nativeOverview
+	Folders          *nativeDSMPage
 	Status           int
 	Note             string
 	Snapshot         *qbitROSnapshot
@@ -64,7 +67,7 @@ type isolatedWorker struct {
 }
 
 func startIsolatedWorker(dir, kind string, reg isolatedBoot) (*isolatedWorker, error) {
-	if kind != "q" && kind != "j" {
+	if !isolatedDeviceKind(kind) {
 		return nil, errIsolated
 	}
 	path := filepath.Join(dir, kind+".sock")
@@ -194,7 +197,10 @@ func (p *nativePortal) isolatedAction(ctx context.Context, owner string, session
 	if len(op) < 3 {
 		return jfInvalid
 	}
-	v.Tab = op[:1]
+	v.Tab, _, _ = strings.Cut(op, ".")
+	if !isolatedDeviceKind(v.Tab) {
+		return jfInvalid
+	}
 	w := p.workers[v.Tab]
 	if w == nil {
 		return errNativePortalUnavailable
@@ -213,10 +219,11 @@ func (p *nativePortal) isolatedAction(ctx context.Context, owner string, session
 		}
 		session.bound[v.Tab] = true
 	}
-	r, e := w.call(ctx, isolatedCall{Op: op, Owner: alias, User: f.Get("user"), Password: f.Get("password"), Library: f.Get("library"), Page: f.Get("page")})
+	r, e := w.call(ctx, isolatedCall{Op: op, Owner: alias, User: f.Get("user"), Password: f.Get("password"), Library: f.Get("library"), Page: f.Get("page"), Token: f.Get("token"), OTP: f.Get("otp"), Folder: f.Get("folder"), Offset: f.Get("offset")})
 	if e != nil {
 		return e
 	}
+	v.State, v.Overview, v.Folders = r.State, r.Overview, r.Folders
 	switch r.Status {
 	case 200:
 	case 400, 403, 404, 409, 429, 502:
@@ -239,6 +246,7 @@ func (p *nativePortal) isolatedAction(ctx context.Context, owner string, session
 type isolatedChild struct {
 	kind, secret string
 	adapter      *nativePortal
+	extended     *isolatedReadAdapter
 	mu           sync.Mutex
 	owners       map[string]*nativePortalSession
 }
@@ -262,8 +270,16 @@ func (c *isolatedChild) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 func (c *isolatedChild) run(ctx context.Context, call isolatedCall) isolatedResult {
 	bad := isolatedResult{Status: 400, Note: "操作参数无效"}
-	if call.Op == "ready" && call.Owner == "" {
-		return isolatedResult{Status: 200}
+	if call.Op == "ready" || call.Op == "bind" || call.Op == "drop" {
+		if call.User != "" || call.Password != "" || call.Library != "" || call.Page != "" || call.Token != "" || call.OTP != "" || call.Folder != "" || call.Offset != "" {
+			return bad
+		}
+		if call.Op == "ready" {
+			if call.Owner != "" {
+				return bad
+			}
+			return isolatedResult{Status: 200}
+		}
 	}
 	if len(call.Owner) != 64 {
 		return bad
@@ -286,11 +302,11 @@ func (c *isolatedChild) run(ctx context.Context, call isolatedCall) isolatedResu
 		c.drop(call.Owner)
 		return isolatedResult{Status: 200}
 	}
-	if len(call.Op) < 3 || call.Op[0:1] != c.kind {
+	if !strings.HasPrefix(call.Op, c.kind+".") {
 		return bad
 	}
 	f := url.Values{"op": {call.Op}, "csrf": {""}}
-	if call.Op == "q.login" {
+	if call.Op == "q.login" || call.Op == "openwrt.login" || call.Op == "dsm.login" {
 		f.Set("user", call.User)
 		f.Set("password", call.Password)
 	} else if call.User != "" || call.Password != "" {
@@ -300,6 +316,22 @@ func (c *isolatedChild) run(ctx context.Context, call isolatedCall) isolatedResu
 		f.Set("library", call.Library)
 		f.Set("page", call.Page)
 	} else if call.Library != "" || call.Page != "" {
+		return bad
+	}
+	if call.Op == "pbh.login" {
+		f.Set("token", call.Token)
+	} else if call.Token != "" {
+		return bad
+	}
+	if call.Op == "dsm.login" {
+		f.Set("otp", call.OTP)
+	} else if call.OTP != "" {
+		return bad
+	}
+	if call.Op == "dsm.folders" {
+		f.Set("folder", call.Folder)
+		f.Set("offset", call.Offset)
+	} else if call.Folder != "" || call.Offset != "" {
 		return bad
 	}
 	if !nativePortalFields(f) {
@@ -315,6 +347,9 @@ func (c *isolatedChild) run(ctx context.Context, call isolatedCall) isolatedResu
 	defer s.mu.Unlock()
 	if s.dead || ctx.Err() != nil {
 		return isolatedResult{Status: 409, Note: "会话已失效"}
+	}
+	if c.extended != nil {
+		return c.extended.execute(ctx, s, call)
 	}
 	v := nativePortalView{}
 	e := c.adapter.action(ctx, call.Owner, s, f, &v)
@@ -333,6 +368,7 @@ func (c *isolatedChild) drop(owner string) {
 		s.mu.Lock()
 		s.dead = true
 		q := s.takeQ()
+		s.clearRead()
 		s.mu.Unlock()
 		if q != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -344,8 +380,15 @@ func (c *isolatedChild) drop(owner string) {
 		_ = c.adapter.j.revoke(owner)
 	}
 }
+func isolatedDeviceKind(kind string) bool {
+	switch kind {
+	case "q", "j", "openwrt", "pbh", "dsm":
+		return true
+	}
+	return false
+}
 func isolatedWorkerMain(args []string) error {
-	if len(args) != 1 || args[0] != "q" && args[0] != "j" {
+	if len(args) != 1 || !isolatedDeviceKind(args[0]) {
 		return errIsolated
 	}
 	f := os.NewFile(3, "isolated-device-socket")
@@ -410,15 +453,29 @@ func isolatedWorkerMain(args []string) error {
 		return errIsolated
 	}
 	a := &nativePortal{}
-	if args[0] == "q" {
+	child := &isolatedChild{kind: args[0], secret: b.Secret, adapter: a, owners: make(map[string]*nativePortalSession)}
+	switch args[0] {
+	case "q":
 		a.q, e = up.qbit()
-	} else {
+	case "j":
 		a.j, e = up.jellyfin()
+	case "openwrt", "pbh", "dsm":
+		if b.Plain {
+			return errIsolated
+		}
+		reg := nativeStatusRegistration{Addr: addr, TLSName: b.Name, Roots: up.roots}
+		ep, e := newNativeRegisteredHTTPS(reg.Addr, reg.TLSName, reg.Roots)
+		if e != nil {
+			return errIsolated
+		}
+		ep.http.CloseIdleConnections()
+		child.extended = &isolatedReadAdapter{kind: args[0], reg: reg}
+	default:
+		return errIsolated
 	}
 	if e != nil {
 		return errIsolated
 	}
-	child := &isolatedChild{kind: args[0], secret: b.Secret, adapter: a, owners: make(map[string]*nativePortalSession)}
 	srv := &http.Server{Handler: child, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 35 * time.Second, MaxHeaderBytes: 8192}
 	go func() { _, _ = io.Copy(io.Discard, os.Stdin); _ = srv.Close() }() // also stop if parent dies unexpectedly
 	if e := srv.Serve(l); e != nil && !errors.Is(e, http.ErrServerClosed) {
