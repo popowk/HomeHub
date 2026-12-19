@@ -56,6 +56,8 @@ type nativeJellyfin struct {
 	origin   string
 	client   *http.Client
 	mu       sync.Mutex
+	closed   bool
+	retiring sync.WaitGroup
 	sessions map[[32]byte]*nativeJFSession
 }
 type nativeJFSession struct {
@@ -221,15 +223,28 @@ func (j *nativeJellyfin) schedule(k [32]byte, s *nativeJFSession, d time.Duratio
 	s.expires = until
 	s.timer = time.AfterFunc(d, func() {
 		j.mu.Lock()
-		if j.sessions[k] != s || s.expires != until {
+		if j.closed || j.sessions[k] != s || s.expires != until {
 			j.mu.Unlock()
 			return
 		}
 		dev, token := j.detach(k, s)
+		j.retiring.Add(1)
 		j.mu.Unlock()
+		defer j.retiring.Done()
 		j.endRemote(dev, token)
 	})
 }
+
+// Called after the portal has revoked all its owners. Wait for any upstream
+// logout already started by the expiry timer before disposing its transport.
+func (j *nativeJellyfin) closeRetired() {
+	j.mu.Lock()
+	j.closed = true
+	j.mu.Unlock()
+	j.retiring.Wait()
+	j.client.CloseIdleConnections()
+}
+
 func nativeJFKey(scope string) ([32]byte, error) {
 	if len(scope) < 16 || len(scope) > 512 {
 		return [32]byte{}, jfDenied
@@ -243,6 +258,9 @@ func (j *nativeJellyfin) acquire(scope string, create bool) (nativeJFAccess, err
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.closed {
+		return nativeJFAccess{}, jfSession
+	}
 	s := j.sessions[k]
 	if s != nil && !time.Now().Before(s.expires) {
 		return nativeJFAccess{}, jfSession

@@ -1,16 +1,16 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HomeHub · 本地体验</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HomeHub · 轻量接入</title>
 <style>html{font:16px/1.6 system-ui;color:#182a37;background:#f3f6f7}body{max-width:54rem;margin:auto;padding:2rem 1rem}header,main{background:white;border:1px solid #dce4e7;border-radius:1rem;padding:1rem 1.5rem;margin-bottom:1rem}h1,h2{margin:.25rem 0 .6rem}form{margin:.5rem 0}nav form{display:flex;gap:.45rem;flex-wrap:wrap}label{display:block;margin:.3rem 0}input,button{font:inherit;padding:.35rem .8rem;border:1px solid #8a9a9d;border-radius:.4rem}button{background:#edf4f5;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #067}ul{padding-left:1.4rem}small{color:#425766}output{font-size:1.5rem;font-weight:bold;letter-spacing:.15em}li{overflow-wrap:anywhere}</style>
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
-<header><h1>HomeHub</h1><small>本机模拟体验 · 无真实设备</small><nav aria-label="设备"><form method="post" action="/">{{template "csrf" .}}<button name="op" value="q.open">qBittorrent</button><button name="op" value="j.open">Jellyfin</button><button name="op" value="hub.logout">退出 HomeHub</button></form></nav></header>
+<header><h1>HomeHub</h1><small>{{if .Demo}}本机模拟体验 · 无真实设备{{else}}本机 HTTPS · 只读设备{{end}}</small><nav aria-label="设备"><form method="post" action="/">{{template "csrf" .}}{{if .HasQ}}<button name="op" value="q.open">qBittorrent</button>{{end}}{{if .HasJ}}<button name="op" value="j.open">Jellyfin</button>{{end}}<button name="op" value="hub.logout">退出 HomeHub</button></form></nav></header>
 <main>{{if .Note}}<p role="status">{{.Note}}</p>{{end}}
-{{if eq .Tab "home"}}<h2>选择设备</h2><p>在上方选择下载任务或媒体库。</p>{{end}}
+{{if eq .Tab "home"}}<h2>选择设备</h2><p>在上方选择设备。</p>{{end}}
 {{if eq .Tab "q"}}<h2>qBittorrent</h2>
-<form method="post" action="/" autocomplete="off">{{template "csrf" .}}<label>模拟账号 <input name="user" value="preview-user" maxlength="512" required></label><label>模拟密码 <input type="password" name="password" maxlength="4096" required></label><small>演示密码：demo-only。不要输入自己的密码。</small><p><button name="op" value="q.login">连接模拟设备</button></p></form>
+<form method="post" action="/" autocomplete="off">{{template "csrf" .}}<label>设备账号 <input name="user" maxlength="512" required></label><label>设备密码 <input type="password" name="password" maxlength="4096" required></label><p><button name="op" value="q.login">连接设备</button></p></form>
 <form method="post" action="/">{{template "csrf" .}}<button name="op" value="q.read">刷新任务与速率</button> <button name="op" value="q.logout">断开设备</button></form>
 {{with .Snapshot}}<p>下载 {{.Rates.DownloadBPS}} B/s · 上传 {{.Rates.UploadBPS}} B/s</p><ul>{{range .Tasks}}<li><strong>{{.Name}}</strong> · {{.State}} · <progress max="1" value="{{.Progress}}" aria-label="完成进度"></progress></li>{{else}}<li>暂无任务</li>{{end}}</ul>{{end}}{{end}}
 {{if eq .Tab "j"}}<h2>Jellyfin</h2>
 <form method="post" action="/">{{template "csrf" .}}<button name="op" value="j.pair">生成配对码</button> <button name="op" value="j.poll">检查配对</button> <button name="op" value="j.libraries">查看媒体库</button> <button name="op" value="j.logout">断开设备</button></form>
-{{with .Pair}}{{if .Code}}<p>模拟配对码 <output>{{.Code}}</output>。五秒后点「检查配对」。</p>{{else if eq .State "connected"}}<p role="status">已连接 Jellyfin</p>{{else}}<p role="status">正在等待配对确认</p>{{end}}{{end}}
+{{with .Pair}}{{if .Code}}<p>配对码 <output>{{.Code}}</output>。{{if not $.Demo}}在 Jellyfin 内确认此码，{{end}}五秒后点「检查配对」。</p>{{else if eq .State "connected"}}<p role="status">已连接 Jellyfin</p>{{else}}<p role="status">正在等待配对确认</p>{{end}}{{end}}
 {{range .Libraries}}<form method="post" action="/">{{template "csrf" $}}<input type="hidden" name="library" value="{{.ID}}"><input type="hidden" name="page" value="0"><button name="op" value="j.titles">{{.Title}}</button></form>{{end}}
 {{with .Titles}}<ul>{{range .Titles}}<li>{{.Title}} · {{.Kind}}</li>{{else}}<li>没有条目</li>{{end}}</ul>
 {{if gt $.Page 0}}<form method="post" action="/">{{template "csrf" $}}<input type="hidden" name="library" value="{{$.Library}}"><input type="hidden" name="page" value="{{$.Prev}}"><button name="op" value="j.titles">上一页</button></form>{{end}}

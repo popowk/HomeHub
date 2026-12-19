@@ -327,6 +327,10 @@ func httpListenAddr(loopbackOnly bool) string {
  return ":8080"
 }
 func main(){
+ if len(os.Args)>1&&os.Args[1]==nativeLaneCommand{
+  if e:=nativeLaneMain(os.Args[2:]);e!=nil{log.Fatal(e)}
+  return
+ }
  if len(os.Args)>1&&os.Args[1]=="--version"{fmt.Println(version);return}
  if len(os.Args)>1&&os.Args[1]=="--supports-loopback-http"{fmt.Println("1");return}
  if len(os.Args)>1&&os.Args[1]=="--supports-web-password"{fmt.Println("1");return}

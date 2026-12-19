@@ -1,13 +1,11 @@
-//go:build homehub_native_canary
-
 package main
 
-// Opt-in synthetic integration seam. No init, production route or configuration hook.
+// Trusted single-root portal, shared by the opt-in lane and synthetic tests.
+// Nothing here registers a route on the main HomeHub listener.
 import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/x509"
 	_ "embed"
 	"encoding/hex"
 	"errors"
@@ -20,13 +18,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-//go:embed native_portal_canary.html
-var nativeCanaryHTML string
+//go:embed native_portal.html
+var nativePortalHTML string
 
-type nativeCanary struct {
+type nativePortal struct {
 	hub            *App
 	front          netip.AddrPort
 	origin, cookie string
@@ -34,10 +33,13 @@ type nativeCanary struct {
 	j              *nativeJellyfin
 	tpl            *template.Template
 	mu             sync.Mutex
-	closed         bool
-	sessions       map[string]*nativeCanarySession
+	closed         atomic.Bool
+	closeOnce      sync.Once
+	sessionsDone   sync.WaitGroup
+	demo           bool
+	sessions       map[string]*nativePortalSession
 }
-type nativeCanarySession struct {
+type nativePortalSession struct {
 	mu   sync.Mutex
 	stop func() bool
 	done sync.Once
@@ -46,8 +48,9 @@ type nativeCanarySession struct {
 	q    *qbitROSession
 	qt   *time.Timer
 }
-type nativeCanaryView struct {
+type nativePortalView struct {
 	CSRF, Tab, Note, Library string
+	HasQ, HasJ, Demo         bool
 	Snapshot                 *qbitROSnapshot
 	Pair                     *nativeJFPair
 	Libraries                []nativeJFLibrary
@@ -55,34 +58,32 @@ type nativeCanaryView struct {
 	Page, Next, Prev         int
 }
 
-func nativeCanaryLocal(a netip.AddrPort) bool {
+func nativePortalLocal(a netip.AddrPort) bool {
 	return a.IsValid() && a.Port() != 0 && a.Addr().Zone() == "" && a.Addr().Unmap().IsLoopback()
 }
 
-// Only literal, caller-owned loopback fixtures; no URL from form fields or headers.
-// The test runner owns a disposable App with a separate signing key and no state file.
-func newNativeCanary(a *App, front, q, j netip.AddrPort, qr, jr *x509.CertPool) (*nativeCanary, error) {
-	if a == nil || a.file != "" || a.durableSessions || a.secure || len(a.key) < 32 || a.origin != "http://"+front.String() || !nativeCanaryLocal(front) || !nativeCanaryLocal(q) || !nativeCanaryLocal(j) || q == j || front == q || front == j || qr == nil || jr == nil {
-		return nil, errors.New("invalid synthetic fixture configuration")
+func newNativePortal(a *App, front netip.AddrPort, q *qbitRODevice, j *nativeJellyfin, demo bool) (*nativePortal, error) {
+	if a == nil || a.file != "" || a.durableSessions || len(a.key) < 32 || !nativePortalLocal(front) || front.Addr().Is4In6() || q == nil && j == nil || a.secure == demo {
+		return nil, errors.New("invalid native portal configuration")
 	}
-	qd, e := newQBitRODevice(qbitROConfig{Addr: q, Roots: qr})
+	scheme, prefix := "https://", "__Host-homehub_lane_"
+	if demo {
+		scheme, prefix = "http://", "homehub_canary_"
+	}
+	if a.origin != scheme+front.String() {
+		return nil, errors.New("invalid native portal origin")
+	}
+	tpl, e := template.New("portal").Parse(nativePortalHTML)
 	if e != nil {
 		return nil, e
 	}
-	jd, e := newNativeJellyfin("https://"+j.String(), j, jr)
-	if e != nil {
-		return nil, e
-	}
-	tpl, e := template.New("portal").Parse(nativeCanaryHTML)
-	if e != nil {
-		return nil, e
-	}
-	return &nativeCanary{hub: a, front: front, origin: a.origin, cookie: "hh_canary_" + a.sign("test-cookie-name/v1")[:16], q: qd, j: jd, tpl: tpl, sessions: map[string]*nativeCanarySession{}}, nil
+	name := sha256.Sum256([]byte("native-portal-cookie/v1\x00" + a.origin))
+	return &nativePortal{hub: a, front: front, origin: a.origin, cookie: prefix + hex.EncodeToString(name[:9]), q: q, j: j, tpl: tpl, demo: demo, sessions: make(map[string]*nativePortalSession)}, nil
 }
 
-// Use the existing signed-session implementation. Only the ephemeral canary cookie
-// is translated for App.login/bindProxySession; other loopback cookies never enter it.
-func (p *nativeCanary) signedRequest(r *http.Request) (*http.Request, bool) {
+// Keep a separate origin-bound signing scope on real TLS and never accept the
+// ordinary HomeHub cookie (or duplicate cookies) from the request.
+func (p *nativePortal) signedRequest(r *http.Request) (*http.Request, bool) {
 	cs := r.CookiesNamed(p.cookie)
 	if len(cs) > 1 {
 		return nil, false
@@ -90,18 +91,18 @@ func (p *nativeCanary) signedRequest(r *http.Request) (*http.Request, bool) {
 	c := r.Clone(r.Context())
 	c.Header.Del("Cookie")
 	if len(cs) == 1 {
-		c.AddCookie(&http.Cookie{Name: cookieName, Value: cs[0].Value})
+		c.AddCookie(&http.Cookie{Name: requestSessionCookie(c), Value: cs[0].Value})
 	}
 	return c, true
 }
 
-type nativeCanaryWriter struct {
+type nativePortalWriter struct {
 	http.ResponseWriter
-	name  string
-	wrote bool
+	internal, public string
+	wrote            bool
 }
 
-func (w *nativeCanaryWriter) WriteHeader(status int) {
+func (w *nativePortalWriter) WriteHeader(status int) {
 	if w.wrote {
 		return
 	}
@@ -109,22 +110,22 @@ func (w *nativeCanaryWriter) WriteHeader(status int) {
 	cookies := (&http.Response{Header: w.Header()}).Cookies()
 	w.Header().Del("Set-Cookie")
 	for _, c := range cookies {
-		if c.Name == cookieName {
-			c.Name = w.name
+		if c.Name == w.internal {
+			c.Name = w.public
 			http.SetCookie(w.ResponseWriter, c)
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)
 }
-func (w *nativeCanaryWriter) Write(b []byte) (int, error) {
+func (w *nativePortalWriter) Write(b []byte) (int, error) {
 	if !w.wrote {
 		w.WriteHeader(200)
 	}
 	return w.ResponseWriter.Write(b)
 }
 
-func (p *nativeCanary) state(r *http.Request) (string, *nativeCanarySession) {
-	c, e := r.Cookie(cookieName)
+func (p *nativePortal) state(r *http.Request) (string, *nativePortalSession) {
+	c, e := r.Cookie(requestSessionCookie(r))
 	if e != nil {
 		return "", nil
 	}
@@ -142,7 +143,7 @@ func (p *nativeCanary) state(r *http.Request) (string, *nativeCanarySession) {
 	k := hex.EncodeToString(h[:])
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || stream.ctx.Err() != nil {
+	if p.closed.Load() || stream.ctx.Err() != nil {
 		return "", nil
 	}
 	if s := p.sessions[k]; s != nil {
@@ -151,14 +152,15 @@ func (p *nativeCanary) state(r *http.Request) (string, *nativeCanarySession) {
 	if len(p.sessions) >= maxSessions {
 		return "", nil
 	}
-	s := &nativeCanarySession{life: stream.ctx}
+	s := &nativePortalSession{life: stream.ctx}
 	p.sessions[k] = s
+	p.sessionsDone.Add(1)
 	s.stop = context.AfterFunc(stream.ctx, func() { p.drop(k, s) })
 	return k, s
 }
 
 // The owner lock protects both the session pointer and its expiry callback.
-func (s *nativeCanarySession) takeQ() *qbitROSession {
+func (s *nativePortalSession) takeQ() *qbitROSession {
 	q := s.q
 	s.q = nil
 	if s.qt != nil {
@@ -167,24 +169,24 @@ func (s *nativeCanarySession) takeQ() *qbitROSession {
 	}
 	return q
 }
-func (s *nativeCanarySession) rememberQ(q *qbitROSession) {
+func (s *nativePortalSession) rememberQ(q *qbitROSession) {
 	s.q = q
 	s.qt = time.AfterFunc(time.Until(q.until), func() {
 		s.mu.Lock()
+		defer s.mu.Unlock()
 		if s.q != q {
-			s.mu.Unlock()
 			return
 		}
 		s.takeQ()
-		s.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = q.Logout(ctx)
 	})
 }
 
-func (p *nativeCanary) drop(k string, s *nativeCanarySession) {
+func (p *nativePortal) drop(k string, s *nativePortalSession) {
 	s.done.Do(func() {
+		defer p.sessionsDone.Done()
 		p.mu.Lock()
 		if p.sessions[k] == s {
 			delete(p.sessions, k)
@@ -200,26 +202,31 @@ func (p *nativeCanary) drop(k string, s *nativeCanarySession) {
 			_ = q.Logout(ctx)
 			cancel()
 		}
-		_ = p.j.revoke(k) // Locally invalidates even when the test upstream is down.
+		if p.j != nil {
+			_ = p.j.revoke(k)
+		} // Locally invalidates even when the upstream is down.
 	})
 }
-func (p *nativeCanary) close() {
-	p.mu.Lock()
-	p.closed = true
-	rows := make(map[string]*nativeCanarySession, len(p.sessions))
-	for k, s := range p.sessions {
-		rows[k] = s
-	}
-	p.mu.Unlock()
-	for k, s := range rows {
-		p.drop(k, s)
-	}
-	p.q.http.CloseIdleConnections()
-	p.j.client.CloseIdleConnections()
+func (p *nativePortal) close() {
+	p.closeOnce.Do(func() {
+		p.mu.Lock()
+		p.closed.Store(true)
+		p.mu.Unlock()
+		// All registered owners are bound to existing server-side session
+		// contexts. Cancellation prevents new work and starts each cleanup.
+		_ = p.hub.revokeAllSessions()
+		p.sessionsDone.Wait()
+		if p.q != nil {
+			p.q.http.CloseIdleConnections()
+		}
+		if p.j != nil {
+			p.j.closeRetired()
+		}
+	})
 }
-func (p *nativeCanary) csrf(k string) string { return p.hub.sign("native-canary-form/v1\x00" + k) }
+func (p *nativePortal) csrf(k string) string { return p.hub.sign("native-portal-form/v1\x00" + k) }
 
-func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
+func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; base-uri 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -227,12 +234,19 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	local, ok := raw.Context().Value(http.LocalAddrContextKey).(net.Addr)
 	peer, err := netip.ParseAddrPort(raw.RemoteAddr)
-	if !ok || local.String() != p.front.String() || raw.Host != p.front.String() || raw.TLS != nil || err != nil || !nativeCanaryLocal(peer) || forwardingMetadata(raw.Header) {
-		http.Error(w, "非本地测试入口", 403)
+	if !ok || local.String() != p.front.String() || raw.Host != p.front.String() || p.hub.secure != (raw.TLS != nil) || raw.TLS != nil && !raw.TLS.HandshakeComplete || err != nil || !nativePortalLocal(peer) || forwardingMetadata(raw.Header) {
+		http.Error(w, "仅允许直连本机入口", 403)
 		return
 	}
-	// Even benign-looking alternate encodings and query-only back doors do not route.
-	if raw.URL.RawPath != "" || raw.URL.RawQuery != "" || raw.URL.ForceQuery || (raw.URL.Path != "/" && raw.URL.Path != "/login") {
+	if p.closed.Load() {
+		http.Error(w, "入口已停止", 503)
+		return
+	}
+	// Do not route encoded paths, query variants, or absolute-form requests.
+	if p.hub.secure {
+		raw = raw.WithContext(context.WithValue(raw.Context(), nativeTLSContextKey{}, p.origin))
+	}
+	if raw.URL.IsAbs() || raw.URL.Opaque != "" || raw.URL.RawPath != "" || raw.URL.RawQuery != "" || raw.URL.ForceQuery || (raw.URL.Path != "/" && raw.URL.Path != "/login") {
 		http.NotFound(w, raw)
 		return
 	}
@@ -241,7 +255,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		http.Error(w, "请求方式不支持", 405)
 		return
 	}
-	if raw.Method == "POST" && (len(raw.Header.Values("Origin")) != 1 || raw.Header.Get("Origin") != p.origin) || p.hub.originFailure(raw) != "" {
+	if len(raw.Header.Values("Origin")) > 1 || raw.Method == "POST" && (len(raw.Header.Values("Origin")) != 1 || raw.Header.Get("Origin") != p.origin) || p.hub.originFailure(raw) != "" {
 		http.Error(w, "来源不匹配", 403)
 		return
 	}
@@ -250,7 +264,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		http.Error(w, "会话无效", 401)
 		return
 	}
-	pw := &nativeCanaryWriter{ResponseWriter: w, name: p.cookie}
+	pw := &nativePortalWriter{ResponseWriter: w, internal: requestSessionCookie(r), public: p.cookie}
 	if r.URL.Path == "/login" {
 		p.hub.login(pw, r)
 		return
@@ -270,7 +284,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		http.Error(w, "会话已失效", 401)
 		return
 	}
-	v := nativeCanaryView{CSRF: p.csrf(k), Tab: "home"}
+	v := nativePortalView{CSRF: p.csrf(k), Tab: "home", HasQ: p.q != nil, HasJ: p.j != nil, Demo: p.demo}
 	status := 200
 	if r.Method == "POST" {
 		ct, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -279,7 +293,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		if r.ParseForm() != nil || !canaryFields(r.PostForm) {
+		if r.ParseForm() != nil || !nativePortalFields(r.PostForm) {
 			http.Error(w, "操作或字段无效", 400)
 			return
 		}
@@ -307,7 +321,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		e = p.action(r.Context(), k, s, r.PostForm, &v)
 		s.mu.Unlock()
 		if e != nil {
-			status, v.Note = canaryError(e)
+			status, v.Note = nativePortalError(e)
 		}
 	}
 	if s.life.Err() != nil || r.Context().Err() != nil {
@@ -318,7 +332,7 @@ func (p *nativeCanary) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.WriteHeader(status)
 	_ = p.tpl.Execute(w, v)
 }
-func canaryFields(f url.Values) bool {
+func nativePortalFields(f url.Values) bool {
 	fields := "op csrf"
 	switch f.Get("op") {
 	case "q.open", "q.read", "q.logout", "j.open", "j.pair", "j.poll", "j.libraries", "j.logout", "hub.logout":
@@ -340,8 +354,11 @@ func canaryFields(f url.Values) bool {
 	}
 	return true
 }
-func (p *nativeCanary) action(ctx context.Context, k string, s *nativeCanarySession, f url.Values, v *nativeCanaryView) error {
+func (p *nativePortal) action(ctx context.Context, k string, s *nativePortalSession, f url.Values, v *nativePortalView) error {
 	op := f.Get("op")
+	if (op[0] == 'q' && p.q == nil) || (op[0] == 'j' && p.j == nil) {
+		return errNativePortalUnavailable
+	}
 	v.Tab = op[:1]
 	switch op {
 	case "q.open", "j.open":
@@ -417,8 +434,13 @@ func (p *nativeCanary) action(ctx context.Context, k string, s *nativeCanarySess
 	}
 	return jfInvalid
 }
-func canaryError(e error) (int, string) {
+
+var errNativePortalUnavailable = errors.New("device not configured")
+
+func nativePortalError(e error) (int, string) {
 	switch {
+	case errors.Is(e, errNativePortalUnavailable):
+		return 404, "设备未配置"
 	case errors.Is(e, errQBitROAuth), errors.Is(e, jfSession):
 		return 409, "请先连接设备"
 	case errors.Is(e, errQBitRODenied), errors.Is(e, jfDenied):

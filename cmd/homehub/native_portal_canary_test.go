@@ -20,13 +20,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"golang.org/x/net/html"
 )
 
 type portalCanaryRig struct {
 	t                      *testing.T
-	p                      *nativeCanary
+	p                      *nativePortal
 	home                   *httptest.Server
 	client                 *http.Client
 	j                      *nativeJFFixture
@@ -36,6 +34,20 @@ type portalCanaryRig struct {
 	once                   sync.Once
 }
 
+func newNativeCanary(a *App, front, q, j netip.AddrPort, qr, jr *x509.CertPool) (*nativePortal, error) {
+	if !nativePortalLocal(q) || !nativePortalLocal(j) || q == j || front == q || front == j || qr == nil || jr == nil {
+		return nil, fmt.Errorf("invalid synthetic fixtures")
+	}
+	qd, e := newQBitRODevice(qbitROConfig{Addr: q, Roots: qr})
+	if e != nil {
+		return nil, e
+	}
+	jd, e := newNativeJellyfin("https://"+j.String(), j, jr)
+	if e != nil {
+		return nil, e
+	}
+	return newNativePortal(a, front, qd, jd, true)
+}
 func portalFixtureRoots(s *httptest.Server) *x509.CertPool {
 	p := x509.NewCertPool()
 	p.AddCert(s.Certificate())
@@ -177,58 +189,9 @@ func (f *portalCanaryRig) login(pass string) *http.Cookie {
 	return res.cookies[0]
 }
 
-// A small form driver follows controls that actually exist in the HTML. It uses
-// the normal HTTP wire path, not an injected JS fake or a server-side browser.
-func portalForm(t *testing.T, body, op string) url.Values {
-	t.Helper()
-	root, e := html.Parse(strings.NewReader(body))
-	if e != nil {
-		t.Fatal(e)
-	}
-	attr := func(n *html.Node, k string) string {
-		for _, a := range n.Attr {
-			if a.Key == k {
-				return a.Val
-			}
-		}
-		return ""
-	}
-	var out url.Values
-	var visit func(*html.Node, url.Values)
-	visit = func(n *html.Node, f url.Values) {
-		if n.Type == html.ElementNode {
-			switch n.Data {
-			case "script", "iframe", "object", "embed", "base":
-				t.Fatal("unexpected active or nested HTML")
-			case "form":
-				if attr(n, "action") != "/" || strings.ToLower(attr(n, "method")) != "post" {
-					t.Fatal("non-root form")
-				}
-				f = make(url.Values)
-			case "input":
-				if f != nil {
-					f.Add(attr(n, "name"), attr(n, "value"))
-				}
-			case "button":
-				if f != nil && attr(n, "name") == "op" && attr(n, "value") == op && out == nil {
-					out = f
-					out.Set("op", op)
-				}
-			}
-		}
-		for v := n.FirstChild; v != nil; v = v.NextSibling {
-			visit(v, f)
-		}
-	}
-	visit(root, nil)
-	if len(out.Get("csrf")) < 32 {
-		t.Fatalf("missing control or CSRF for %q", op)
-	}
-	return out
-}
 func (f *portalCanaryRig) form(c *http.Cookie, page nativePageReply, op string, edit func(url.Values)) nativePageReply {
 	f.t.Helper()
-	v := portalForm(f.t, page.body, op)
+	v := extractPortalForm(f.t, page.body, op)
 	if edit != nil {
 		edit(v)
 	}
@@ -237,8 +200,8 @@ func (f *portalCanaryRig) form(c *http.Cookie, page nativePageReply, op string, 
 func (f *portalCanaryRig) qlogin(c *http.Cookie, page nativePageReply) nativePageReply {
 	f.t.Helper()
 	p := f.form(c, page, "q.open", nil)
-	portalWant(f.t, p, 200, "连接模拟设备")
-	p = f.form(c, p, "q.login", func(v url.Values) { v.Set("password", "demo-only") })
+	portalWant(f.t, p, 200, "连接设备")
+	p = f.form(c, p, "q.login", func(v url.Values) { v.Set("user", "preview-user"); v.Set("password", "demo-only") })
 	portalWant(f.t, p, 200, "已连接 qBittorrent")
 	return p
 }
@@ -294,7 +257,7 @@ func TestNativePortalCanaryWireFlow(t *testing.T) {
 	if f.qEnds.Load() != 1 || f.j.count("/Sessions/Logout") != 1 {
 		t.Fatal("did not revoke both device sessions")
 	}
-	portalWant(t, f.hit(a, "POST", "/", portalForm(t, qa.body, "q.read"), nil), 401, "请登录")
+	portalWant(t, f.hit(a, "POST", "/", extractPortalForm(t, qa.body, "q.read"), nil), 401, "请登录")
 	portalWant(t, f.hit(b, "GET", "/", nil, nil), 200, "选择设备")
 }
 func TestNativePortalCanaryBoundaries(t *testing.T) {
@@ -302,7 +265,7 @@ func TestNativePortalCanaryBoundaries(t *testing.T) {
 	a := f.login("pass")
 	b := f.login("pass")
 	home := f.hit(a, "GET", "/", nil, nil)
-	nav := portalForm(t, home.body, "q.open")
+	nav := extractPortalForm(t, home.body, "q.open")
 	for _, p := range []string{"/p/device/", "/api/v1/native/jellyfin/pair", "/api/config", "/api/security/logout-all", "/logout", "/%2e", "/?next=other", "/?"} {
 		res := f.hit(a, "GET", p, nil, nil)
 		if res.status != 404 {
@@ -352,7 +315,7 @@ func TestNativePortalCanaryRevocationCancelsIO(t *testing.T) {
 			a := f.login("pass")
 			home := f.hit(a, "GET", "/", nil, nil)
 			q := f.qlogin(a, home)
-			read := portalForm(t, q.body, "q.read")
+			read := extractPortalForm(t, q.body, "q.read")
 			f.block.Store(true)
 			done := make(chan int, 1)
 			go func() { done <- f.hit(a, "POST", "/", read, nil).status }()
@@ -425,6 +388,7 @@ func TestNativePortalPreview(t *testing.T) {
 	}
 	f := newPortalRig(t, pw)
 	t.Log("Open the synthetic preview in a disposable profile on this computer:", f.home.URL)
+	t.Log("qBittorrent fixture username: preview-user; password: demo-only (never use a real password)")
 	select {
 	case <-time.After(2 * time.Minute):
 	case <-t.Context().Done():
