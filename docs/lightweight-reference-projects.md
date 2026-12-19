@@ -13,4 +13,7 @@
 | [Prometheus blackbox_exporter：HTTP prober](https://github.com/prometheus/blackbox_exporter/blob/master/prober/http.go) | 用 Go 标准库诊断连接与 TLS 用时，区分 DNS、TCP、证书和首字节。 | 不部署 Prometheus 或 exporter。 |
 | [Uptime Kuma：Monitor](https://github.com/louislam/uptime-kuma/blob/master/server/model/monitor.js) / [Glance：Monitor](https://github.com/glanceapp/glance/blob/main/internal/glance/widget-monitor.go) | 连续失败再判离线；认证失败与网络不通分开；设备可达不等于功能验收成功。 | 不引入 Node、通知框架或任何模板。 |
 
+| [Homarr：群晖适配器](https://github.com/homarr-labs/homarr/blob/dev/packages/integrations/src/synology/synology-integration.ts#L23-L48) | 设备基础资料和存储信息先显示，SMART 或升级状态单独失败不拖垮整页。 | 不引入 Homarr、Node 或插件系统。 |
+| [PeerBanHelper：状态控制器](https://github.com/PBH-BTN/PeerBanHelper/blob/297fc7fdf2a6215d7f06a954c56ba8ec1d4104fc/src/main/java/com/ghostchu/peerbanhelper/module/impl/webapi/PBHGeneralController.java#L107) | 参考实际版本中具备 `USER_READ` 权限的状态路由，仅渲染版本和运行指标。 | 不开放控制、调试或原厂整站代理。 |
+
 落地顺序：先 qBittorrent 的任务和速率、Jellyfin 的配对和媒体库；其次补设备切换不显示旧数据、轮询去重和脱敏诊断；再按设备支持情况接 OpenWrt、群晖等。无公开能力时保留「未适配」状态。
