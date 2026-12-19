@@ -1,0 +1,70 @@
+{
+  "log": {
+    "entries": [
+      {
+        "_resourceType": "document",
+        "request": {
+          "headers": [
+            {
+              "name": "Cookie",
+              "value": "SYNTHETIC-SECRET-NEVER-EXPORT"
+            }
+          ],
+          "method": "GET",
+          "postData": {
+            "text": "SYNTHETIC-SECRET-NEVER-EXPORT"
+          },
+          "url": "https://portal.example.org/"
+        },
+        "response": {
+          "content": {
+            "text": "SYNTHETIC-SECRET-NEVER-EXPORT"
+          },
+          "cookies": [
+            {
+              "name": "dummy",
+              "value": "SYNTHETIC-SECRET-NEVER-EXPORT"
+            }
+          ],
+          "headers": [],
+          "status": 200
+        }
+      },
+      {
+        "_resourceType": "xhr",
+        "request": {
+          "headers": [
+            {
+              "name": "Cookie",
+              "value": "SYNTHETIC-SECRET-NEVER-EXPORT"
+            }
+          ],
+          "method": "GET",
+          "postData": {
+            "text": "SYNTHETIC-SECRET-NEVER-EXPORT"
+          },
+          "url": "https://portal.example.org/api/example?api_key=SYNTHETIC-SECRET-NEVER-EXPORT"
+        },
+        "response": {
+          "content": {
+            "text": "SYNTHETIC-SECRET-NEVER-EXPORT"
+          },
+          "cookies": [
+            {
+              "name": "dummy",
+              "value": "SYNTHETIC-SECRET-NEVER-EXPORT"
+            }
+          ],
+          "headers": [
+            {
+              "name": "X-Request-Id",
+              "value": "11111111111111111111111111111111"
+            }
+          ],
+          "status": 404
+        }
+      }
+    ],
+    "version": "1.2"
+  }
+}

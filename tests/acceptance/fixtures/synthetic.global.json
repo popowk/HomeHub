@@ -1,0 +1,17 @@
+{
+  "build_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "checks": {
+    "admin_cookie_not_shared": "not_run",
+    "device_pick_only_trusted_target": "not_run",
+    "device_sessions_separate": "not_run",
+    "inflight_and_socket_isolation": "not_run",
+    "mfa_preserved": "not_run",
+    "native_auth_or_scoped_prefill": "not_run",
+    "no_frame_or_origin_protection_removed": "not_run",
+    "production_port_8098": "not_run",
+    "redacted_diagnostics": "not_run",
+    "tls_trust_and_expiry_errors": "not_run",
+    "update_integrity_config_retention_and_rollback": "not_run",
+    "wan_single_host_port_no_vpn_no_direct_lan": "not_run"
+  }
+}

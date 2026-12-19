@@ -1,0 +1,38 @@
+{
+  "counts": {
+    "entries": 2,
+    "faults": 1,
+    "ok_portal_document": 1
+  },
+  "fault_bins": {
+    "portal:api:404:device_and_edge_agree": 1
+  },
+  "meta": {
+    "build_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checks": {
+      "candidate_build_confirmed": "not_run",
+      "device_session_independent": "not_run",
+      "edge_on_win11": "not_run",
+      "login_logout_checked": "not_run",
+      "luci_login": "not_run",
+      "network_console_reviewed": "not_run",
+      "no_request_crossing": "not_run",
+      "passwall_ends": "not_run",
+      "rapid_switch_and_parallel_tabs": "not_run",
+      "real_target_confirmed": "not_run",
+      "same_homehub_tab": "not_run",
+      "services_rpc": "not_run"
+    },
+    "device": "openwrt",
+    "scope": "fixture",
+    "triage": "not_reviewed"
+  },
+  "origins": {
+    "portal": 2
+  },
+  "routes": {
+    "api": 1,
+    "root": 1
+  },
+  "schema": "homehub-acceptance/v1"
+}
