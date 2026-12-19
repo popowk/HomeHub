@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HomeHub · 设备工作区试验</title>
+<style nonce="{{NONCE}}">*{box-sizing:border-box}body{font:16px system-ui,sans-serif;color:#173046;background:#eaf1f7;margin:0}main{max-width:1032px;margin:0 auto;padding:24px}nav{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;background:#fff;color:#204c70;border:1px solid #90abc0;border-radius:7px;padding:8px 12px;cursor:pointer}button[aria-pressed=true]{background:#225a91;color:#fff}.screen{margin-top:20px;max-width:960px;min-height:120px;background:#fff;border:1px solid #b8c8d4;border-radius:8px;overflow:hidden}.screen img{width:100%;height:auto;display:block}.screen img:not([src]){display:none}#msg{min-height:1.5em;color:#385268}</style></head><body>
+<main><h1>设备工作区</h1><p>合成设备演示 · 单一入口 · 按需刷新画面</p><nav aria-label="设备">
+<button data-id="router" aria-pressed="false">演示路由</button><button data-id="storage" aria-pressed="false">演示存储</button>
+<button id="refresh">刷新画面</button><button id="close">关闭当前工作区</button><button id="logout">结束演示会话</button></nav>
+<p id="msg" aria-live="polite">请选择设备。不会访问你的真实设备。</p>
+<div class="screen"><img id="frame" width="960" height="540" alt="设备画面；点击可操作" tabindex="0"></div></main>
+<script nonce="{{NONCE}}">'use strict';
+const q=s=>document.querySelector(s), pic=q('#frame'), msg=q('#msg'), buttons=[...document.querySelectorAll('[data-id]')];
+const handles=new Map();let active=null,version=0,url=null,queue=Promise.resolve();
+const api=async body=>{const r=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json','X-HH-Viewport':'1'},body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw Error('请求失败（'+r.status+'）');return r};
+function clear(){if(url) URL.revokeObjectURL(url);url=null;pic.removeAttribute('src')}
+function nav(){buttons.forEach(b=>b.setAttribute('aria-pressed',String(active===b.dataset.id)))}
+function enqueue(task){queue=queue.then(task).catch(e=>{msg.textContent=e.message}).then(()=>{})}
+async function draw(r,rev,id){const b=await r.blob();if(rev!==version||active!==id)return;
+ const last=url;url=URL.createObjectURL(b);pic.src=url;if(last)URL.revokeObjectURL(last);msg.textContent='当前：'+buttons.find(x=>x.dataset.id===id).textContent}
+function op(evt){const id=active,rev=version;if(!id)return;
+ enqueue(async()=>{if(id!==active||rev!==version)return;const view=handles.get(id);if(!view)return;
+ const payload=evt?{op:'event',view,event:evt}:{op:'frame',view};await draw(await api(payload),rev,id)})}
+buttons.forEach(b=>b.onclick=()=>{active=b.dataset.id;const id=active,rev=++version;clear();nav();msg.textContent='正在打开…';
+ enqueue(async()=>{if(rev!==version)return; if(!handles.has(id))handles.set(id,(await(await api({op:'open',device:id})).json()).view);
+ if(rev!==version)return;await draw(await api({op:'frame',view:handles.get(id)}),rev,id)})});
+q('#refresh').onclick=()=>op();q('#close').onclick=()=>{const id=active;active=null;version++;clear();nav();msg.textContent='工作区已关闭';
+ enqueue(async()=>{if(handles.has(id)){await api({op:'close',view:handles.get(id)});handles.delete(id)}})};
+q('#logout').onclick=()=>{active=null;version++;clear();nav();enqueue(async()=>{await api({op:'logout'});handles.clear();document.querySelectorAll('button').forEach(b=>b.disabled=true);msg.textContent='会话已结束。刷新页面可开始新的合成演示。'})};
+pic.onclick=e=>{const r=pic.getBoundingClientRect(); if(!r.width||!r.height)return;pic.focus();
+ op({kind:'click',x:Math.max(0,Math.min(959,Math.floor((e.clientX-r.left)*960/r.width))),y:Math.max(0,Math.min(539,Math.floor((e.clientY-r.top)*540/r.height)))})};
+pic.onkeydown=e=>{const key=e.key===' '?'Space':e.key;if(['Enter','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Space'].includes(key)){e.preventDefault();op({kind:'key',key})}};
+pic.onwheel=e=>{e.preventDefault();op({kind:'wheel',dy:Math.max(-500,Math.min(500,Math.round(e.deltaY)))})};
+</script></body></html>
