@@ -20,7 +20,7 @@ func TestAdaptiveHTMLOnlyRewritesStaticSelectedDeviceURLs(t *testing.T) {
 </head><body><form method=POST action=/webman/login.cgi><input name=password><input type=submit formaction="/login">
 <a href="/webman/index.cgi#news">link</a><img src="//external.invalid/image"><img src="/p/nas/ready">
 <a href="next">next</a><textarea><a href="/not-a-link"></textarea></form></body></html>`)
-	got, changed := adaptDeviceHTML(input, target, "/p/nas")
+	got, changed := adaptDeviceHTMLWithQuickstart(input, target, "/p/nas", "")
 	if !changed {
 		t.Fatal("expected HTML to be transformed")
 	}
@@ -35,7 +35,7 @@ func TestAdaptiveHTMLOnlyRewritesStaticSelectedDeviceURLs(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if out, changed := adaptDeviceHTML([]byte{0x80, 0xff}, target, "/p/nas"); changed || !bytes.Equal(out, []byte{0x80, 0xff}) {
+	if out, changed := adaptDeviceHTMLWithQuickstart([]byte{0x80, 0xff}, target, "/p/nas", ""); changed || !bytes.Equal(out, []byte{0x80, 0xff}) {
 		t.Fatal("non UTF-8 passed through tokenizer")
 	}
 }
@@ -57,7 +57,7 @@ func TestAdaptiveResponsePreservesLargeDocumentsAndDownloads(t *testing.T) {
 			resp := &http.Response{StatusCode: 200, Request: httptest.NewRequest("GET", "http://example.test/", nil), Header: make(http.Header), Body: io.NopCloser(strings.NewReader(c.input)), ContentLength: c.size}
 			resp.Header.Set("Content-Type", c.contentType)
 			resp.Header.Set("Content-Disposition", c.disposition)
-			if err := adaptDeviceResponse(resp, target, "/p/nas"); err != nil {
+			if err := adaptDeviceResponseWithWorkspace(resp, target, "/p/nas", false); err != nil {
 				t.Fatal(err)
 			}
 			b, err := io.ReadAll(resp.Body)
