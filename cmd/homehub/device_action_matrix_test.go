@@ -244,7 +244,11 @@ func runAuthenticatedProxyActionMatrix(t *testing.T, plainLAN bool) {
 	for _, id := range []string{"openwrt", "nas", "qbit"} {
 		mount := "/p/" + id + "/"
 		w := visit(deviceWorkspacePrefix+id, "", true, false, false)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `src="`+origin+mount+`"`) ||
+		if id == "qbit" {
+			if w.Code != http.StatusTemporaryRedirect || w.Header().Get("Location") != mount {
+				t.Fatalf("registered top-level workspace for %s: %d", id, w.Code)
+			}
+		} else if w.Code != 200 || !strings.Contains(w.Body.String(), `src="`+origin+mount+`"`) ||
 			!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'self'") {
 			t.Fatalf("registered iframe for %s: %d", id, w.Code)
 		}

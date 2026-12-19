@@ -97,9 +97,13 @@ func (a *App) deviceTopNavOrigin(r *http.Request) string {
 func (a *App) deviceTopNavSettingsLocked(r *http.Request) map[string]any {
 	defaults := make([]string, 0)
 	workspaces := make([]string, 0)
+	topLevel := make([]string, 0)
 	for _, s := range a.services {
 		if a.wantsTopNav(s) && a.workspaceProfile(s) {
 			workspaces = append(workspaces, s.ID)
+			if a.workspaceNeedsTopLevel(s) {
+				topLevel = append(topLevel, s.ID)
+			}
 		}
 		if a.deviceTopNav[s.ID] {
 			defaults = append(defaults, s.ID)
@@ -108,7 +112,7 @@ func (a *App) deviceTopNavSettingsLocked(r *http.Request) map[string]any {
 	originReady := a.deviceTopNavOrigin(r) != ""
 	status := a.adaptiveProxyStatus(r)
 	return map[string]any{
-		"defaults": defaults, "workspaces": workspaces, "origin_ready": originReady,
+		"defaults": defaults, "workspaces": workspaces, "top_level_workspaces": topLevel, "origin_ready": originReady,
 		"over_limit":       !a.withinTopNavLimit(a.services),
 		"inline_workspace": a.inlineWorkspace && originReady && (status == "ready" || status == "lan_http_ready"),
 	}
@@ -275,6 +279,13 @@ func (a *App) workspaceProfile(s Service) bool {
 		return false
 	}
 }
+// qBittorrent 5.2's root WebUI uses window.parent for its ClientData and
+// Mocha viewport. Its real dialogs need the qBittorrent page as their parent,
+// which means the root cannot be framed by the HomeHub workspace shell.
+func (a *App) workspaceNeedsTopLevel(s Service) bool {
+	return s.ID == "qbit" && a.workspaceProfile(s)
+}
+
 func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -305,6 +316,17 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 	if origin == "" {
 		a.localRoute404(r, "homehub_workspace", s.ID, "workspace_origin_unavailable", "", "")
 		http.NotFound(w, r)
+		return
+	}
+	if a.workspaceNeedsTopLevel(s) {
+		w.Header().Set("Cache-Control", "no-store")
+		if a.isolateDevicePages {
+			// The isolated proxy CSP remains in force. Do not silently leave
+			// the sandbox for the benefit of an incompatible native WebUI.
+			http.Error(w, "qBittorrent 不支持当前隔离网页。请从可信局域网原始地址访问。", http.StatusConflict)
+			return
+		}
+		http.Redirect(w, r, deviceLaunchPath(s), http.StatusTemporaryRedirect)
 		return
 	}
 	nav := a.deviceNavMarkup(s, origin, false, true)

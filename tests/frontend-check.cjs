@@ -14,7 +14,7 @@ console.log('frontend syntax and static element references passed');
 
 const docScript=scripts[0][1];
 const section=docScript.slice(docScript.indexOf('function adaptiveSetupAdvice('),docScript.indexOf('function ensureFrame('));
-const ctx={};
+const ctx={workspaceNeedsTopLevel:()=>false};
 vm.runInNewContext(section,ctx);
 assert.match(ctx.adaptiveSetupAdvice('secure_cookie_disabled'),/HOMEHUB_LAN_HTTP_ADAPT_SUBNET/);
 assert.match(ctx.adaptiveSetupAdvice('secure_cookie_disabled'),/没有公网入口/);
@@ -39,7 +39,7 @@ console.log('adaptive proxy and connection guidance passed');
 const routeScript=docScript.slice(docScript.indexOf('function localIPv4('),docScript.indexOf('function directLink('));
 const device={id:'router',mode:'auto',url:'http://192.168.2.2/'};
 const config={location:{hostname:'hub.test',protocol:'https:',origin:'https://hub.test'},URL,
- lanEntry:false,sharedProxyDisabled:false,adaptiveProxyStatus:'ready'};
+ lanEntry:false,devicePagesIsolated:false,navSettings:{},sharedProxyDisabled:false,adaptiveProxyStatus:'ready'};
 vm.runInNewContext(routeScript,config);
 assert.equal(config.address(device),'/p/router/');
 const bookmarked={id:'peerban',url:'http://192.168.2.5:9898/dashboard',mode:'adapt'};
@@ -115,7 +115,7 @@ for(const id of ['overview','workspace','closeBackground','split','reload','prob
 }
 const blockedHeader={id:'blocked',name:'不可用设备',path:'/p/blocked/',mode:'adapt'};
 Object.assign(headerCtx,{
- services:[routerHeader,nasalHeader,blockedHeader],frames:new Map(),active:'',secondary:'',
+ services:[routerHeader,nasalHeader,blockedHeader],workspaceNeedsTopLevel:()=>false,frames:new Map(),active:'',secondary:'',
  releaseBackground:false,navSettings:{inline_workspace:false},document:{querySelector:()=>buildFakeEl()},
  canSetupLAN:()=>false,adaptiveLaunchBlock:s=>s===blockedHeader?'网页代理不可用':'',
  directAvailable:()=>false,recordBrowser(){},actualRoute:()=> 'proxy',canFrame:()=>true,
@@ -141,3 +141,25 @@ for(const value of ['', 'no-such-device']){
  assert.equal(headerEls.external.attrs.href,'/p/ikuai/');
 }
 console.log('device header selection and stale href clearing passed');
+
+const legacyQbit = {id:'qbit', mode:'auto', url:'http://192.168.2.5:8095/'};
+const otherLegacy = {id:'nas', mode:'auto', url:'http://192.168.2.5:5000/'};
+config.navSettings={top_level_workspaces:['qbit'],workspaces:['qbit','nas'],inline_workspace:true,origin_ready:true};
+config.adaptiveProxyStatus='ready';
+config.sharedProxyDisabled=false;
+config.devicePagesIsolated=false;
+Object.assign(ctx, {navSettings:config.navSettings, workspaceNeedsTopLevel:config.workspaceNeedsTopLevel, actualRoute:config.actualRoute});
+assert.equal(config.address(legacyQbit),'/p/qbit/');
+assert.equal(ctx.inlineWorkspace(legacyQbit),false,'qBit will use an authenticated top-level document, not another iframe');
+assert.equal(ctx.inlineWorkspace(otherLegacy),true,'NAS layout retains its own iframe');
+config.devicePagesIsolated=true;
+assert.equal(config.actualRoute(legacyQbit),'blocked','no unsafe public direct fallback under isolation');
+assert.match(config.proxyBlock(legacyQbit),/不支持当前隔离网页/);
+assert.equal(config.actualRoute(otherLegacy),'proxy');
+config.location={hostname:'192.168.2.3',protocol:'http:',origin:'http://192.168.2.3:8098'};
+config.lanEntry=true;
+config.adaptiveProxyStatus='lan_http_ready';
+assert.equal(config.actualRoute(legacyQbit),'direct','LAN may use the preexisting explicit original-address link');
+assert.equal(config.address(legacyQbit),legacyQbit.url);
+assert.equal(config.actualRoute(otherLegacy),'proxy');
+console.log('qBittorrent top-level compatibility and isolated fallback passed');

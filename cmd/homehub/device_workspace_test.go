@@ -309,11 +309,15 @@ func TestAdditionalWorkspacesOnlyAdvertiseRegisteredMounts(t *testing.T) {
 		var data struct {
 			Nav struct {
 				Workspace []string `json:"workspaces"`
+				TopLevel []string `json:"top_level_workspaces"`
 				Inline    bool     `json:"inline_workspace"`
 			} `json:"device_top_nav"`
 		}
 		if e := json.Unmarshal(w.Body.Bytes(), &data); e != nil || w.Code != 200 || !data.Nav.Inline {
 			t.Fatal("config did not advertise inline bindings", w.Code, e)
+		}
+		if len(data.Nav.TopLevel) != 1 || data.Nav.TopLevel[0] != "qbit" {
+			t.Fatal("only the registered native qBit fixture should require top-level navigation", data.Nav.TopLevel)
 		}
 		got := map[string]bool{}
 		for _, id := range data.Nav.Workspace {
@@ -336,6 +340,18 @@ func TestAdditionalWorkspacesOnlyAdvertiseRegisteredMounts(t *testing.T) {
 			t.Fatal("arbitrary target accepted")
 		}
 		w := req("GET", deviceWorkspacePrefix+app.id, true)
+		if app.id == "qbit" {
+			if w.Code != http.StatusTemporaryRedirect || w.Header().Get("Location") != app.launch || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("qBit needs fixed, uncached top-level navigation: %d", w.Code)
+			}
+			a.isolateDevicePages = true
+			refused := req("GET", deviceWorkspacePrefix+app.id, true)
+			a.isolateDevicePages = false
+			if refused.Code != http.StatusConflict || refused.Header().Get("Location") != "" || strings.Contains(refused.Body.String(), "<iframe") {
+				t.Fatal("isolated qBit launch must not silently leave the sandbox")
+			}
+			continue
+		}
 		if w.Code != 200 || !strings.Contains(w.Body.String(), `src="`+shellTestOrigin+app.launch+`"`) ||
 			strings.Contains(w.Body.String(), `src="`+app.target+`"`) || w.Header().Get("X-Frame-Options") != "DENY" ||
 			!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'self'") {

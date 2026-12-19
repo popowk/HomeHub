@@ -45,3 +45,20 @@ a per-torrent detail/API inventory, a PassWall outbound probe, or proof of
 compatibility for other firmware. A 404 returned outside HomeHub cannot appear
 in its server-side log. Source and route-family labels are diagnostic only;
 they do not create new aliases or select a destination.
+
+### qBittorrent WebUI framing
+
+The optional source-only check below replays the upstream 5.2.4 theme and window
+geometry branches against an external parent, an opaque sandbox parent, and a
+top-level window. It neither connects to qBittorrent nor uses device cookies:
+
+```sh
+node tests/qbit-524-parent-fixture.cjs /path/to/official-5.2.4/src/webui/www/private
+```
+
+A registered native qBittorrent workspace uses the existing authenticated
+`/p/qbit/` document at top level in legacy mode. This is a compatibility route,
+not a security boundary: the proxied page still shares the HomeHub origin.
+When `HOMEHUB_ISOLATE_DEVICE_PAGES=1`, the workspace does not redirect to a
+non-isolated page; the UI can offer only the existing explicit LAN original
+address option when available. No iframe or origin validation is weakened.

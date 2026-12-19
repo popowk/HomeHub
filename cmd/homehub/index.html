@@ -122,8 +122,10 @@ function sharedHost(s){return new URL(s.url).hostname===location.hostname}
 function confirmDirect(s){
  return directAvailable(s)&&(!sharedHost(s)||confirm('设备和 HomeHub 使用同一主机，不同端口也可能共享登录 Cookie。建议使用代理。确认信任此设备并直连？'))
 }
+function workspaceNeedsTopLevel(s){return !!s&&navSettings.top_level_workspaces?.includes(s.id)===true}
 function proxyBlock(s){
  if(sharedProxyDisabled)return '共享代理已被管理员关闭。';
+ if(devicePagesIsolated&&workspaceNeedsTopLevel(s))return 'qBittorrent 不支持当前隔离网页。请从可信局域网原始地址访问。';
  if(legacyFrame(s)&&lanEntry&&s.mode!=='browser')return '';
  if(adaptiveProxyStatus==='ready'&&location.protocol==='https:')return '';
  if(adaptiveProxyStatus==='lan_http_ready'&&location.protocol==='http:'&&lanEntry&&s.mode!=='browser')return '';
@@ -194,7 +196,7 @@ function probeActionAdvice(d,s){
  return '';
 }
 function inlineWorkspace(s){
- return !!s&&navSettings.inline_workspace===true&&!navSettings.over_limit&&navSettings.origin_ready===true&&
+ return !!s&&!workspaceNeedsTopLevel(s)&&navSettings.inline_workspace===true&&!navSettings.over_limit&&navSettings.origin_ready===true&&
   ['auto','adapt'].includes(s.mode)&&navSettings.workspaces?.includes(s.id)&&actualRoute(s)==='proxy';
 }
 function canFrame(s){return !!s&&(legacyFrame(s)||inlineWorkspace(s))&&actualRoute(s)==='proxy'}
@@ -227,7 +229,7 @@ function select(id){
   if(route==='direct'){
    showConnection('当前无法在此标签页代理设备。可在设备卡片选择「新标签页直连」。');return
   }
-  if(!canFrame(s)){
+  if(workspaceNeedsTopLevel(s)||!canFrame(s)){
    const docked=navSettings?.workspaces?.includes(s.id)&&!navSettings.over_limit;
    location.assign(docked?'/.homehub/device-view/'+encodeURIComponent(s.id):address(s));return
   }
