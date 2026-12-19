@@ -38,20 +38,37 @@ func (c nativeHTTPSConfig) hostname() (string, bool) {
 	}
 	u, err := url.Parse(c.Origin)
 	if err != nil || len(c.Origin) > 300 || c.Origin != normalizedOrigin(c.Origin, false) ||
-		u.Scheme != "https" || !entryDomain.MatchString(u.Hostname()) || len(u.Hostname()) > 253 ||
-		strings.HasSuffix(u.Host, ":") {
+		u.Scheme != "https" || strings.HasSuffix(u.Host, ":") {
 		return "", false
 	}
-	if _, err := netip.ParseAddr(u.Hostname()); err == nil { // use a DNS name and require its SNI
-		return "", false
-	}
+	port := 443
 	if p := u.Port(); p != "" {
 		n, err := strconv.Atoi(p)
 		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
 			return "", false
 		}
+		port = n
 	}
-	return u.Hostname(), true
+	host := u.Hostname()
+	if ip, err := netip.ParseAddr(host); err == nil {
+		// A no-SNI IP entry must refer to this exact private IPv4 socket.
+		// The certificate is subsequently checked for an IP SAN, not a DNS SAN.
+		if !ip.Is4() || !ip.IsPrivate() || ip != ap.Addr() || int(ap.Port()) != port {
+			return "", false
+		}
+	} else if len(host) > 253 || !entryDomain.MatchString(host) || strings.Trim(host, "0123456789.") == "" {
+		return "", false
+	}
+	return host, true
+}
+
+func nativeHTTPSMatchesSNI(host, serverName string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		// The TLS SNI HostName type is only for DNS. Literal-IP clients
+		// omit it, and named TLS requests cannot use this IP-only listener.
+		return ip.Is4() && ip.IsPrivate() && serverName == ""
+	}
+	return host != "" && strings.EqualFold(serverName, host)
 }
 
 // Read fixed names relative to an operator-controlled directory. Do not follow
@@ -158,10 +175,10 @@ func loadNativeHTTPS(dir string, now time.Time) (*nativeHTTPSConfig, *tls.Config
 		return nil, nil, errors.New("certificate_usage")
 	}
 	// Client trust remains the browser's decision; never install a CA or
-	// substitute a certificate. Reject absent/wrong SNI even for a wildcard.
+	// substitute a certificate. Enforce named SNI for DNS, no SNI for IP.
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert},
 		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-			if !strings.EqualFold(hello.ServerName, host) {
+			if !nativeHTTPSMatchesSNI(host, hello.ServerName) {
 				return nil, errors.New("unexpected_server_name")
 			}
 			return nil, nil
@@ -218,7 +235,7 @@ func (a *App) nativeHandler(c nativeHTTPSConfig) http.Handler {
 			a.authDiagnostic("native_https_rejected", reason, status)
 			http.Error(w, "HomeHub HTTPS 入口不匹配（native_"+reason+"）。", status)
 		}
-		if r.TLS == nil || !r.TLS.HandshakeComplete || !strings.EqualFold(r.TLS.ServerName, host) ||
+		if r.TLS == nil || !r.TLS.HandshakeComplete || !nativeHTTPSMatchesSNI(host, r.TLS.ServerName) ||
 			normalizedOrigin("https://"+r.Host, false) != c.Origin {
 			reject(http.StatusMisdirectedRequest, "authority_mismatch")
 			return
