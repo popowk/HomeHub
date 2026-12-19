@@ -64,6 +64,7 @@ type App struct {
  metrics *DeviceMetrics
  appAuthOrigins map[string]string
  disableSharedProxy bool
+ isolateDevicePages bool
  file string
  password [32]byte
  storedPassword *PasswordRecord
@@ -212,6 +213,9 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
 
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
+   if a.isolateDevicePages {
+    resp.Header.Add("Content-Security-Policy", "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'")
+   }
    allowTransform:=!noTransform(resp.Header)
    if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
    loc:=resp.Header.Get("Location")
@@ -309,7 +313,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"device_pages_isolated":a.isolateDevicePages,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
@@ -342,6 +346,7 @@ func main(){
  if e:=os.MkdirAll(dir,0700);e!=nil{log.Fatal(e)}
  key:=make([]byte,32);if _,e:=rand.Read(key);e!=nil{log.Fatal(e)}
  a:=&App{monitorWake:make(chan struct{},1),disableSharedProxy:os.Getenv("HOMEHUB_DISABLE_SHARED_PROXY")=="1",totpSecret:totp,file:filepath.Join(dir,"services.json"),password:sha256.Sum256([]byte(pass)),key:key,secure:os.Getenv("HOMEHUB_INSECURE_HTTP")!="1",origin:strings.TrimSuffix(os.Getenv("HOMEHUB_ORIGIN"),"/")}
+ a.isolateDevicePages=os.Getenv("HOMEHUB_ISOLATE_DEVICE_PAGES")=="1"
  a.appAuthOrigins=deviceAuthOrigins(os.Getenv("HOMEHUB_DEVICE_AUTH_ORIGINS"))
  a.standaloneWebPassword=standalonePasswordEnabled(os.Getenv("HOMEHUB_STANDALONE"),os.Getenv("HOMEHUB_LOOPBACK_HTTP"))
  a.lanRelay=configureLANHTTPRelay(os.Getenv(lanRelayKeyEnv),os.Getenv(lanRelaySubnetEnv),os.Getenv(lanRelayGatewayEnv),a.origin,os.Getenv("HOMEHUB_STANDALONE")=="1",os.Getenv("HOMEHUB_LOOPBACK_HTTP")=="1",!a.secure)

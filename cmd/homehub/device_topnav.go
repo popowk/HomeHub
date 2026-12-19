@@ -323,7 +323,9 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := html.EscapeString(s.Name)
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · HomeHub</title></head><body class="hh-device-workspace">%s<iframe title="%s" referrerpolicy="same-origin" src="%s"></iframe></body></html>`, name, nav.markup, name, html.EscapeString(origin+deviceLaunchPath(s)))
+	sandbox := ""
+	if a.isolateDevicePages { sandbox = ` sandbox="allow-scripts allow-forms"` }
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · HomeHub</title></head><body class="hh-device-workspace">%s<iframe title="%s" referrerpolicy="same-origin"%s src="%s"></iframe></body></html>`, name, nav.markup, name, sandbox, html.EscapeString(origin+deviceLaunchPath(s)))
 }
 
 func noTransform(h http.Header) bool {

@@ -203,6 +203,7 @@ function discardExcept(id){for(const [k,f] of frames){if(k!==id)discardFrame(k,f
 function ensureFrame(s){
  if(!canFrame(s)||frames.has(s.id))return;
  const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
+ if(devicePagesIsolated)f.setAttribute('sandbox','allow-scripts allow-forms');
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
 }
 function select(id){
@@ -288,7 +289,7 @@ async function load(){
   const d=await fetchJSON('/api/config');
   if(!Array.isArray(d.services))throw Error('配置响应异常');
   pinOTPRequired=!!d.device_pin_totp_required;
-  navSettings=d.device_top_nav||{};
+  navSettings=d.device_top_nav||{}; devicePagesIsolated=d.device_pages_isolated===true;
   services=d.services;loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render();configLoaded=true;$('openSettings').disabled=false;$('overviewManage').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
@@ -296,7 +297,7 @@ async function load(){
  }finally{loadingConfig=false}
  if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
 }
-let draft=[],navSettings={};
+let draft=[],navSettings={},devicePagesIsolated=false;
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function navMode(s){return ['adapt','auto'].includes(s.mode)}
 function addTopNavSetting(card,s){
