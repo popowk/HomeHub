@@ -276,7 +276,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
 
    // Browser form logout must also work with the homepage referrer policy.
    await page.locator('#openSettings').click();
-   await Promise.all([page.waitForURL(url+'/'),page.locator('form[action="/logout"] button').click()]);
+   await Promise.all([page.waitForURL(url+'/'),page.getByRole('button',{name:'退出登录',exact:true}).click()]);
    assert.equal(await page.locator('a[href="/hub"]').count(),0);
    assert.equal((await context.request.get(url+'/api/config')).status(),401);
    console.log(name+': native HTTP form login, redirect and logout passed');
