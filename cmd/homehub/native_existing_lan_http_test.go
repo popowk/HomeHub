@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -222,13 +220,9 @@ func TestExistingLANPortalWire(t *testing.T) {
 	}
 	defer ln.Close()
 	front := ln.Addr().String()
-	pem := laneFixturePEM(t, "", true)
-	d := laneTestDirectory(t, front, pem)
-	if e = os.Remove(filepath.Join(d, "qbittorrent-ca.pem")); e != nil {
-		t.Fatal(e)
-	}
+	d := laneTestDirectory(t, front, nil)
 	laneTestWrite(t, d, "native-lane.json", []byte(fmt.Sprintf(`{"listen":%q,"qbittorrent":{"existing_http_address":%q},"jellyfin":{"existing_http_address":%q}}`, front, qAddr, jAddr)), 0600)
-	l, e := loadNativeLane(d, time.Now())
+	l, e := loadNativeLane(d)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -243,8 +237,8 @@ func TestExistingLANPortalWire(t *testing.T) {
 			t.Error(e)
 		}
 	}()
-	origin := "https://" + front
-	c := &http.Client{Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: pem.roots, MinVersion: tls.VersionTLS12}}, Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	origin := "http://" + front
+	c := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer c.CloseIdleConnections()
 	var cookie *http.Cookie
 	hit := func(method, path string, form url.Values, want int) string {
@@ -271,8 +265,8 @@ func TestExistingLANPortalWire(t *testing.T) {
 		}
 		if method == "POST" && path == "/login" {
 			cs := res.Cookies()
-			if len(cs) != 1 || !cs[0].Secure || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteStrictMode {
-				t.Fatal("insecure portal cookie")
+			if len(cs) != 1 || cs[0].Secure || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteStrictMode {
+				t.Fatal("unexpected HTTP portal cookie")
 			}
 			cookie = cs[0]
 		} else if len(res.Cookies()) != 0 {

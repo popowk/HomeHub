@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -34,7 +33,6 @@ type nativeLaneConfig struct {
 }
 type nativeLane struct {
 	front  netip.AddrPort
-	tls    *tls.Config
 	portal *nativePortal
 }
 
@@ -44,18 +42,18 @@ func nativeLaneMain(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: homehub --native-lane /absolute/private-config-dir")
 	}
-	lane, e := loadNativeLane(args[0], time.Now())
+	lane, e := loadNativeLane(args[0])
 	if e != nil {
 		return e
 	}
 	l, e := net.Listen("tcp", lane.front.String())
 	if e != nil {
 		lane.portal.close()
-		return errors.New("native lane: loopback port unavailable")
+		return errors.New("native lane: HTTP bind failed")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return lane.serve(ctx, l, func() { log.Printf("HomeHub native lane listening at https://%s", lane.front) })
+	return lane.serve(ctx, l, func() { log.Printf("HomeHub native lane listening at http://%s", lane.front) })
 }
 
 func (l *nativeLane) serve(ctx context.Context, ln net.Listener, ready func()) error {
@@ -66,17 +64,17 @@ func (l *nativeLane) serve(ctx context.Context, ln net.Listener, ready func()) e
 	}
 	base, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	srv := &http.Server{Handler: l.portal, TLSConfig: l.tls, ReadHeaderTimeout: 4 * time.Second,
+	srv := &http.Server{Handler: l.portal, ReadHeaderTimeout: 4 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 30 * time.Second,
 		MaxHeaderBytes: 16 << 10, BaseContext: func(net.Listener) context.Context { return base }}
 	result := make(chan error, 1)
-	go func() { result <- srv.ServeTLS(ln, "", "") }()
+	go func() { result <- srv.Serve(ln) }()
 	ready()
 	var err error
 	select {
 	case e := <-result:
 		if !errors.Is(e, http.ErrServerClosed) {
-			err = errors.New("native lane: HTTPS listener stopped unexpectedly")
+			err = errors.New("native lane: HTTP listener stopped unexpectedly")
 		}
 		cancel()
 	case <-ctx.Done():
@@ -89,7 +87,7 @@ func (l *nativeLane) serve(ctx context.Context, ln net.Listener, ready func()) e
 			err = errors.New("native lane: connection drain timed out")
 		}
 		if e := <-result; !errors.Is(e, http.ErrServerClosed) {
-			err = errors.New("native lane: HTTPS listener stopped unexpectedly")
+			err = errors.New("native lane: HTTP listener stopped unexpectedly")
 		}
 	}
 	l.portal.close() // Invalidate signed sessions, detach tokens, and drain best-effort upstream logout.
@@ -163,8 +161,8 @@ func laneAddr(raw string) (netip.AddrPort, bool) {
 }
 func laneFront(raw string) (netip.AddrPort, error) {
 	a, ok := laneAddr(raw)
-	if !ok || !a.Addr().IsLoopback() || a.Port() < 1024 || a.Port() == 8080 || a.Port() == 8098 {
-		return netip.AddrPort{}, errors.New("native lane: use an unreserved literal loopback address and port")
+	if !ok || !(a.Addr().IsLoopback() || a.Addr().IsPrivate()) || a.Port() < 1024 || a.Port() == 8080 || a.Port() == 8098 {
+		return netip.AddrPort{}, errors.New("native lane: use an unreserved literal loopback or private address and port")
 	}
 	return a, nil
 }
@@ -237,34 +235,6 @@ func laneTrust(root *os.Root, file string) (*x509.CertPool, error) {
 		b = rest
 	}
 }
-func laneTLS(root *os.Root, front netip.AddrPort, now time.Time) (*tls.Config, error) {
-	bad := errors.New("native lane: HTTPS certificate/key unavailable or does not match loopback IP")
-	cert, e := nativeFile(root, "native-lane.crt", 256<<10, false)
-	if e != nil {
-		return nil, bad
-	}
-	key, e := nativeFile(root, "native-lane.key", 64<<10, true)
-	if e != nil {
-		return nil, bad
-	}
-	defer clear(key)
-	pair, e := tls.X509KeyPair(cert, key)
-	if e != nil {
-		return nil, bad
-	}
-	leaf, e := x509.ParseCertificate(pair.Certificate[0])
-	if e != nil || leaf.VerifyHostname(front.Addr().String()) != nil || now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
-		return nil, bad
-	}
-	use := len(leaf.ExtKeyUsage) == 0 && len(leaf.UnknownExtKeyUsage) == 0
-	for _, value := range leaf.ExtKeyUsage {
-		use = use || value == x509.ExtKeyUsageServerAuth || value == x509.ExtKeyUsageAny
-	}
-	if !use {
-		return nil, bad
-	}
-	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}, nil
-}
 func lanePassword(root *os.Root) (*PasswordRecord, error) {
 	bad := errors.New("native lane: password file must be private and contain a new 16–256 byte password")
 	b, e := nativeFile(root, "native-lane.password", 258, true)
@@ -300,7 +270,7 @@ func laneTOTP(root *os.Root) ([]byte, error) {
 	}
 	return t, nil
 }
-func loadNativeLane(dir string, now time.Time) (*nativeLane, error) {
+func loadNativeLane(dir string) (*nativeLane, error) {
 	r, e := laneRoot(dir)
 	if e != nil {
 		return nil, e
@@ -345,10 +315,6 @@ func loadNativeLane(dir string, now time.Time) (*nativeLane, error) {
 			return nil, e
 		}
 	}
-	tc, e := laneTLS(r, front, now)
-	if e != nil {
-		return nil, e
-	}
 	password, e := lanePassword(r)
 	if e != nil {
 		return nil, e
@@ -361,10 +327,10 @@ func loadNativeLane(dir string, now time.Time) (*nativeLane, error) {
 	if _, e = rand.Read(key); e != nil {
 		return nil, errors.New("native lane: key generation failed")
 	}
-	a := &App{origin: "https://" + front.String(), secure: true, key: key, storedPassword: password, totpSecret: totp}
+	a := &App{origin: "http://" + front.String(), key: key, storedPassword: password, totpSecret: totp}
 	p, e := newNativePortal(a, front, q, j, false)
 	if e != nil {
 		return nil, e
 	}
-	return &nativeLane{front, tc, p}, nil
+	return &nativeLane{front, p}, nil
 }

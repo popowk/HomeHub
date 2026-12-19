@@ -64,14 +64,14 @@ func nativePortalLocal(a netip.AddrPort) bool {
 }
 
 func newNativePortal(a *App, front netip.AddrPort, q *qbitRODevice, j *nativeJellyfin, demo bool) (*nativePortal, error) {
-	if a == nil || a.file != "" || a.durableSessions || len(a.key) < 32 || !nativePortalLocal(front) || front.Addr().Is4In6() || q == nil && j == nil || a.secure == demo {
+	if a == nil || a.file != "" || a.durableSessions || len(a.key) < 32 || !(nativePortalLocal(front) || !demo && front.Addr().IsPrivate() && front.Port() != 0 && front.Addr().Zone() == "") || front.Addr().Is4In6() || q == nil && j == nil || a.secure {
 		return nil, errors.New("invalid native portal configuration")
 	}
-	scheme, prefix := "https://", "__Host-homehub_lane_"
+	prefix := "homehub_lane_"
 	if demo {
-		scheme, prefix = "http://", "homehub_canary_"
+		prefix = "homehub_canary_"
 	}
-	if a.origin != scheme+front.String() {
+	if a.origin != "http://"+front.String() {
 		return nil, errors.New("invalid native portal origin")
 	}
 	tpl, e := template.New("portal").Parse(nativePortalHTML)
@@ -82,7 +82,7 @@ func newNativePortal(a *App, front netip.AddrPort, q *qbitRODevice, j *nativeJel
 	return &nativePortal{hub: a, front: front, origin: a.origin, cookie: prefix + hex.EncodeToString(name[:9]), q: q, j: j, tpl: tpl, demo: demo, sessions: make(map[string]*nativePortalSession)}, nil
 }
 
-// Keep a separate origin-bound signing scope on real TLS and never accept the
+// Only accept the portal cookie for this origin. Never accept the
 // ordinary HomeHub cookie (or duplicate cookies) from the request.
 func (p *nativePortal) signedRequest(r *http.Request) (*http.Request, bool) {
 	cs := r.CookiesNamed(p.cookie)
@@ -227,6 +227,10 @@ func (p *nativePortal) close() {
 }
 func (p *nativePortal) csrf(k string) string { return p.hub.sign("native-portal-form/v1\x00" + k) }
 
+func (p *nativePortal) acceptPeer(peer netip.AddrPort) bool {
+	return nativePortalLocal(peer) || (!p.demo && p.front.Addr().IsPrivate() && peer.Addr().Unmap().IsPrivate() && peer.Addr().Zone() == "" && peer.Port() != 0)
+}
+
 func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; base-uri 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -235,8 +239,8 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	local, ok := raw.Context().Value(http.LocalAddrContextKey).(net.Addr)
 	peer, err := netip.ParseAddrPort(raw.RemoteAddr)
-	if !ok || local.String() != p.front.String() || raw.Host != p.front.String() || p.hub.secure != (raw.TLS != nil) || raw.TLS != nil && !raw.TLS.HandshakeComplete || err != nil || !nativePortalLocal(peer) || forwardingMetadata(raw.Header) {
-		http.Error(w, "仅允许直连本机入口", 403)
+	if !ok || local.String() != p.front.String() || raw.Host != p.front.String() || raw.TLS != nil || err != nil || !p.acceptPeer(peer) || forwardingMetadata(raw.Header) {
+		http.Error(w, "仅允许直连已配置的 HTTP 入口", 403)
 		return
 	}
 	if p.closed.Load() {
@@ -244,9 +248,6 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		return
 	}
 	// Do not route encoded paths, query variants, or absolute-form requests.
-	if p.hub.secure {
-		raw = raw.WithContext(context.WithValue(raw.Context(), nativeTLSContextKey{}, p.origin))
-	}
 	if raw.URL.IsAbs() || raw.URL.Opaque != "" || raw.URL.RawPath != "" || raw.URL.RawQuery != "" || raw.URL.ForceQuery || (raw.URL.Path != "/" && raw.URL.Path != "/login") {
 		http.NotFound(w, raw)
 		return

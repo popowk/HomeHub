@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -46,12 +47,12 @@ func TestNativeLaneStrictConfiguration(t *testing.T) {
 			t.Fatalf("unexpected accepted configuration: %s", cfg)
 		}
 	}
-	for _, address := range []string{"localhost:18443", ":18443", "0.0.0.0:18443", "192.168.1.100:18443", "[::]:18443", "[::ffff:127.0.0.1]:18443", "127.0.0.1:018443", "127.0.0.1:0", "127.0.0.1:443", "127.0.0.1:8080", "127.0.0.1:8098"} {
+	for _, address := range []string{"localhost:18443", ":18443", "0.0.0.0:18443", "203.0.113.1:18443", "[::]:18443", "[::ffff:127.0.0.1]:18443", "127.0.0.1:018443", "127.0.0.1:0", "127.0.0.1:443", "127.0.0.1:8080", "127.0.0.1:8098"} {
 		if _, e := laneFront(address); e == nil {
 			t.Fatalf("allowed unexpected bind %s", address)
 		}
 	}
-	for _, address := range []string{"127.0.0.1:18443", "[::1]:18443"} {
+	for _, address := range []string{"127.0.0.1:18443", "[::1]:18443", "192.168.1.100:18443", "[fd00::1]:18443"} {
 		if _, e := laneFront(address); e != nil {
 			t.Fatal(e)
 		}
@@ -76,10 +77,9 @@ func TestNativeLaneStrictConfiguration(t *testing.T) {
 
 type nativeLaneTestPEM struct {
 	cert, key, ca []byte
-	roots         *x509.CertPool
 }
 
-func laneFixturePEM(t *testing.T, dns string, ip bool) nativeLaneTestPEM {
+func laneFixturePEM(t *testing.T, dns string) nativeLaneTestPEM {
 	t.Helper()
 	key := func() *ecdsa.PrivateKey {
 		k, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -104,9 +104,6 @@ func laneFixturePEM(t *testing.T, dns string, ip bool) nativeLaneTestPEM {
 	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "HomeHub synthetic server"},
 		NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		KeyUsage: x509.KeyUsageDigitalSignature}
-	if ip {
-		leaf.IPAddresses = []net.IP{net.ParseIP("127.0.0.1")}
-	}
 	if dns != "" {
 		leaf.DNSNames = []string{dns}
 	}
@@ -118,11 +115,10 @@ func laneFixturePEM(t *testing.T, dns string, ip bool) nativeLaneTestPEM {
 	if e != nil {
 		t.Fatal(e)
 	}
-	pool := x509.NewCertPool()
-	pool.AddCert(root)
+
 	return nativeLaneTestPEM{pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert}),
 		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyPEM}),
-		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pool}
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
 }
 func laneTestWrite(t *testing.T, dir, name string, b []byte, mode os.FileMode) {
 	t.Helper()
@@ -134,35 +130,32 @@ func laneTestWrite(t *testing.T, dir, name string, b []byte, mode os.FileMode) {
 const testLanePassword = "temporary-lane-fixture-secret"
 const testLaneTOTP = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
-func laneTestDirectory(t *testing.T, front string, c nativeLaneTestPEM) string {
+func laneTestDirectory(t *testing.T, front string, ca []byte) string {
 	t.Helper()
 	d := t.TempDir()
 	if e := os.Chmod(d, 0700); e != nil {
 		t.Fatal(e)
 	}
-	laneTestWrite(t, d, "native-lane.crt", c.cert, 0644)
-	laneTestWrite(t, d, "native-lane.key", c.key, 0600)
 	laneTestWrite(t, d, "native-lane.password", []byte(testLanePassword+"\n"), 0600)
 	laneTestWrite(t, d, "native-lane.json", []byte(fmt.Sprintf(`{"listen":%q,"qbittorrent":{"address":"127.0.0.1:18444","tls_name":"q.fixture.test"}}`, front)), 0600)
-	laneTestWrite(t, d, "qbittorrent-ca.pem", c.ca, 0644)
+	if ca != nil {
+		laneTestWrite(t, d, "qbittorrent-ca.pem", ca, 0644)
+	}
 	return d
 }
 func TestNativeLaneCredentialAndTrustFiles(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires a Unix private config directory")
 	}
-	p := laneFixturePEM(t, "localhost", true)
-	d := laneTestDirectory(t, "127.0.0.1:18443", p)
-	l, e := loadNativeLane(d, time.Now())
+	p := laneFixturePEM(t, "q.fixture.test")
+	d := laneTestDirectory(t, "127.0.0.1:18443", p.ca)
+	l, e := loadNativeLane(d)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer l.portal.close()
 	if l.portal.j != nil || l.portal.q == nil || !l.portal.hub.verifyPassword(testLanePassword) || l.portal.hub.verifyPassword("HOMEHUB_PASSWORD") {
 		t.Fatal("wrong registry or credentials")
-	}
-	if _, e = loadNativeLane(d, time.Now().Add(2*time.Hour)); e == nil {
-		t.Fatal("expired server certificate accepted")
 	}
 	configPath := filepath.Join(d, "native-lane.json")
 	saved := filepath.Join(d, "saved.json")
@@ -172,7 +165,7 @@ func TestNativeLaneCredentialAndTrustFiles(t *testing.T) {
 	if e = os.Symlink(saved, configPath); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = loadNativeLane(d, time.Now()); e == nil {
+	if _, e = loadNativeLane(d); e == nil {
 		t.Fatal("linked configuration accepted")
 	}
 	if e = os.Remove(configPath); e != nil {
@@ -184,23 +177,17 @@ func TestNativeLaneCredentialAndTrustFiles(t *testing.T) {
 	if e = os.Chmod(filepath.Join(d, "native-lane.password"), 0644); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = loadNativeLane(d, time.Now()); e == nil {
+	if _, e = loadNativeLane(d); e == nil {
 		t.Fatal("non-private password accepted")
 	}
 	if e = os.Chmod(filepath.Join(d, "native-lane.password"), 0600); e != nil {
 		t.Fatal(e)
 	}
 	laneTestWrite(t, d, "qbittorrent-ca.pem", append(append([]byte{}, p.ca...), []byte("not PEM")...), 0644)
-	if _, e = loadNativeLane(d, time.Now()); e == nil {
+	if _, e = loadNativeLane(d); e == nil {
 		t.Fatal("malformed trust bundle accepted")
 	}
 	laneTestWrite(t, d, "qbittorrent-ca.pem", p.ca, 0644)
-	wrong := laneFixturePEM(t, "localhost", false)
-	laneTestWrite(t, d, "native-lane.crt", wrong.cert, 0644)
-	laneTestWrite(t, d, "native-lane.key", wrong.key, 0600)
-	if _, e = loadNativeLane(d, time.Now()); e == nil {
-		t.Fatal("DNS-only front certificate accepted for IP")
-	}
 	if e = os.Chmod(d, 0755); e != nil {
 		t.Fatal(e)
 	}
@@ -222,7 +209,7 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires Unix permissions and SIGTERM")
 	}
-	qPEM := laneFixturePEM(t, "q.fixture.test", false)
+	qPEM := laneFixturePEM(t, "q.fixture.test")
 	qpair, e := tls.X509KeyPair(qPEM.cert, qPEM.key)
 	if e != nil {
 		t.Fatal(e)
@@ -282,14 +269,14 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 	}
 	front := held.Addr().String()
 	held.Close()
-	frontPEM := laneFixturePEM(t, "", true)
-	d := laneTestDirectory(t, front, frontPEM)
+
+	d := laneTestDirectory(t, front, qPEM.ca)
 	laneTestWrite(t, d, "native-lane.json", []byte(fmt.Sprintf(`{"listen":%q,"qbittorrent":{"address":%q,"tls_name":"q.fixture.test"},"jellyfin":{"address":%q}}`, front, q.Listener.Addr().String(), j.s.Listener.Addr().String())), 0600)
 	jCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: j.s.Certificate().Raw})
 	laneTestWrite(t, d, "jellyfin-ca.pem", jCA, 0644)
 	// The Jellyfin trust chain must not be accepted by the qBit client.
 	laneTestWrite(t, d, "qbittorrent-ca.pem", jCA, 0644)
-	wrong, e := loadNativeLane(d, time.Now())
+	wrong, e := loadNativeLane(d)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -321,8 +308,8 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 			<-finished
 		}
 	})
-	origin := "https://" + front
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: frontPEM.roots, MinVersion: tls.VersionTLS12}},
+	origin := "http://" + front
+	client := &http.Client{Transport: &http.Transport{Proxy: nil},
 		Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	request := func(c *http.Cookie, method, path string, v url.Values, change func(*http.Request)) (*http.Response, error) {
@@ -378,19 +365,6 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	untrusted := &http.Client{Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: qPEM.roots}}, Timeout: time.Second}
-	defer untrusted.CloseIdleConnections()
-	if resp, e := untrusted.Get(origin + "/"); e == nil {
-		resp.Body.Close()
-		t.Fatal("front trusted by wrong CA")
-	}
-	if resp, e := client.Get("http://" + front + "/"); e == nil {
-		resp.Body.Close()
-		if resp.StatusCode != 400 {
-			t.Fatal("served plaintext portal")
-		}
-	}
-
 	hit(nil, "POST", "/login", url.Values{"password": {testLanePassword}}, nil, 401)
 	hit(nil, "POST", "/login", url.Values{"password": {"unused-legacy-password"}}, nil, 401)
 	tSeed, e := parseTOTPSecret(testLaneTOTP)
@@ -398,9 +372,9 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 		t.Fatal(e)
 	}
 	login := hit(nil, "POST", "/login", url.Values{"password": {testLanePassword}, "otp": {totpCode(tSeed, time.Now().Unix()/30)}}, nil, 303)
-	if len(login.cookies) != 1 || !strings.HasPrefix(login.cookies[0].Name, "__Host-homehub_lane_") || !login.cookies[0].Secure || !login.cookies[0].HttpOnly ||
+	if len(login.cookies) != 1 || !strings.HasPrefix(login.cookies[0].Name, "homehub_lane_") || login.cookies[0].Secure || !login.cookies[0].HttpOnly ||
 		login.cookies[0].Path != "/" || login.cookies[0].Domain != "" || login.cookies[0].SameSite != http.SameSiteStrictMode {
-		t.Fatal("invalid isolated HTTPS session cookie")
+		t.Fatal("invalid isolated HTTP session cookie")
 	}
 	c := login.cookies[0]
 	home := hit(c, "GET", "/", nil, nil, 200)
@@ -411,7 +385,7 @@ func TestNativeLaneCLIWireFlow(t *testing.T) {
 		hit(c, "GET", p, nil, nil, 404)
 	}
 	nav := extractPortalForm(t, home.body, "q.open")
-	hit(c, "POST", "/", nav, func(r *http.Request) { r.Header.Set("Origin", "https://wrong.invalid") }, 403)
+	hit(c, "POST", "/", nav, func(r *http.Request) { r.Header.Set("Origin", "https://"+front) }, 403)
 	hit(c, "POST", "/", nav, func(r *http.Request) { r.Header.Set("Forwarded", "proto=https") }, 403)
 	hit(c, "POST", "/", nav, func(r *http.Request) { r.Host = "wrong.invalid" }, 403)
 	broken := extractPortalForm(t, home.body, "q.open")
@@ -551,4 +525,65 @@ func extractPortalForm(t *testing.T, body, op string) url.Values {
 		t.Fatalf("missing control or CSRF for %q", op)
 	}
 	return out
+}
+
+func TestNativeLanePrivatePeers(t *testing.T) {
+	p := nativePortal{front: netip.MustParseAddrPort("192.168.2.3:18443")}
+	lan := netip.MustParseAddrPort("192.168.2.10:51234")
+	if !p.acceptPeer(lan) || p.acceptPeer(netip.MustParseAddrPort("203.0.113.1:51234")) {
+		t.Fatal("unexpected LAN policy")
+	}
+	p.front = netip.MustParseAddrPort("127.0.0.1:18443")
+	if p.acceptPeer(lan) {
+		t.Fatal("loopback accepted LAN peer")
+	}
+}
+
+func TestNativeLaneHTTPLogin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires Unix permissions")
+	}
+	const front = "192.168.2.3:18443"
+	d := laneTestDirectory(t, front, nil)
+	laneTestWrite(t, d, "native-lane.json", []byte(`{"listen":"192.168.2.3:18443","qbittorrent":{"existing_http_address":"192.168.2.5:8095"}}`), 0600)
+	l, e := loadNativeLane(d)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.portal.close()
+	var cookie *http.Cookie
+	request := func(method, path, origin string, form url.Values, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Host = front
+		r.RemoteAddr = "192.168.2.10:51000"
+		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, net.TCPAddrFromAddrPort(l.front)))
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		l.portal.ServeHTTP(w, r)
+		if w.Code != status || strings.HasPrefix(w.Header().Get("Location"), "https:") {
+			t.Fatalf("%s %s: %d redirect %q", method, path, w.Code, w.Header().Get("Location"))
+		}
+		return w
+	}
+	const origin = "http://" + front
+	request("GET", "/", "", nil, 303)
+	form := url.Values{"password": {testLanePassword}}
+	request("POST", "/login", "https://"+front, form, 403)
+	login := request("POST", "/login", origin, form, 303)
+	cs := login.Result().Cookies()
+	if len(cs) != 1 || cs[0].Secure || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteStrictMode || !strings.HasPrefix(cs[0].Name, "homehub_lane_") {
+		t.Fatal("invalid HTTP cookie")
+	}
+	cookie = cs[0]
+	home := request("GET", "/", "", nil, 200)
+	logout := extractPortalForm(t, home.Body.String(), "hub.logout")
+	request("POST", "/", origin, logout, 303)
+	request("GET", "/", "", nil, 303)
 }
