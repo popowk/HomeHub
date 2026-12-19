@@ -51,6 +51,7 @@ type nativePortalSession struct {
 type nativePortalView struct {
 	CSRF, Tab, Note, Library string
 	HasQ, HasJ, Demo         bool
+	QPlain, JPlain           bool
 	Snapshot                 *qbitROSnapshot
 	Pair                     *nativeJFPair
 	Libraries                []nativeJFLibrary
@@ -285,6 +286,8 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		return
 	}
 	v := nativePortalView{CSRF: p.csrf(k), Tab: "home", HasQ: p.q != nil, HasJ: p.j != nil, Demo: p.demo}
+	v.QPlain = !p.demo && p.q != nil && strings.HasPrefix(p.q.origin, "http://")
+	v.JPlain = !p.demo && p.j != nil && strings.HasPrefix(p.j.origin, "http://")
 	status := 200
 	if r.Method == "POST" {
 		ct, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))

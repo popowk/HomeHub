@@ -6,7 +6,7 @@
 
 - 首轮验收只允许本机 HTTPS。绑定一个未占用的回环端口（例如 `127.0.0.1:18443`），不能绑定 8080、8098、LAN IP 或通配地址。不加公网/局域网反代或端口映射。
 - 以普通服务账号运行，单独准备绝对路径的配置目录，权限 `0700`，不使用符号链接。设备不必都配置，但必须至少配置一个。
-- 每个设备需要已经可用的**真实 HTTPS 入口**。如果设备现在只提供 HTTP，需先单独配置可信 HTTPS，不应把 HTTP 端口改写成 `https` 或关闭校验。Jellyfin 需要在服务器上启用 Quick Connect。
+- 使用设备现有入口，不要求改动其他程序。默认按 HTTPS 校验对应设备证书；若 qBittorrent 或 Jellyfin 本来就只开 HTTP，可以单独明确登记，见下文。Jellyfin 配对依赖其现有 Quick Connect 功能；未启用时不会修改设备。
 - 前端证书必须包含回环 IP 的 SAN，并由访问电脑信任；这里不需要域名，也不安装未知信任根。设备证书的 SAN 应匹配 `tls_name`，不填写时则必须匹配 `address` 的 IP。
 
 目录中的文件：
@@ -17,7 +17,7 @@
 | `native-lane.crt` / `native-lane.key` | 入口的证书链 / 私钥，私钥权限 `0600` |
 | `native-lane.password` | 新建且只在此入口使用的 16–256 字节管理密码，`0600` |
 | `native-lane.totp`（可选） | 独立的 Base32 动态验证码密钥，`0600`；存在即启用验证 |
-| `qbittorrent-ca.pem` / `jellyfin-ca.pem` | 对应已登记设备的可信证书链，各自加载，不共用信任文件 |
+| `qbittorrent-ca.pem` / `jellyfin-ca.pem` | 只为对应的 HTTPS 设备提供可信证书，各自加载，不共用；HTTP 设备不得留下此文件 |
 
 ```json
 {
@@ -29,6 +29,15 @@
 
 以上是示例地址，不是可直接用的设备配置。设备地址只接受固定的私网或本机 IP 与端口；如填写 `tls_name`，请填小写完整 DNS 名（如 `qbit.example.test`）。该字段只用于证书校验和虚拟主机，不改变拨号地址，也不从请求接收目标 URL。
 
+如果对应服务**原本就在局域网以 HTTP 提供**，只改 HomeHub 的对应登记项，例如：
+
+```json
+"qbittorrent": {"existing_http_address": "192.168.20.14:8095"},
+"jellyfin": {"existing_http_address": "192.168.20.14:8096"}
+```
+
+以上两行是配置片段。此选项逐设备生效，只接受 RFC 1918 私网 IPv4 或 IPv6 ULA 的字面 IP 加端口，不支持域名、公网、回环或链路本地地址。不得同时指定 `address` / `tls_name` 或对应 CA 文件。选择前请核对这确实是该程序的 HTTP 监听口；**设备账号、密码或配对令牌会在 HomeHub 到该设备之间以明文传输**。仅在明确接受这段 LAN 的风险时使用。HomeHub 登录仍使用原 HTTPS、同源和 CSRF 验证；不会从 HTTPS 降级，证书错误或重定向只会导致本次访问失败。仅访问内建功能需要的 API，不运行浏览器，也不访问或更改设备 SSH、系统或反代配置。
+
 ```sh
 CGO_ENABLED=0 go build -trimpath -o ./homehub-native-lane ./cmd/homehub
 ./homehub-native-lane --native-lane /absolute/path/to/private-native-lane
@@ -39,7 +48,7 @@ CGO_ENABLED=0 go build -trimpath -o ./homehub-native-lane ./cmd/homehub
 - 登录使用新建的入口密码。qBittorrent 的设备密码只提交给登记的设备，不保存；Jellyfin 在原设备上确认配对码。仅展示只读数据。
 - 退出 HomeHub 会撤销该登录的设备会话。收到 SIGTERM 或 Ctrl+C 会停止入口、取消请求并尽力注销上游。会话只保存在内存，重启后需重新登录。
 - 证书到期时更新对应证书；如果更换签发链，也一并更新对应的信任文件。配置和证书在启动时加载，更新文件后重启这个独立进程。不要跳过验证。
-- 这不是宝塔安装说明、不确认真实设备兼容，也不替换 8098。只有独立入口端到端通过、真实设备有合规 HTTPS 后再考虑整合。
+- 这不是宝塔安装说明、不确认真实设备兼容，也不替换 8098。只有独立入口端到端通过、真实设备按登记的现有协议验证后再考虑整合。
 
 ## 回归
 

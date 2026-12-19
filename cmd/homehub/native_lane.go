@@ -27,7 +27,7 @@ import (
 
 const nativeLaneCommand = "--native-lane"
 
-type nativeLaneTarget struct{ address, name string }
+type nativeLaneTarget struct{ address, name, existingHTTPAddress string }
 type nativeLaneConfig struct {
 	listen string
 	q, j   *nativeLaneTarget
@@ -136,8 +136,15 @@ func decodeNativeLane(r io.Reader) (nativeLaneConfig, error) {
 	target := func(out **nativeLaneTarget) func() error {
 		return func() error {
 			t := new(nativeLaneTarget)
-			if e := laneObject(d, map[string]func() error{"address": laneString(d, &t.address), "tls_name": laneString(d, &t.name)}); e != nil {
-				return e
+			var https, plain bool
+			field := func(dst *string, seen *bool) func() error {
+				return func() error { *seen = true; return laneString(d, dst)() }
+			}
+			if e := laneObject(d, map[string]func() error{
+				"address": field(&t.address, &https), "tls_name": field(&t.name, &https),
+				"existing_http_address": field(&t.existingHTTPAddress, &plain),
+			}); e != nil || plain && (https || t.existingHTTPAddress == "") {
+				return errors.New("native lane: use one transport per registered device")
 			}
 			*out = t
 			return nil
@@ -315,34 +322,25 @@ func loadNativeLane(dir string, now time.Time) (*nativeLane, error) {
 	var j *nativeJellyfin
 	var qa netip.AddrPort
 	if c.q != nil {
-		a, name, e := laneTarget(c.q, front)
+		up, e := c.q.backend(r, front, "qbittorrent-ca.pem")
 		if e != nil {
 			return nil, e
 		}
-		qa = a
-		pool, e := laneTrust(r, "qbittorrent-ca.pem")
-		if e != nil {
-			return nil, e
-		}
-		q, e = newQBitRODevice(qbitROConfig{Addr: a, TLSName: name, Roots: pool})
+		qa = up.addr
+		q, e = up.qbit()
 		if e != nil {
 			return nil, e
 		}
 	}
 	if c.j != nil {
-		a, name, e := laneTarget(c.j, front)
+		up, e := c.j.backend(r, front, "jellyfin-ca.pem")
 		if e != nil {
 			return nil, e
 		}
-		if qa == a {
+		if qa == up.addr {
 			return nil, errors.New("native lane: the device addresses must differ")
 		}
-		pool, e := laneTrust(r, "jellyfin-ca.pem")
-		if e != nil {
-			return nil, e
-		}
-		_, port, _ := net.SplitHostPort(a.String())
-		j, e = newNativeJellyfin("https://"+net.JoinHostPort(name, port), a, pool)
+		j, e = up.jellyfin()
 		if e != nil {
 			return nil, e
 		}

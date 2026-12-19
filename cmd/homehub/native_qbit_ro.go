@@ -25,7 +25,7 @@ var (
 	errQBitROAuth    = errors.New("qBittorrent: authentication required")
 	errQBitRODenied  = errors.New("qBittorrent: upstream denied access")
 	errQBitROInvalid = errors.New("qBittorrent: unexpected upstream response")
-	errQBitRODial    = errors.New("qBittorrent: verified HTTPS connection unavailable")
+	errQBitRODial    = errors.New("qBittorrent: registered endpoint unavailable")
 )
 
 const (
@@ -194,7 +194,7 @@ func (d *qbitRODevice) Login(ctx context.Context, username, password string) (*q
 		domain := strings.TrimPrefix(strings.ToLower(c.Domain), ".")
 		// Missing Path would default to /api/v2/auth and must not be sent
 		// to sibling data APIs. Accept only the documented/common scopes.
-		if auth != nil || c.Valid() != nil || c.Value == "" || len(c.Value) > 1024 || c.MaxAge < 0 ||
+		if auth != nil || c.Valid() != nil || c.Secure && !strings.HasPrefix(d.origin, "https://") || c.Value == "" || len(c.Value) > 1024 || c.MaxAge < 0 ||
 			(domain != "" && domain != d.host) || !(c.Path == "/" || c.Path == "/api" || c.Path == "/api/" || c.Path == "/api/v2" || c.Path == "/api/v2/") ||
 			!c.Expires.IsZero() && !c.Expires.After(now) {
 			return nil, errQBitROAuth

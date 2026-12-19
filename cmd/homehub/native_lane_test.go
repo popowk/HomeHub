@@ -58,18 +58,18 @@ func TestNativeLaneStrictConfiguration(t *testing.T) {
 	}
 	front := netip.MustParseAddrPort("127.0.0.1:18443")
 	for _, target := range []nativeLaneTarget{
-		{"public.invalid:443", ""}, {"203.0.113.1:443", ""}, {"169.254.1.2:443", ""}, {"[fe80::1%lo0]:443", ""},
-		{"http://192.168.1.2:443", ""}, {"192.168.1.2:443", "other.invalid/foo"}, {"192.168.1.2:443", "192.168.1.3"},
-		{"127.0.0.1:18443", ""}, {"[::ffff:192.168.1.2]:443", ""}, {"0.0.0.0:443", ""},
+		{address: "public.invalid:443", name: ""}, {address: "203.0.113.1:443", name: ""}, {address: "169.254.1.2:443", name: ""}, {address: "[fe80::1%lo0]:443", name: ""},
+		{address: "http://192.168.1.2:443", name: ""}, {address: "192.168.1.2:443", name: "other.invalid/foo"}, {address: "192.168.1.2:443", name: "192.168.1.3"},
+		{address: "127.0.0.1:18443", name: ""}, {address: "[::ffff:192.168.1.2]:443", name: ""}, {address: "0.0.0.0:443", name: ""},
 	} {
 		if _, _, e := laneTarget(&target, front); e == nil {
 			t.Fatalf("allowed unregistered target %+v", target)
 		}
 	}
-	if a, n, e := laneTarget(&nativeLaneTarget{"192.168.1.2:443", "q.fixture.test"}, front); e != nil || !a.Addr().IsPrivate() || n != "q.fixture.test" {
+	if a, n, e := laneTarget(&nativeLaneTarget{address: "192.168.1.2:443", name: "q.fixture.test"}, front); e != nil || !a.Addr().IsPrivate() || n != "q.fixture.test" {
 		t.Fatal("private target and verified DNS name should be allowed")
 	}
-	if a, n, e := laneTarget(&nativeLaneTarget{"[fd00::7]:443", ""}, front); e != nil || a.Addr().String() != n {
+	if a, n, e := laneTarget(&nativeLaneTarget{address: "[fd00::7]:443", name: ""}, front); e != nil || a.Addr().String() != n {
 		t.Fatal("private IPv6 IP SAN target should be allowed")
 	}
 }
