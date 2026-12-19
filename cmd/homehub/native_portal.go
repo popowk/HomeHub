@@ -54,15 +54,15 @@ type nativePortalSession struct {
 	qt    *time.Timer
 }
 type nativePortalView struct {
-	CSRF, Tab, Note, Library string
-	Nonce                    string `json:"-"`
-	HasQ, HasJ, Demo         bool
-	QPlain, JPlain           bool
-	Snapshot                 *qbitROSnapshot
-	Pair                     *nativeJFPair
-	Libraries                []nativeJFLibrary
-	Titles                   *nativeJFPage
-	Page, Next, Prev         int
+	CSRF, Tab, Note, Library, Device string
+	Nonce                            string `json:"-"`
+	HasQ, HasJ, Demo                 bool
+	QPlain, JPlain                   bool
+	Snapshot                         *qbitROSnapshot
+	Pair                             *nativeJFPair
+	Libraries                        []nativeJFLibrary
+	Titles                           *nativeJFPage
+	Page, Next, Prev                 int
 }
 
 func nativePortalLocal(a netip.AddrPort) bool {
@@ -221,14 +221,22 @@ func (p *nativePortal) drop(k string, s *nativePortalSession) {
 		} // Locally invalidates even when the upstream is down.
 	})
 }
-func (p *nativePortal) close() {
+func (p *nativePortal) close() { p.finish(true) }
+func (p *nativePortal) finish(revokeHub bool) {
 	p.closeOnce.Do(func() {
 		p.mu.Lock()
 		p.closed.Store(true)
+		sessions := make(map[string]*nativePortalSession, len(p.sessions))
+		for k, s := range p.sessions {
+			sessions[k] = s
+		}
 		p.mu.Unlock()
-		// All registered owners are bound to existing server-side session
-		// contexts. Cancellation prevents new work and starts each cleanup.
-		_ = p.hub.revokeAllSessions()
+		if revokeHub {
+			_ = p.hub.revokeAllSessions()
+		}
+		for k, s := range sessions {
+			p.drop(k, s)
+		}
 		p.sessionsDone.Wait()
 		for _, worker := range p.workers {
 			worker.close()
