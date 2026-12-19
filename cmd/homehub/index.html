@@ -20,6 +20,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
 #devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice{overflow-wrap:anywhere}#pinMessage{color:var(--bad)}
 #lanHTTPSettings{width:min(460px,94vw)}#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}#lanHTTPSettings p{line-height:1.55}#appLANHint,#appLANCode{color:var(--muted)}#appLANCode{font-size:12px;overflow-wrap:anywhere}.tile-actions .setup-proxy{flex-basis:100%}
 #settingsMenu{width:min(540px,calc(100vw - 28px))}.settings-section{border-top:1px solid var(--line);margin:12px 0 0;padding:4px 0}.settings-section>summary{cursor:pointer;font-weight:600;padding:10px 2px;color:var(--ink)}.settings-section>p:empty{display:none}.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.password-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.password-fields label{display:grid;gap:5px;color:var(--ink)}.password-fields input{width:100%}.password-fields .wide{grid-column:1/-1}#changePassword{background:var(--soft);color:var(--accent)}.settings-foot{display:flex;justify-content:flex-end;margin-bottom:0}@media(max-width:540px){.password-fields{grid-template-columns:1fr}}
+#batchServices{display:block;width:100%;box-sizing:border-box;margin:6px 0 8px}
 </style></head><body>
 <header><strong>HomeHub</strong><small id="version"></small><span class="grow"></span><button id="openLogs">详细日志</button><button id="diagnostics">诊断与更新</button><button id="openSettings" disabled>设置</button><button id="settings" hidden>服务设置</button><form action="/logout" method="post"><button>退出</button></form></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -68,7 +69,12 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}heade
  <div class="diagactions"><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
  <p id="pinMessage" role="status"></p>
 </dialog>
-<dialog id="editor"><h2>设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<dialog id="editor" aria-labelledby="editorTitle"><h2 id="editorTitle">设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p>
+<details class="help"><summary>批量追加服务</summary>
+ <label for="batchServices">每行一个局域网地址；可在地址前填写名称并用空格隔开。</label>
+ <textarea id="batchServices" rows="4" maxlength="24576" placeholder="媒体服务 http://192.168.1.20:8080" spellcheck="false" autocomplete="off" aria-describedby="batchServiceStatus"></textarea>
+ <button id="appendServices" type="button">追加到列表</button><p id="batchServiceStatus" role="status"></p>
+</details><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">载入 JSON（替换编辑内容）</button></details></dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
@@ -285,18 +291,19 @@ async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
  try{
-  const d=await fetchJSON('/api/config');
+  let revision='';
+  const d=await fetchJSON('/api/config',undefined,headers=>{revision=headers.get('X-HomeHub-Services-Revision')||''});
   if(!Array.isArray(d.services))throw Error('配置响应异常');
   pinOTPRequired=!!d.device_pin_totp_required;
   navSettings=d.device_top_nav||{};
-  services=d.services;loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render();configLoaded=true;$('openSettings').disabled=false;$('overviewManage').disabled=false;clearConnection();
+  services=d.services;servicesRevision=/^[0-9a-f]{64}$/.test(revision)?revision:"";loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render();configLoaded=true;$('openSettings').disabled=false;$('overviewManage').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
  if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
 }
-let draft=[],navSettings={};
+let draft=[],navSettings={},servicesRevision="",draftRevision="",draftBase=new Map();
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function navMode(s){return ['adapt','auto'].includes(s.mode)}
 function addTopNavSetting(card,s){
@@ -376,12 +383,54 @@ async function changeDeviceCertificate(){
   }
   $('devicePinDialog').close();
   statusMap.delete(saved.id);paintStatus();
-  if(draftRow){editRows();$('message').textContent='已恢复默认验证'}
+  if(draftRow){editRows();$('message').textContent='证书设置已单独保存。若还要编辑服务，请按最新清单重新打开设备管理。'}
   else testDevice(saved.id)
  }catch(e){$('pinMessage').textContent=e.message}
  finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
 }
 $('pinRemove').onclick=changeDeviceCertificate;
+function batchServiceURL(raw,homeOrigin){
+ if(raw.length>2048||/[?#\\]/.test(raw))return '';
+ // Parse only explicit literal addresses, never browser numeric host aliases.
+ const m=/^https?:\/\/(\[[0-9a-f:.]+\]|\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?(?:\/[^\s]*)?$/i.exec(raw);
+ if(!m||(m[2]&&(String(Number(m[2]))!==m[2]||Number(m[2])<1||Number(m[2])>65535)))return '';
+ try{
+  const u=new URL(raw);
+  if(u.username||u.password||u.search||u.hash||!(u.protocol==='http:'||u.protocol==='https:')||
+     !localAddress(u.hostname)||(m[1][0]!=='['&&u.hostname!==m[1])||u.origin===homeOrigin||u.href.length>2048)return '';
+  return u.href;
+ }catch{return ''}
+}
+function planServiceAppend(input,current,homeOrigin){
+ if(input.length>24576)throw Error('请分批粘贴服务地址。');
+ const urls=new Set(current.map(s=>{try{return new URL(s.url).href}catch{return s.url}}));
+ const ids=new Set(current.map(s=>s.id));
+ const encoder=new TextEncoder();
+ let next=1,duplicates=0;
+ const entries=[];
+ const lines=input.split(/\r?\n/);
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i].trim();if(!line)continue;
+  const m=/^(?:(.+?)\s+)?(https?:\/\/\S+)$/i.exec(line);
+  const url=m&&batchServiceURL(m[2],homeOrigin);
+  if(!url)throw Error('第 '+(i+1)+' 行不是可用的内网 HTTP/HTTPS 地址，或带有登录信息、查询、片段。');
+  const name=(m[1]||new URL(url).host).trim();
+  if(!name||/[\x00-\x1f\x7f]/.test(name)||encoder.encode(name).length>120)throw Error('第 '+(i+1)+' 行的服务名称无效或太长。');
+  if(urls.has(url)){duplicates++;continue}
+  if(current.length+entries.length>=64)throw Error('最多保留 64 项服务；没有追加任何内容。');
+  while(ids.has('service-'+next))next++;
+  const id='service-'+next++;ids.add(id);urls.add(url);
+  entries.push({id,name,url,mode:'direct'});
+ }
+ return {entries,duplicates};
+}
+
+
+function serviceEditorFields(s,original=s){
+ const field=k=>{const v=s[k]||'';return original&&s[k]===original[k]?v:v.trim()};
+ return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})};
+}
+function showEditableJSON(){ $('config').value=JSON.stringify(draft.map(s=>serviceEditorFields(s)),null,2) }
 function editRows(){
  const root=$('serviceRows');root.replaceChildren();
  draft.forEach((s,i)=>{
@@ -408,19 +457,29 @@ function editRows(){
  });
  $('addService').disabled=draft.length>=64
 }
-$('settings').onclick=()=>{draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);$('message').textContent='';editRows();$('editor').showModal()};
+$('settings').onclick=()=>{draft=services.map(s=>({...s}));draftBase=new Map(services.map(s=>[s.id,{...s}]));draftRevision=servicesRevision;$('batchServices').value='';$('batchServiceStatus').textContent='';showEditableJSON();$('message').textContent='';editRows();$('editor').showModal()};
+$('appendServices').onclick=()=>{
+ const status=$('batchServiceStatus');
+ try{
+  if(!draftRevision)throw Error('暂时无法读取服务清单版本，请关闭后重新打开设备管理。');
+  const {entries,duplicates}=planServiceAppend($('batchServices').value,draft,location.origin);
+  if(!entries.length){status.textContent=duplicates?'输入的地址已在列表中。':'请粘贴至少一个局域网地址。';return}
+  draft=draft.concat(entries);editRows();
+  status.textContent='已追加 '+entries.length+' 项，以局域网直连方式打开。'+(duplicates?'已跳过 '+duplicates+' 个重复地址。':'')+'点击「保存」生效。';
+ }catch(e){status.textContent=e.message}
+};
 $('addService').onclick=()=>{if(draft.length>=64)return;let i=1;while(draft.some(s=>s.id==='service-'+i))i++;draft.push({id:'service-'+i,name:'新服务',url:'',mode:'auto'});editRows()};
-$('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
-$('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='历史配置已载入，请检查后保存。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
+$('exportJson').onclick=showEditableJSON;
+$('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();showEditableJSON();$('backupDialog').close();$('message').textContent='历史配置已载入，请检查后保存。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
 $('backupClose').onclick=()=>$('backupDialog').close();
 $('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入到编辑区，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
-$('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim(),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})}));if(v.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;b.disabled=true;const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};
+$('save').onclick=async()=>{const b=$('save');try{const v=draft.map(s=>serviceEditorFields(s,draftBase.get(s.id)||null));if(v.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;b.disabled=true;const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json',...(draftRevision?{'X-HomeHub-Services-Revision':draftRevision}:{})},body:JSON.stringify(v)});if(r.status===412){const conflict=(await r.text()).trim();await load();throw Error(conflict+' 当前草稿仍在。请重新打开设备管理，只重新追加需要的地址，不要载入旧整份 JSON。')}if(!r.ok)throw Error(await r.text());$('editor').close();await load()}catch(e){$('message').textContent=e.message}finally{b.disabled=false}};
 $('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&legacyFrame(x)&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
-async function fetchJSON(path,options){
+async function fetchJSON(path,options,onHeaders){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  try{
   const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
@@ -437,7 +496,7 @@ async function fetchJSON(path,options){
    }
    throw e
   }
-  return await r.json()
+  const data=await r.json();if(onHeaders)onHeaders(r.headers);return data
  }catch(e){if(e.name==='AbortError'){recordBrowser('api_error','','timeout');throw Error('连接超时，请重试')}if(e instanceof TypeError){recordBrowser('api_error','','network');throw Error('网络连接失败，请重试')}if(e instanceof SyntaxError)recordBrowser('api_error','','invalid_response');throw e}
  finally{clearTimeout(timeout)}
 }

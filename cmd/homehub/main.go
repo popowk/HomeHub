@@ -117,8 +117,20 @@ func validate(ss []Service) error {
  }
  return nil
 }
-func (a *App) save(ss []Service) error {
+const serviceRevisionHeader = "X-HomeHub-Services-Revision"
+var errStaleServiceRevision = errors.New("服务清单已在其他页面更新，本次未保存。")
+
+func serviceRevision(ss []Service) string {
+ b,_:=json.Marshal(ss) // Service has only serializable fields.
+ return fmt.Sprintf("%x",sha256.Sum256(b))
+}
+func validServiceRevision(rev string) bool {
+ return len(rev)==sha256.Size*2&&strings.Trim(rev,"0123456789abcdef")==""
+}
+func (a *App) save(ss []Service) error { return a.saveWithRevision(ss,"") }
+func (a *App) saveWithRevision(ss []Service,rev string) error {
  a.mu.Lock();defer a.mu.Unlock()
+ if rev!=""&&rev!=serviceRevision(a.services){return errStaleServiceRevision}
  if err:=a.preservePinsLocked(ss);err!=nil{return err}
  return a.saveLocked(ss)
 }
@@ -307,13 +319,21 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();w.Header().Set(serviceRevisionHeader,serviceRevision(a.services));json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  var rev string
+  if values:=r.Header.Values(serviceRevisionHeader);len(values)>0{
+   if len(values)!=1||!validServiceRevision(values[0]){http.Error(w,"服务清单版本无效。",400);return}
+   rev=values[0]
+  }
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
   if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
  var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Unexpected trailing JSON",400);return}
-  if e:=a.save(ss);e!=nil{http.Error(w,e.Error(),400);return}
+  if e:=a.saveWithRevision(ss,rev);e!=nil{
+   if errors.Is(e,errStaleServiceRevision){http.Error(w,e.Error(),http.StatusPreconditionFailed);return}
+   http.Error(w,e.Error(),400);return
+  }
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
