@@ -24,14 +24,27 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.waitForURL(url+'/');
    // Simulate a restart/503 during initial configuration load. A temporary
    // server failure is not a revoked login session.
-   const unavailable=async route=>route.fulfill({status:503,contentType:'text/plain',body:'unavailable'});
-   await page.route('**/api/config',unavailable);
+   let configUnavailable=true;
+   let outageResponses=0;
+   const configRoute=async route=>{
+    // Keep interception in place through recovery. In WebKit, changing the
+    // interception registration during a reload can obscure the retry.
+    if(!configUnavailable)return route.continue();
+    outageResponses++;
+    return route.fulfill({status:503,headers:{'Content-Type':'text/plain','Cache-Control':'no-store'},body:'unavailable'});
+   };
+   await page.route('**/api/config',configRoute);
    await page.reload();
    await page.locator('#connectionNotice').waitFor({state:'visible'});
+   assert(outageResponses>0,'The test must exercise a real 503 response');
    assert.equal(new URL(page.url()).pathname,'/');
-   await page.unroute('**/api/config',unavailable);
-   await page.locator('#retryConnection').click();
+   configUnavailable=false;
+   await Promise.all([
+    page.waitForResponse(r=>r.url()===url+'/api/config'&&r.status()===200),
+    page.locator('#retryConnection').click()
+   ]);
    await page.locator('#connectionNotice').waitFor({state:'hidden'});
+   await page.unroute('**/api/config',configRoute);
    await page.locator('#openSettings:not([disabled])').waitFor();
    await page.locator('#countAll').waitFor();
    await page.locator('#overviewManage:not([disabled])').waitFor();
