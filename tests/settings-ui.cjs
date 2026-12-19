@@ -100,13 +100,32 @@ async function checkSettings(browser){
   await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
   await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
   await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
-  await page.getByRole('button',{name:'详细日志',exact:true}).click();await page.locator('#logCapture:not([disabled])').waitFor();
+  await atSettings();await page.getByRole('button',{name:'详细日志',exact:true}).click();await page.locator('#logCapture:not([disabled])').waitFor();
   assert.equal(await page.locator('#logCapture').isChecked(),true);await page.locator('#logsClose').click();
-  await page.getByRole('button',{name:'诊断与更新',exact:true}).click();await page.getByRole('button',{name:'下载加速设置'}).waitFor();await page.locator('#diagClose').click();
+  await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();await page.getByRole('button',{name:'下载加速设置'}).waitFor();await page.locator('#diagClose').click();await page.locator('#closeSettings').click();
   assert.equal(await page.locator('input#verboseProxy').count(),0);
   // Success returns to a clean login URL, never to an upstream device.
   await atSettings();await showPass();await page.locator('#passwordForm').waitFor();reply='ok';await fill();
   await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});
+  // Use only synthetic data and a mocked device document. No device POST is expected.
+  const device={id:'box',name:'Example',mode:'adapt',url:'https://192.168.240.3'};
+  const fill=fs.readFileSync(path.join(__dirname,'../cmd/homehub/device_fill.html'),'utf8')
+    .replaceAll('{{.Device.Name}}',device.name).replace('{{.Device}}',JSON.stringify(device))
+    .replace('{{.Login}}',JSON.stringify({User:'sample-user',Password:'fixture-only'}))
+    .replace('{{.Path}}','"/p/box/"');
+  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:fill}));
+  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[device],device_prefill:{box:true}}}));
+  let submits=0;
+  await page.route(origin+'/p/box/',r=>{
+   if(r.request().method()!=='GET')submits++;
+   return r.fulfill({contentType:'text/html',body:'<form method=post><input name=user><input type=password name=pass><button>Go</button></form>'})
+  });
+  await page.goto(origin+'/device-fill');
+  await page.locator('[role=status]').filter({hasText:'已预填'}).waitFor();
+  const frame=page.frameLocator('iframe');
+  assert.equal(await frame.locator('input[name=user]').inputValue(),'sample-user');
+  assert.equal(await frame.locator('input[type=password]').inputValue(),'fixture-only');
+  assert.equal(submits,0);
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }

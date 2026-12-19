@@ -40,7 +40,10 @@ iframe{border:0;flex:1;background:white}
    const passwords=[...doc.querySelectorAll('input[type=password]')].filter(visible);
    if(passwords.length!==1)return;
    const pass=passwords[0],form=pass.form;
-   if(!form||pass.autocomplete==='new-password'||!scoped(form.action)||[...form.querySelectorAll('[formaction]')].some(b=>!scoped(b.formAction)))return;
+   // A native GET form would put the submitted password into URL history.
+   const safeForm=()=>form&&form.method==='post'&&scoped(form.action)&&
+    ![...form.elements].some(b=>b.hasAttribute('formmethod')&&b.formMethod!=='post'||b.hasAttribute('formaction')&&!scoped(b.formAction));
+   if(!safeForm()||pass.autocomplete==='new-password')return;
    const users=[...form.elements].filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.placeholder));
    if(users.length!==1)return;
    const user=users[0];
@@ -51,9 +54,9 @@ iframe{border:0;flex:1;background:white}
    const config=await response.json();
    const current=config.services.find(s=>s.id===service.id);
    if(!account||Date.now()>expires||!current||!config.device_prefill?.[service.id]||['url','mode','tls_pin','tls_pin_target','ikuai_tls_target'].some(k=>service[k]!==current[k]))return stop('设备配置已变化，请返回总览。');
-   if(doc!==frame.contentDocument||!scoped(doc.URL)||!scoped(form.action)||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
+   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm()||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
    if(!user.value)setField(user,account.User);
-   if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&!pass.value&&scoped(form.action)&&doc===frame.contentDocument&&scoped(doc.URL)){
+   if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&!pass.value&&safeForm()&&doc===frame.contentDocument&&scoped(doc.URL)){
     setField(pass,account.Password);stop('已预填，请确认后登录。')
    }else stop('表单已变化，请手动登录。');
   }catch{stop('该页面无法预填，请手动登录。')}
