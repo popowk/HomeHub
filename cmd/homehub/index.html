@@ -206,6 +206,16 @@ function ensureFrame(s){
  if(devicePagesIsolated)f.setAttribute('sandbox','allow-scripts allow-forms');
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
 }
+// Keep the title and new-tab action on one route snapshot. A hidden anchor
+// should not retain the previous device destination on the overview.
+function renderDeviceHeader(s){
+ const path=s?address(s):'';
+ const link=$('external');
+ $('address').textContent=path?s.name+' · 代理 · '+path:'总览';
+ if(path)link.setAttribute('href',path);else link.removeAttribute('href');
+ link.hidden=!path;
+ directLink($('directExternal'),s);
+}
 function select(id){
  const s=services.find(x=>x.id===id);
  if(s){
@@ -222,14 +232,14 @@ function select(id){
    location.assign(docked?'/.homehub/device-view/'+encodeURIComponent(s.id):address(s));return
   }
  }
+ if(!s)id='';
  active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
  const dedicated=navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
  if(dedicated){secondary='';discardExcept(id)}
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
  $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
- $('address').textContent=s?s.name+' · 代理 · '+address(s):'总览';
- $('external').hidden=!s;if(s)$('external').href=address(s);directLink($('directExternal'),s);
+ renderDeviceHeader(s);
  $('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
  $('moreMenu').open=false;for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
