@@ -271,6 +271,44 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await context.unroute(deviceURL,serveDevice);
    await page.unroute('**/api/config',mockDeviceConfig);
 
+   // Verify the actual browser popup, not only the simulated DOM href.
+   // Two fixed legacy mounts use synthetic pages and no app credentials.
+   const mountFixture = route=>route.fulfill({contentType:'text/html',body:'Fixture device '+new URL(route.request().url()).pathname});
+   const switchConfig = route=>route.fulfill({json:{
+    version:'test',lan_entry:true,adaptive_proxy_status:'lan_http_ready',
+    device_top_nav:{},services:[
+     {id:'fixture-router',name:'Test Router',mode:'strip',url:'http://192.168.240.2/'},
+     {id:'fixture-nas',name:'Test NAS',mode:'strip',url:'http://192.168.240.3/'}
+    ]}});
+   await page.route(url+'/api/config',switchConfig);
+   await context.route(url+'/p/fixture-*/',mountFixture);
+   await page.reload();
+   const external=page.locator('#external');
+   for (const id of ['fixture-router','fixture-nas','fixture-router','fixture-nas']){
+    await page.locator('#tabs button[data-id="'+id+'"]').click();
+    const path='/p/'+id+'/';
+    assert.match(await page.locator('#address').innerText(),new RegExp(path+'
+   await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
+   assert.equal((await context.request.get(url+'/api/config')).status(),401);
+   console.log(name+': native HTTP form login, redirect and logout passed');
+   await context.close();
+  }finally{await browser.close()}
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});
+));
+    assert.equal(await external.getAttribute('href'),path);
+    const [popup]=await Promise.all([context.waitForEvent('page'),external.click()]);
+    await popup.getByText('Fixture device '+path).waitFor();
+    assert.equal(popup.url(),url+path);
+    await popup.close();
+   }
+   await page.locator('#tabs').getByRole('button',{name:'总览',exact:true}).click();
+   assert.equal(await external.isVisible(),false);
+   assert.equal(await external.getAttribute('href'),null);
+   await page.unroute(url+'/api/config',switchConfig);
+   await context.unroute(url+'/p/fixture-*/',mountFixture);
+   console.log(name+': real independent popup follows current device, overview clears link');
+
    // Browser form logout must also work with the homepage referrer policy.
    await Promise.all([page.waitForURL(url+'/login'),page.locator('form[action="/logout"] button').click()]);
    assert.equal((await context.request.get(url+'/api/config')).status(),401);
