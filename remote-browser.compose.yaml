@@ -1,13 +1,13 @@
-# Optional: run on NAS, not on the main router. Do not forward this port to WAN.
-# Allow only the HomeHub host to reach this port using network/firewall ACL.
+# Experimental single-device browser workspace. Deploy on NAS only.
+# No public port forwarding. Restrict this port to HomeHub's actual source IP.
 services:
   homehub-browser:
-    image: jlesage/chromium:latest
-    container_name: homehub-browser
+    image: ${BROWSER_IMAGE:-jlesage/chromium:latest}
     restart: unless-stopped
     ports:
-      - "${BROWSER_LAN_IP:?Set the NAS LAN IP}:5808:5800"
+      - "${BROWSER_LAN_IP:?Set NAS LAN IP}:${BROWSER_PORT:-5808}:5800"
     environment:
+      CHROMIUM_APP_URL: "${BROWSER_TARGET:-}"
       WEB_AUTHENTICATION: "1"
       WEB_AUTHENTICATION_ALLOW_INSECURE: "1"
       WEB_AUTHENTICATION_USERNAME: "${BROWSER_USER:-homehub}"
@@ -18,16 +18,18 @@ services:
       WEB_AUDIO: "0"
       WEB_MICROPHONE: "0"
       VNC_LISTENING_PORT: "-1"
+      ENABLE_CJK_FONT: "1"
       DISPLAY_WIDTH: "1280"
       DISPLAY_HEIGHT: "800"
       TZ: Asia/Shanghai
-    # The upstream Chromium sandbox requires a compatible custom seccomp profile.
-    # Do NOT use privileged mode, SYS_ADMIN, host network, or mount Docker socket.
-    # Configure security_opt: [seccomp=/path/to/verified/chrome.json] after reviewing
-    # the upstream sandbox instructions. If unavailable, prefer a dedicated VM.
+    # Required: verified Chromium sandbox seccomp profile for this Docker host.
+    # Do not use privileged, SYS_ADMIN, host networking or expose CDP.
+    security_opt:
+      - "seccomp:${BROWSER_SECCOMP_PROFILE:?Set path to reviewed Chromium seccomp profile}"
     volumes:
       - browser_config:/config
     shm_size: 512m
     mem_limit: 2g
+    cpus: 2.0
 volumes:
   browser_config:

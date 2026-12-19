@@ -13,16 +13,16 @@ https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Opti
 
 ## 阶段一：固定设备的工作区（实验）
 
-jlesage Chromium 官方支持 CHROMIUM_APP_URL 应用模式及 URL 路径反代。使用 `remote-browser.pilot.compose.yaml` 在 NAS 上创建一个工作区，优先验证 OpenWrt。需要可信局域网、NAS 防火墙、经过审查的 Chromium seccomp 配置及 HomeHub HTTPS 安全模式。不要暴露工作区 HTTP 端口到公网，不启用特权模式、SYS_ADMIN 或远程调试。
+jlesage Chromium 官方支持 CHROMIUM_APP_URL 应用模式及 URL 路径反代。使用 `remote-browser.compose.yaml` 在 NAS 上创建一个工作区，优先验证 OpenWrt。需要可信局域网、NAS 防火墙、经过审查的 Chromium seccomp 配置及 HomeHub HTTPS 安全模式。不要暴露工作区 HTTP 端口到公网，不启用特权模式、SYS_ADMIN 或远程调试。
 
 - BROWSER_LAN_IP：NAS 实际内网 IP。
-- BROWSER_PORT：默认 5811。
+- BROWSER_PORT：默认 5808，旧试验环境可显式设为 5811。
 - BROWSER_TARGET：设备真实 URL，例如 http://192.168.2.2。
 - BROWSER_PASSWORD：独立强密码。
 - BROWSER_SECCOMP_PROFILE：按上游说明配置并审查的沙箱 profile，必须确认实际沙箱启用。
 - BROWSER_IMAGE：验证后固定版本或 digest，避免不确定更新。
 
-先验证 NAS 工作区独立登录和原始网页操作。然后 HomeHub 添加一个 ID 不重复的服务，如 openwrt-browser，URL 指向 NAS 上该工作区（例 http://192.168.2.5:5811），模式选「远程浏览器」。HomeHub 通过既有 /p/openwrt-browser/ 访问工作区。此模式需要 HTTPS，不适用当前仅 HTTP 的配置。只有验证工作区的路径代理、独立认证、WebSocket、原生设备登录均通过，才能将它作为正式入口。当前没有实际设备验证。
+先验证 NAS 工作区独立登录和原始网页操作。然后 HomeHub 添加一个 ID 不重复的服务，如 openwrt-browser，URL 指向 NAS 上该工作区（例 http://192.168.2.5:5808），保留已有的 browser 模式配置。HomeHub 通过既有 /p/openwrt-browser/ 访问工作区。此模式需要 HTTPS，不适用当前仅 HTTP 的配置。只有验证工作区的路径代理、独立认证、WebSocket、原生设备登录均通过，才能将它作为正式入口。当前没有实际设备验证。
 
 如需为爱快、DSM 分别试验，以不同 Compose 项目名称、独立端口、独立卷和密码创建工作区。建议逐个启动；每个配置的 2 GiB 和 2 CPU 是上限，不是实测消耗。NAS 实际资源及可用 Docker 沙箱能力需验证。也可使用隔离 VM 运行带沙箱的浏览器。
 

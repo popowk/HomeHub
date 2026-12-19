@@ -201,7 +201,7 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 		b.WriteString(`<template data-homehub-top-nav>`)
 	}
 	fmt.Fprintf(&b, "<link rel=\"stylesheet\" href=\"%s\"><nav id=\"homehub-device-top-nav\" aria-label=\"HomeHub 设备导航\">", html.EscapeString(origin+deviceTopNavCSSPath))
-	fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\">HomeHub 总览</a>", html.EscapeString(origin+"/"))
+	fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\">HomeHub 总览</a>", html.EscapeString(origin+"/hub"))
 	for _, entry := range a.services {
 		if !a.wantsTopNav(entry) {
 			continue
