@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HomeHub · 设备面板</title>
+<style nonce="__NONCE__">
+:root{font:16px/1.55 system-ui,sans-serif;color:#16263a;background:#edf2f5}*{box-sizing:border-box}body{max-width:55rem;margin:5vh auto;padding:1rem}main{background:white;border-radius:18px;padding:clamp(1.2rem,4vw,3rem);box-shadow:0 6px 30px #22334413}h1{margin:0;font-size:2.1rem}h2{font-size:1.35rem}header{display:flex;align-items:baseline;justify-content:space-between}small{color:#466070}label{display:block}input,button{font:inherit;border-radius:7px;padding:.55rem .8rem}input{border:1px solid #95a5ae;max-width:65%}button{border:1px solid #b7c7cd;background:#f4f8f8;cursor:pointer}button.accent,button[aria-pressed=true]{background:#145e61;color:white;border-color:#145e61}nav{display:flex;gap:.7rem;flex-wrap:wrap;border-bottom:1px solid #cfdbde;padding:1rem 0}ul{padding:0;list-style:none}li{padding:.7rem 0;border-bottom:1px solid #e0e8ea}#status{min-height:1.5em;color:#395964}.dim{color:#527176}button:focus-visible,input:focus-visible{outline:3px solid #368c9a;outline-offset:2px}
+</style>
+<main><header><h1>HomeHub</h1><small>本机模拟设备 · 只读</small></header>
+<section id="login"><h2>打开设备面板</h2><form><label for="key">运行终端显示的临时口令</label><input autocomplete="off" id="key" type="password" required> <button class="accent">进入</button></form></section>
+<section id="panel" hidden><nav aria-label="设备"><button id="qbit">qBittorrent</button><button id="jellyfin">Jellyfin</button><button id="logout">退出</button></nav><h2 id="title">选择设备</h2><button id="refresh" hidden>刷新</button><ul id="rows"></ul></section><p id="status" aria-live="polite"></p></main>
+<script nonce="__NONCE__">
+"use strict";
+const by=x=>document.getElementById(x), status=msg=>by("status").textContent=msg;
+const labels={qbit:"qBittorrent · 下载任务",jellyfin:"Jellyfin · 媒体服务器"};
+const errors={invalid_login:"临时口令不对。",session_expired:"会话已结束，请重新登录。",invalid_view:"视图已切换，请重新选择设备。",device_tls:"设备证书未通过验证。",device_auth:"设备会话无效。",device_response:"设备返回了不支持的响应。",device_unreachable:"设备暂时不可达。",device_format:"设备返回了不支持的数据格式。",device_size:"设备响应超过限制。"};
+let ticket=null,serial=0,selected=null;
+async function cmd(data){const r=await fetch("/",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),cache:"no-store"});const val=await r.json();if(!r.ok){const e=new Error(errors[val.error]||"请求失败。");e.code=val.error;throw e}return val}
+function row(s){const li=document.createElement("li");li.textContent=s;by("rows").append(li)}
+function err(e){if(e.code==="session_expired"){reset()}status(e.message||"请求失败。")}
+function reset(){serial++;ticket=null;selected=null;by("rows").replaceChildren();by("panel").hidden=true;by("login").hidden=false;by("refresh").hidden=true;by("title").textContent="选择设备";for(const key of Object.keys(labels))by(key).setAttribute("aria-pressed","false")}
+async function read(id,num){try{const r=await cmd({op:"read",view:id});if(num!==serial||id!==ticket||r.device!==selected)return;by("rows").replaceChildren();if(r.device==="qbit"){if(!r.data.transfers.length)row("没有正在显示的任务");for(const v of r.data.transfers)row(v.name+" · "+v.progress+"% · "+v.state)}else{row("服务器："+r.data.name);row("版本："+r.data.version)}status("已更新 · "+new Date().toLocaleTimeString())}catch(e){if(num===serial)err(e)}}
+document.querySelector("form").onsubmit=async e=>{e.preventDefault();const key=by("key").value;by("key").value="";try{await cmd({op:"login",key});by("login").hidden=true;by("panel").hidden=false;status("")}catch(e){err(e)}};
+for(const key of Object.keys(labels))by(key).onclick=async()=>{if(by("qbit").disabled)return;const num=++serial;selected=key;ticket=null;by("rows").replaceChildren();by("refresh").hidden=true;by("title").textContent=labels[key];for(const x of Object.keys(labels)){by(x).disabled=true;by(x).setAttribute("aria-pressed",String(x===key))}status("读取中…");try{const v=await cmd({op:"open",device:key});if(num!==serial)return;ticket=v.view;by("refresh").hidden=false;await read(ticket,num)}catch(e){if(num===serial)err(e)}finally{for(const x of Object.keys(labels))by(x).disabled=false}};
+by("refresh").onclick=()=>{if(ticket)read(ticket,++serial)};by("logout").onclick=async()=>{try{await cmd({op:"logout"});reset();status("已退出。")}catch(e){err(e)}};
+</script></html>
