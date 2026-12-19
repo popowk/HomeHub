@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -28,7 +29,6 @@ const nativeLaneCommand = "--native-lane"
 
 type nativeLaneTarget struct {
 	address, name, existingHTTPAddress string
-	skipVerify                         bool
 }
 type nativeLaneConfig struct {
 	listen string
@@ -133,6 +133,7 @@ func laneString(d *json.Decoder, s *string) func() error {
 }
 func decodeNativeLane(r io.Reader) (nativeLaneConfig, error) {
 	var c nativeLaneConfig
+	var legacyTrust bool
 	d := json.NewDecoder(r)
 	target := func(out **nativeLaneTarget) func() error {
 		return func() error {
@@ -143,16 +144,8 @@ func decodeNativeLane(r io.Reader) (nativeLaneConfig, error) {
 			}
 			if e := laneObject(d, map[string]func() error{
 				"address": field(&t.address, &https), "tls_name": field(&t.name, &https),
-				"insecure_skip_verify": func() error {
-					https = true
-					var v *bool
-					if d.Decode(&v) != nil || v == nil {
-						return errors.New("expected boolean")
-					}
-					t.skipVerify = *v
-					return nil
-				},
 				"existing_http_address": field(&t.existingHTTPAddress, &plain),
+				"insecure_skip_verify":  func() error { legacyTrust = true; return errors.New("retired field") },
 			}); e != nil || plain && (https || t.existingHTTPAddress == "") {
 				return errors.New("native lane: use one transport per registered device")
 			}
@@ -161,6 +154,9 @@ func decodeNativeLane(r io.Reader) (nativeLaneConfig, error) {
 		}
 	}
 	e := laneObject(d, map[string]func() error{"listen": laneString(d, &c.listen), "qbittorrent": target(&c.q), "jellyfin": target(&c.j)})
+	if legacyTrust {
+		return nativeLaneConfig{}, errors.New("native lane: remove the obsolete TLS option and register this device certificate or CA with --trust-device")
+	}
 	var extra any
 	if e != nil || d.Decode(&extra) != io.EOF || c.q == nil && c.j == nil {
 		return nativeLaneConfig{}, errors.New("native lane: invalid configuration")
@@ -221,7 +217,7 @@ func laneRoot(dir string) (*os.Root, error) {
 // The default trust store is not used by the device clients. Only certificates
 // from the respective fixed file are considered, with normal chain/name checks.
 func laneTrust(root *os.Root, file string) (*x509.CertPool, error) {
-	bad := errors.New("native lane: device trust PEM is missing or invalid")
+	bad := fmt.Errorf("native lane: %s missing or invalid; register the verified device certificate or CA with --trust-device", file)
 	b, e := nativeFile(root, file, 128<<10, false)
 	if e != nil {
 		return nil, bad

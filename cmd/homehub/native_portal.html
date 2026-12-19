@@ -4,11 +4,11 @@
 <header><h1>HomeHub</h1><small>{{if .Demo}}本机模拟体验 · 无真实设备{{else}}HomeHub 入口 HTTP · 只读设备{{end}}</small><nav aria-label="设备"><form method="post" action="/">{{template "csrf" .}}{{if .HasQ}}<button name="op" value="q.open">qBittorrent</button>{{end}}{{if .HasJ}}<button name="op" value="j.open">Jellyfin</button>{{end}}<button name="op" value="hub.logout">退出 HomeHub</button></form></nav></header>
 <main>{{if .Note}}<p role="status">{{.Note}}</p>{{end}}
 {{if eq .Tab "home"}}<h2>选择设备</h2><p>在上方选择设备。</p>{{end}}
-{{if eq .Tab "q"}}<h2>qBittorrent</h2>{{if .QUnverified}}<p role="note"><strong>HTTPS 已忽略证书校验</strong>，无法确认设备身份。请仅在可信局域网使用。</p>{{end}}{{if .QPlain}}<p role="note"><strong>局域网 HTTP：</strong>从 HomeHub 到这台 qBittorrent 的账号、密码和会话会以明文传输。仅在你信任这段网络时登录。</p>{{end}}
+{{if eq .Tab "q"}}<h2>qBittorrent</h2>{{if .QPlain}}<p role="note"><strong>局域网 HTTP：</strong>从 HomeHub 到这台 qBittorrent 的账号、密码和会话会以明文传输。仅在你信任这段网络时登录。</p>{{end}}
 <form method="post" action="/" autocomplete="off">{{template "csrf" .}}<label>设备账号 <input name="user" maxlength="512" required></label><label>设备密码 <input type="password" name="password" maxlength="4096" required></label><p><button name="op" value="q.login">连接设备</button></p></form>
 <form method="post" action="/">{{template "csrf" .}}<button name="op" value="q.read">刷新任务与速率</button> <button name="op" value="q.logout">断开设备</button></form>
 {{with .Snapshot}}<p>下载 {{.Rates.DownloadBPS}} B/s · 上传 {{.Rates.UploadBPS}} B/s</p><ul>{{range .Tasks}}<li><strong>{{.Name}}</strong> · {{.State}} · <progress max="1" value="{{.Progress}}" aria-label="完成进度"></progress></li>{{else}}<li>暂无任务</li>{{end}}</ul>{{end}}{{end}}
-{{if eq .Tab "j"}}<h2>Jellyfin</h2>{{if .JUnverified}}<p role="note"><strong>HTTPS 已忽略证书校验</strong>，无法确认设备身份。请仅在可信局域网使用。</p>{{end}}{{if .JPlain}}<p role="note"><strong>局域网 HTTP：</strong>从 HomeHub 到这台 Jellyfin 的配对信息和会话令牌会以明文传输。仅在你信任这段网络时配对。</p>{{end}}
+{{if eq .Tab "j"}}<h2>Jellyfin</h2>{{if .JPlain}}<p role="note"><strong>局域网 HTTP：</strong>从 HomeHub 到这台 Jellyfin 的配对信息和会话令牌会以明文传输。仅在你信任这段网络时配对。</p>{{end}}
 <form method="post" action="/">{{template "csrf" .}}<button name="op" value="j.pair">生成配对码</button> <button name="op" value="j.poll">检查配对</button> <button name="op" value="j.libraries">查看媒体库</button> <button name="op" value="j.logout">断开设备</button></form>
 {{with .Pair}}{{if .Code}}<p>配对码 <output>{{.Code}}</output>。{{if not $.Demo}}在 Jellyfin 内确认此码，{{end}}五秒后点「检查配对」。</p>{{else if eq .State "connected"}}<p role="status">已连接 Jellyfin</p>{{else}}<p role="status">正在等待配对确认</p>{{end}}{{end}}
 {{range .Libraries}}<form method="post" action="/">{{template "csrf" $}}<input type="hidden" name="library" value="{{.ID}}"><input type="hidden" name="page" value="0"><button name="op" value="j.titles">{{.Title}}</button></form>{{end}}

@@ -327,6 +327,10 @@ func httpListenAddr(loopbackOnly bool) string {
  return ":8080"
 }
 func main(){
+ if len(os.Args)>1&&os.Args[1]==trustDeviceCommand{
+  if e:=trustDeviceMain(os.Args[2:]);e!=nil{log.Fatal(e)}
+  return
+ }
  if len(os.Args)>1&&os.Args[1]==nativeLaneCommand{
   if e:=nativeLaneMain(os.Args[2:]);e!=nil{log.Fatal(e)}
   return
