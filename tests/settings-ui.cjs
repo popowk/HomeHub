@@ -109,11 +109,11 @@ async function checkSettings(browser){
   await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});
   // Use only synthetic data and a mocked device document. No device POST is expected.
   const device={id:'box',name:'Example',mode:'adapt',url:'https://192.168.240.3'};
-  const fill=fs.readFileSync(path.join(__dirname,'../cmd/homehub/device_fill.html'),'utf8')
+  const prefillPage=fs.readFileSync(path.join(__dirname,'../cmd/homehub/device_fill.html'),'utf8')
     .replaceAll('{{.Device.Name}}',device.name).replace('{{.Device}}',JSON.stringify(device))
     .replace('{{.Login}}',JSON.stringify({User:'sample-user',Password:'fixture-only'}))
     .replace('{{.Path}}','"/p/box/"');
-  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:fill}));
+  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:prefillPage}));
   await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[device],device_prefill:{box:true}}}));
   let submits=0;
   await page.route(origin+'/p/box/',r=>{
