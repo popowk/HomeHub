@@ -121,11 +121,15 @@ header .bar summary{padding:6px 9px}
 .admin-page{min-width:0}
 .admin-head,.admin-tools,.catalogRow{display:flex;align-items:center;gap:10px}
 .admin-head{justify-content:space-between;margin-bottom:16px}.admin-head h2{margin:0;font-size:19px}
-.admin-tools #filterBook,#filterDevices{flex:1;background:var(--panel);padding:10px 12px}
+.admin-tools #filterBook,#filterDevices{min-width:0;flex:1;background:var(--panel);padding:10px 12px}
 #bookCount,.rowURL,.badge,#groupScope,#groupStatus{font-size:12px;color:var(--muted)}
 #bookList{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:14px 0 24px;overflow:hidden}
 #bookList>p{padding:0 14px}
 .catalogRow{padding:6px 12px;border-bottom:1px solid var(--line)}
+#undoSort{padding:4px 7px;font-size:12px;white-space:nowrap;color:var(--accent)}
+#undoSort:disabled{opacity:.45}
+#bookList{overflow-anchor:none}
+#bookList[aria-busy=true] .grip{cursor:progress}
 .catalogRow .grip{touch-action:none;flex:none;cursor:grab;width:19px;user-select:none}
 .catalogRow .grip:active{cursor:grabbing;color:var(--accent)}
 .catalogRow.drop-target{box-shadow:inset 0 2px var(--accent)}
@@ -164,6 +168,13 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 .device-tools{display:flex;align-items:center;gap:8px}
 .device-tools input{flex:1;width:0;min-width:0}
 .device-tools #save{padding-inline:18px}
+#batchPanel{width:min(495px,94vw)}
+#batchPanel textarea,#batchPanel select,#batchPanel input{display:block;margin:6px 0 12px;width:100%;padding:9px}
+#batchPanel textarea{font:13px/1.7 ui-monospace,monospace;resize:vertical;min-height:100px}
+#batchPanel .form-grid{margin:0}
+#batchServiceStatus{color:var(--muted);font-size:13px;min-height:20px}
+#batchServiceStatus[data-error=true]{color:var(--bad)}
+@media(max-width:570px){.device-tools{flex-wrap:wrap}.device-tools #filterDevices{flex:1 0 100%}.device-tools #cancel{margin-left:auto}}
 #deviceTools{position:sticky;top:-20px;padding:12px 0;z-index:2;background:var(--bg);margin-top:-12px}
 #message:empty{display:none}
 #message{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
@@ -302,7 +313,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
   <details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details>
   <div class="cards" id="directLinks"></div><div class="cards" id="cards"></div>
  </div>
-</section></main>
+</section><!--native-panel--></main>
 <dialog id="settingsMenu" aria-labelledby="settingsTitle">
 <div class="admin-shell">
 <aside class="admin-rail">
@@ -320,7 +331,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
 <div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button></div>
-<div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span></div>
+<div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
 </div><dialog id="securityPage">
@@ -422,10 +433,18 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <dialog id="editor">
 <div id="deviceTools"><div class="device-tools">
 <input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
-<button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button id="save">保存</button>
+<button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button id="save">保存</button>
 </div><p id="message" role="status"></p></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
 <details id="deviceBackup"><summary>导入、导出与备份</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<dialog id="batchPanel" aria-labelledby="batchHeading">
+<div class="admin-head"><h2 id="batchHeading">批量添加设备</h2><button id="batchCancel" aria-label="关闭批量添加" type="button">×</button></div>
+<label>每行一个内网地址，可在前面加名称和空格<textarea id="batchServices" rows="5" maxlength="24576" spellcheck="false" autocomplete="off" placeholder="媒体服务 http://192.168.1.20:8096/&#10;https://192.168.1.1/" aria-describedby="batchServiceStatus"></textarea></label>
+<div class="form-grid"><label>分组<input id="batchGroup" maxlength="60" placeholder="可选"></label>
+<label>访问模式<select id="batchMode"><option value="direct">局域网</option><option value="auto">自动</option><option value="adapt">代理</option></select></label></div>
+<p id="batchServiceStatus" role="status"></p>
+<div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
+</dialog>
 <dialog id="backupDialog"><h2>历史配置备份</h2><p>载入后需保存。备份含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
@@ -499,6 +518,8 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
 <script>
 const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map(),lanEntry=false,loopbackLANSetup=false,secondary='',releaseBackground=false,sharedProxyDisabled=false,adaptiveProxyStatus='unknown',deviceMetricsMap={};
+let nativePanel=null;
+/*native-panel*/
 function localIPv4(host){const p=host.split('.');if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))return false;const [a,b]=p.map(Number);return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)}
 function localAddress(host){return localIPv4(host)||/^\[(?:fc|fd)[0-9a-f]{2}:/i.test(host)}
 const accessModes=[['auto','自动'],['direct','局域网'],['adapt','代理']];
@@ -598,7 +619,7 @@ function inlineWorkspace(s){
  return !!s&&navSettings.inline_workspace===true&&navSettings.origin_ready===true&&
   ['auto','adapt'].includes(s.mode)&&navSettings.workspaces?.includes(s.id)&&actualRoute(s)==='proxy';
 }
-function canFrame(s){return !!s&&(legacyFrame(s)||inlineWorkspace(s))&&actualRoute(s)==='proxy'}
+function canFrame(s){return !nativePanel&&!!s&&(legacyFrame(s)||inlineWorkspace(s))&&actualRoute(s)==='proxy'}
 function discardFrame(id,frame){frame.remove();frames.delete(id)}
 function discardExcept(id){for(const [k,f] of frames){if(k!==id)discardFrame(k,f)}}
 function ensureFrame(s){
@@ -758,6 +779,7 @@ $('ddnsPanel').onclick=()=>{
 };
 function select(id){
  const s=services.find(x=>x.id===id);
+ if(nativePanel){nativePanel.select(s);if(s)return}
  if(s){
   if(localAssistant(s)){location.assign(s.url);return}
   if(canSetupLAN(s)){openLANSetup(s);return}
@@ -793,9 +815,9 @@ function deviceSymbol(src,fallback){
  img.onload=()=>symbol.replaceChildren(img);img.src=src;return symbol
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
-function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=adaptiveLaunchBlock(s);if(block)b.title=block;if(localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=()=>select(s.id);return b}
-function render(){
- const adaptive=services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
+function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=()=>select(s.id);return b}
+function render(keepNative){
+ const adaptive=!nativePanel&&services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
  $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||!block;
  $('adaptiveSummary').textContent=block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理';
@@ -819,6 +841,7 @@ function render(){
    const route=actualRoute(s);
    const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
    const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=()=>select(s.id);
+   if(nativePanel)nativePanel.actions(s,actions,open,external);else{
    const setup=canSetupLAN(s);
    if(setup){
     open.classList.add('setup-proxy');open.textContent=lanSetupButtonLabel();actions.append(open)
@@ -841,13 +864,14 @@ function render(){
    if(s.id==='ikuai'){
     const fix=ikuaiButton(s);fix.dataset.ikuaiId=s.id;fix.className='setup-proxy';fix.hidden=true;actions.append(fix)
    }
+   }
    tile.append(head,addr,metric);
    tile.append(actions);$('cards').append(tile)
   }
  }
  if(!services.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='暂无设备';$('cards').append(empty)}
  const requested=new URLSearchParams(location.search).get('device');
- select(services.find(s=>s.route&&s.id===requested)?.id||'');paintStatus()
+ select(keepNative||services.find(s=>s.route&&s.id===requested)?.id||'');paintStatus()
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
@@ -856,19 +880,21 @@ async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
  try{
-  const d=await fetchJSON('/api/config');
+  let token='';
+  const d=await fetchJSON('/api/config',undefined,headers=>{token=headers.get('X-HomeHub-Services-Revision')||''});
   if(!Array.isArray(d.services))throw Error('配置响应异常');
+  servicesRevision=/^[0-9a-f]{64}$/.test(token)?token:"";
   pinOTPRequired=!!d.device_pin_totp_required;
   navSettings=d.device_top_nav||{};
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
-  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render();configLoaded=true;$('openSettings').disabled=false;clearConnection();
+  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render(nativePanel?.configure(d));configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
  if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
 }
-let draft=[],navSettings={};
+let draft=[],navSettings={},servicesRevision="",draftRevision="",draftBase=new Map();
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function navMode(s){return ['adapt','auto'].includes(s.mode)}
 function addTopNavSetting(card,s){
@@ -970,6 +996,70 @@ function revealDevice(i){
  $('filterDevices').value='';filterDevices();
  const row=$('serviceRows').children[i];row.open=true;row.scrollIntoView({block:'nearest'});return row
 }
+function batchServiceURL(raw,homeOrigin){
+ if(raw.length>2048||/[?#\\]/.test(raw))return '';
+ // Parse only explicit literal addresses, never browser numeric host aliases.
+ const m=/^https?:\/\/(\[[0-9a-f:.]+\]|\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?(?:\/[^\s]*)?$/i.exec(raw);
+ if(!m||(m[2]&&(String(Number(m[2]))!==m[2]||Number(m[2])<1||Number(m[2])>65535)))return '';
+ try{
+  const u=new URL(raw);
+  if(u.username||u.password||u.search||u.hash||!(u.protocol==='http:'||u.protocol==='https:')||
+     !localAddress(u.hostname)||(m[1][0]!=='['&&u.hostname!==m[1])||u.origin===homeOrigin||u.href.length>2048)return '';
+  return u.href;
+ }catch{return ''}
+}
+function planServiceAppend(input,current,homeOrigin){
+ if(input.length>24576)throw Error('请分批粘贴设备地址。');
+ const urls=new Set(current.map(s=>{try{return new URL(s.url).href}catch{return s.url}}));
+ const ids=new Set(current.map(s=>s.id));
+ const encoder=new TextEncoder();
+ let next=1,duplicates=0;
+ const entries=[];
+ const lines=input.split(/\r?\n/);
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i].trim();if(!line)continue;
+  const m=/^(?:(.+?)\s+)?(https?:\/\/\S+)$/i.exec(line);
+  const url=m&&batchServiceURL(m[2],homeOrigin);
+  if(!url)throw Error('第 '+(i+1)+' 行不是可用的内网 HTTP/HTTPS 地址，或带有登录信息、查询、片段。');
+  const name=(m[1]||new URL(url).host).trim();
+  if(!name||/[\x00-\x1f\x7f]/.test(name)||encoder.encode(name).length>120)throw Error('第 '+(i+1)+' 行的设备名称无效或太长。');
+  if(urls.has(url)){duplicates++;continue}
+  if(current.length+entries.length>=64)throw Error('最多添加 64 台设备，当前批次超出上限。');
+  while(ids.has('service-'+next))next++;
+  const id='service-'+next++;ids.add(id);urls.add(url);
+  entries.push({id,name,url,mode:'direct'});
+ }
+ return {entries,duplicates};
+}
+
+
+function serviceEditorFields(s,original=s){
+ const field=k=>{const v=s[k]||'';return original&&s[k]===original[k]?v:v.trim()};
+ return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})};
+}
+function previewBatch(){
+ const status=$('batchServiceStatus'),button=$('appendServices');
+ button.disabled=true;status.dataset.error='false';
+ try{
+  if(!draftRevision)throw Error('请刷新页面后再批量添加。');
+  const {entries,duplicates}=planServiceAppend($('batchServices').value,draft,location.origin);
+  const group=$('batchGroup').value.trim(),mode=$('batchMode').value;
+  if(new TextEncoder().encode(group).length>60)throw Error('分组名称过长。');
+  status.textContent='新增 '+entries.length+' 台 · 跳过重复 '+duplicates+' 台 · 剩余名额 '+(64-draft.length-entries.length);
+  button.disabled=!entries.length;
+  return entries.map(s=>({...s,group,mode}))
+ }catch(e){status.dataset.error='true';status.textContent=e.message;return []}
+}
+$('batchOpen').onclick=()=>{$('batchPanel').showModal();previewBatch();$('batchServices').focus()};
+$('batchPanel').oninput=previewBatch;
+$('batchPanel').onclose=()=>{$('batchServices').value=$('batchGroup').value='';$('batchMode').value='direct'};
+$('batchCancel').onclick=()=>$('batchPanel').close();
+$('appendServices').onclick=()=>{
+ const added=previewBatch();if(!added.length)return;
+ draft.push(...added);$('batchPanel').close();editRows();
+ $('message').textContent='已添加 '+added.length+' 台，保存后生效';
+ $('serviceRows').children[draft.length-added.length].scrollIntoView({block:'nearest'})
+};
 function editRows(expand=null){
  const root=$('serviceRows');root.replaceChildren();
  const dragType='application/x-homehub-row';
@@ -1020,12 +1110,13 @@ function editRows(expand=null){
   actions.append(up,down,adminNode('span','','grow'),adminAction('删除',()=>{draft.splice(i,1);editRows()},'danger'));
   body.append(actions);root.append(card)
  });
- $('addService').disabled=draft.length>=64;
+ $('batchOpen').disabled=$('addService').disabled=draft.length>=64;
  if(expand)return revealDevice(draft.indexOf(expand));
  $('filterDevices').value='';filterDevices()
 }
 $('menuServices').onclick=()=>{
  if(currentPane===$('editor'))return;
+ draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]));
  draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
  $('message').textContent='';$('deviceBackup').open=false;editRows();adminPage('menuServices')
 };
@@ -1042,7 +1133,7 @@ $('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{
  const b=$('save'),msg=$('message');
- const configRows=list=>list.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim(),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})}));
+ const configRows=list=>list.map(s=>serviceEditorFields(s,draftBase.get(s.id)||null));
  const rows=configRows(draft),pending=[];
  for(const [i,s] of draft.entries()){
   for(const key of ['name','url','id']){
@@ -1064,7 +1155,8 @@ $('save').onclick=async()=>{
  let saved=false;
  try{
   if(JSON.stringify(rows)!==JSON.stringify(configRows(services))){
-   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rows)});
+   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json',...(draftRevision?{'X-HomeHub-Services-Revision':draftRevision}:{})},body:JSON.stringify(rows)});
+   if(r.status===412)throw Error('其他页面已修改设备列表。当前草稿未写入，请复制需要保留的内容后刷新页面。');
    if(!r.ok)throw Error(await r.text())
   }
   saved=true;
@@ -1076,15 +1168,15 @@ $('save').onclick=async()=>{
  }catch(e){
   msg.textContent=saved?'设备已保存，以下设备的密码预填未完成：'+pending.filter(x=>accountEdits.has(x.s)).map(x=>x.name).join('、')+'。'+e.message:e.message
  }finally{
-  if(saved){await load();if($('editor').open)editRows()}
+  if(saved){await load();if($('editor').open){draftRevision=servicesRevision;editRows()}}
   $('editor').inert=false;b.disabled=false
  }
 };
 $('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&legacyFrame(x)&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
 $('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('切换时将关闭后台页面，未保存的内容可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
-$('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
-async function fetchJSON(path,options){
+$('reload').onclick=()=>{if(nativePanel)return nativePanel.refresh();const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
+async function fetchJSON(path,options,onHeaders){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  try{
   const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
@@ -1101,7 +1193,7 @@ async function fetchJSON(path,options){
    }
    throw e
   }
-  return await r.json()
+  onHeaders?.(r.headers);return await r.json()
  }catch(e){if(e.name==='AbortError'){recordBrowser('api_error','','timeout');throw Error('连接超时，请重试')}if(e instanceof TypeError){recordBrowser('api_error','','network');throw Error('网络连接失败，请重试')}if(e instanceof SyntaxError)recordBrowser('api_error','','invalid_response');throw e}
  finally{clearTimeout(timeout)}
 }
@@ -1439,11 +1531,11 @@ function probeFailure(p){
  return {tls:'TLS 握手失败',connection_refused:'设备端口拒绝连接',unreachable:'HomeHub 主机无法到达设备',connection_closed:'设备提前关闭连接',invalid_target:'设备地址不正确'}[p.error]||'连接失败';
 }
 function showProbeAdvice(d,s){
- directLink($('probeDirect'),s);
+ directLink($('probeDirect'),nativePanel&&s&&!nativePanel.canLink(s)?null:s);
  const issues={frame_denied:'设备禁止 iframe 嵌入',frame_sameorigin:'设备仅允许同源嵌入',csp_frame_ancestors:'存在 CSP 嵌入限制，需人工核对',http_auth_challenge:'设备需要 HTTP 认证，路径代理可能不兼容',external_or_invalid_redirect:'登录跳转可能离开当前服务',absolute_resource_paths:['auto','adapt'].includes(s?.mode)?'检测到绝对资源路径，静态路径可适配，脚本生成的路径仍需实测':'页面存在绝对资源路径，可能导致代理白屏',http_error:'设备返回 HTTP 错误'};
  const lines=[];
  if(s)lines.push(s.name+' · '+modeName(s.mode)+(s.mode==='auto'?{direct:' → 局域网',proxy:' → 代理',blocked:' → 暂不可用'}[actualRoute(s)]:''));
- const blocked=adaptiveLaunchBlock(s);if(blocked)lines.push(blocked);
+ const blocked=!nativePanel&&adaptiveLaunchBlock(s);if(blocked)lines.push(blocked);
  if(d.error)lines.push('HomeHub 主机检测：'+probeFailure(d));
  else if(d.status===404)lines.push('主机未携带登录信息，探测返回 HTTP 404。请打开设备核对入口路径和登录状态。');
  else if(d.status)lines.push('HomeHub 主机收到 HTTP '+d.status+'（不代表浏览器可访问或已登录）');
@@ -1731,6 +1823,47 @@ function adminNode(tag,text,cls){
 function adminAction(text,fn,cls){
  const el=adminNode('button',text,cls);el.type='button';el.onclick=fn;return el
 }
+let undoOrder=null;
+function resetUndo(){undoOrder=null;$('undoSort').disabled=true}
+$('undoSort').onclick=()=>{if(undoOrder)orderRows(...undoOrder,true)};
+// Move the existing row and any expanded children, preserving focus and scroll.
+function moveCatalogRow(list,from,to,group){
+ const item=list[from],step=from<to?1:-1;
+ for(let i=from+step;i!==to+step;i+=step){
+  if(group||list[i].group===item.group){list[from]=list[i];from=i}
+ }
+ list[to]=item;
+ const root=$('bookList'),rows=[...root.children],row=rows.find(n=>n.sortItem===item);
+ if(!row)return;
+ const panel=$('adminBody'),top=panel.scrollTop,focus=document.activeElement;
+ const start=rows.indexOf(row);
+ let end=start+1;
+ if(group)while(rows[end]?.dataset.kind==='bookmark')end++;
+ const trailing=new Set(list.slice(to+1));
+ let anchor=rows.find(n=>trailing.has(n.sortItem)&&(group||n.sortItem.group===item.group));
+ if(!group&&!anchor)anchor=rows.slice(end).find(n=>n.dataset.kind==='category');
+ for(const n of rows.slice(start,end))root.insertBefore(n,anchor||null);
+ if(focus?.isConnected&&document.activeElement!==focus)focus.focus({preventScroll:true});
+ panel.scrollTop=top
+}
+async function orderRows(group,from,to,undo=false){
+ if(writing||!revision||from===to)return;
+ const list=group?categories:books,ticket=catalogRead,msg=$('catalogMessage'),root=$('bookList');
+ const privateChange=group?list[from].hub:categories.some(g=>g.hub&&g.name===list[from].group);
+ writing=true;msg.textContent='';$('undoSort').disabled=true;root.setAttribute('aria-busy','true');
+ moveCatalogRow(list,from,to,group);
+ try{
+  const result=await fetchJSON('/api/bookmarks/order',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({kind:group?'category':'bookmark',from,to})});
+  if(privateChange)loadDirectLinks();
+  if(ticket!==catalogRead)return;
+  revision=result.revision;undoOrder=undo?null:[group,to,from]
+ }catch(e){
+  if(ticket!==catalogRead)return;
+  moveCatalogRow(list,to,from,group);
+  if(e.status===409){resetUndo();msg.textContent='其他页面已更新，请重新打开设置。'}
+  else msg.textContent='排序保存失败，已恢复原顺序。'
+ }finally{writing=false;root.removeAttribute('aria-busy');$('undoSort').disabled=!undoOrder}
+}
 // Only reorder siblings. Crossing the privacy boundary requires the edit dialog.
 function sortGrip(row,item,group){
  const type=group?'category':'bookmark',name=group?item.name:item.title;
@@ -1741,14 +1874,13 @@ function sortGrip(row,item,group){
  const siblings=()=>group?categories:books.filter(b=>b.group===item.group);
  function move(target){
   if(!target||target===item||writing||!revision||!siblings().includes(target))return;
-  const next=(group?categories:books).slice(),from=next.indexOf(item),to=next.indexOf(target);
+  const next=group?categories:books,from=next.indexOf(item),to=next.indexOf(target);
   if(from<0||to<0)return;
-  next.splice(from,1);next.splice(to,0,item);
-  publishBooks(group?books:next,group?next:categories,'catalogPage',$('catalogMessage'))
+  orderRows(group,from,to)
  }
  grip.onkeydown=e=>{
   if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
-  e.preventDefault();const seq=siblings();move(seq[seq.indexOf(item)+(e.key==='ArrowUp'?-1:1)])
+  e.preventDefault();const seq=[...$('bookList').querySelectorAll('[data-kind='+type+']')].map(n=>n.sortItem).filter(b=>group||b.group===item.group);move(seq[seq.indexOf(item)+(e.key==='ArrowUp'?-1:1)])
  };
  grip.onpointerdown=e=>{
   if(e.button!==0||!e.isPrimary||writing)return;
@@ -1775,12 +1907,12 @@ function listBooks(){
  const q=$('filterBook').value.trim().toLowerCase();
  const root=$('bookList');root.replaceChildren();
  $('bookCount').textContent=categories.length+' 个分类 · '+books.length+' 个网站';
- categories.forEach((g,i)=>{
+ categories.forEach(g=>{
   const items=books.filter(b=>b.group===g.name&&[b.group,b.title,b.url,b.keywords,b.description].join(' ').toLowerCase().includes(q));
   if(q&&!items.length&&!g.name.toLowerCase().includes(q))return;
   const row=adminNode('div','','catalogRow'),open=!!q||expandedGroups.has(g.name);
   const name=adminAction((open?'▾  ':'▸  ')+g.name+'  ·  '+items.length,()=>{if(open)expandedGroups.delete(g.name);else expandedGroups.add(g.name);listBooks()},'rowName');
-  name.setAttribute('aria-expanded',String(open));row.append(sortGrip(row,g,true),name,adminNode('span',(g.hub?'私密 · ':'')+audiences[g.visibility||''],'badge'),adminAction('编辑',()=>editGroup(i)),adminAction('＋',()=>editBook(-1,g.name)));
+  name.setAttribute('aria-expanded',String(open));row.append(sortGrip(row,g,true),name,adminNode('span',(g.hub?'私密 · ':'')+audiences[g.visibility||''],'badge'),adminAction('编辑',()=>editGroup(categories.indexOf(g))),adminAction('＋',()=>editBook(-1,g.name)));
   row.lastChild.setAttribute('aria-label','添加网站到'+g.name);root.append(row);
   if(open)for(const b of items){
    const child=adminNode('div','','catalogRow childRow');
@@ -1793,10 +1925,10 @@ function listBooks(){
 }
 let catalogRead=0;
 function clearCatalog(){
- catalogRead++;revision='';books=[];categories=[];$('bookList').replaceChildren();$('bookForm').reset()
+ resetUndo();catalogRead++;revision='';books=[];categories=[];$('bookList').replaceChildren();$('bookForm').reset()
 }
 async function readBooks(){
- const ticket=++catalogRead;
+ resetUndo();const ticket=++catalogRead;
  revision='';$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
  try{
@@ -1837,7 +1969,7 @@ async function publishBooks(items,groups,dialog,msg){
  panel.inert=true;
  try{
   await fetchJSON('/api/bookmarks',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({items,groups})});
-  if(dialog!=='catalogPage'){panel.close();$('filterBook').value='';statusFilter='all';filterHubCards()}
+  panel.close();$('filterBook').value='';statusFilter='all';filterHubCards()
   if($('settingsMenu').open)await readBooks();
   loadDirectLinks();
  }catch(e){msg.textContent=e.status===409?'数据已在其他页面更改，请重新打开设置。':'保存失败。请检查网址、分类、登录状态，内网地址请使用直连分类。'}
@@ -1888,7 +2020,7 @@ $('removeBook').onclick=()=>saveBooks(true);
 
 let directView=0;
 async function loadDirectLinks(){
- const root=$('directLinks'),ticket=++directView;root.replaceChildren();
+ const root=document.createDocumentFragment(),ticket=++directView;
  try{
   const groups=await fetchJSON('/api/direct-links');if(ticket!==directView)return;
   for(const g of groups||[]){
@@ -1900,7 +2032,8 @@ async function loadDirectLinks(){
     link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(link)
    }
   }
- }catch{if(ticket===directView)root.replaceChildren()}
+  $('directLinks').replaceChildren(root)
+ }catch{if(ticket===directView)$('directLinks').replaceChildren()}
 }
 $('hubHome').onclick=()=>select('');
 function fitTabs(){
@@ -1974,7 +2107,7 @@ function addAccount(card,s){
  update()
 }
 $('editor').addEventListener('close',()=>{
- if(!$('editor').open){draft=[];$('serviceRows').replaceChildren();$('config').value=''}
+ if(!$('editor').open){draft=[];draftBase.clear();draftRevision='';$('serviceRows').replaceChildren();$('config').value=''}
 });
 function addFillButton(actions,s){
  const f=document.createElement('form'),button=document.createElement('button');

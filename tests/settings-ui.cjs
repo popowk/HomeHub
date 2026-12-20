@@ -12,6 +12,7 @@ async function checkSettings(browser){
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
+ let reads=0,conflict=false;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
@@ -41,6 +42,17 @@ async function checkSettings(browser){
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
+  if(u.pathname==='/api/bookmarks'&&method==='GET')reads++;
+  if(u.pathname==='/api/bookmarks/order'){
+   assert.equal(method,'POST');
+   assert.equal(request.headers()['if-match'],catalog.revision);
+   const {kind,from,to}=request.postDataJSON();
+   if(conflict)return route.fulfill({status:409,body:''});
+   const list=kind==='bookmark'?catalog.items:catalog.groups;
+   list.splice(to,0,...list.splice(from,1));
+   catalog.revision+='1';
+   return route.fulfill({json:{revision:catalog.revision}})
+  }
   if(u.pathname==='/api/bookmarks'&&method==='POST'){
    catalog={...catalog,...request.postDataJSON()};return route.fulfill({json:{}})
   }
@@ -57,7 +69,7 @@ async function checkSettings(browser){
    ],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
    '/api/resources':{process_rss_bytes:2097152},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
-  if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});
+  if(Object.hasOwn(responses,u.pathname))return route.fulfill({headers:u.pathname==='/api/config'?{'X-HomeHub-Services-Revision':'a'.repeat(64)}:{},json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
  const atSettings=async()=>{await page.getByRole('button',{name:'设置',exact:true}).click();await page.locator('#settingsMenu').waitFor()};
@@ -134,9 +146,23 @@ async function checkSettings(browser){
   await atSettings();
   await page.locator('#filterBook').fill('Public');
   const children=page.locator('#bookList .childRow');
+  const prevReads=reads;
+  const retained=await children.first().elementHandle();
   await children.first().locator('.grip').dragTo(children.nth(1));
   await children.first().filter({hasText:'Beta'}).waitFor();
+  await page.locator('#undoSort:enabled').waitFor();
+  assert.equal(await retained.evaluate(node=>node.isConnected),true);
+  assert.equal(reads,prevReads);
   assert.deepEqual(catalog.items.map(x=>x.title),['My bookmark','Beta','Alpha']);
+  await page.locator('#undoSort').click();
+  await children.first().filter({hasText:'Alpha'}).waitFor();
+  await page.locator('#bookList:not([aria-busy])').waitFor();
+  assert.deepEqual(catalog.items.map(x=>x.title),['My bookmark','Alpha','Beta']);
+  conflict=true;
+  await children.first().locator('.grip').press('ArrowDown');
+  await page.locator('#catalogMessage').filter({hasText:'其他页面'}).waitFor();
+  assert.equal(await retained.evaluate(node=>node.isConnected),true);
+  assert.equal(reads,prevReads);conflict=false;
   await page.locator('#filterBook').fill('');
   await page.locator('#closeSettings').click();
   assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
@@ -236,6 +262,15 @@ async function checkSettings(browser){
   const list=page.locator('#serviceRows .service-edit'),search=page.locator('#filterDevices');
   assert.equal(await list.count(),2);
   assert.equal(await page.locator('.service-edit[open]').count(),0);
+  await page.locator('#batchOpen').click();
+  await page.locator('#batchServices').fill('NAS https://192.168.240.5/\nMedia http://10.0.0.8:8096');
+  await page.locator('#batchServiceStatus').filter({hasText:'新增 1 台 · 跳过重复 1 台'}).waitFor();
+  await page.locator('#appendServices').click();
+  assert.equal(await list.count(),3);assert.equal(config.length,2);
+  await page.locator('#cancel').click();
+  await page.locator('#catalogPage').waitFor();
+  await page.locator('#menuServices').click();await page.locator('#editor').waitFor();
+  assert.equal(await list.count(),2);
   await search.fill('nas');
   assert.equal(await page.locator('.service-edit:visible').count(),1);
   await search.fill('missing-device');
@@ -310,7 +345,44 @@ async function checkSettings(browser){
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }
-module.exports=checkSettings;
+async function checkIsolatedPanels(browser){
+ const ctx=await browser.newContext({viewport:{width:1600,height:900}});
+ const page=await ctx.newPage();page.setDefaultTimeout(6000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const origin='https://hub.fixture.test',kinds=['q','j','openwrt','pbh','dsm'];
+ const shell=html.replace('<!--native-panel-->',()=>read('native_workspace.html')).replace('/*native-panel*/',()=>read('native_workspace.js'));
+ const services=kinds.map((id,i)=>({id,name:id,url:'https://10.0.1.'+(i+1),mode:'auto'}));
+ await page.route('**/*',route=>{
+  const request=route.request(),url=new URL(request.url());
+  assert.equal(url.origin,origin);
+  if(url.pathname==='/hub')return route.fulfill({body:shell,contentType:'text/html; charset=utf-8'});
+  if(url.pathname==='/api/config')return route.fulfill({json:{services,shared_proxy_disabled:true,native_workspace_isolated:true,native_workspace:Object.fromEntries(kinds.map(k=>[k,k]))}});
+  if(url.pathname==='/api/native-workspace'){
+   const input=request.method()==='POST'?new URLSearchParams(request.postData()):url.searchParams;
+   const id=input.get('device');assert(kinds.includes(id));
+   if(request.method()==='POST'){assert.equal(input.get('op'),id+'.open');assert.equal(input.get('csrf'),'fixture-'+id)}
+   return route.fulfill({json:{Device:id,Tab:id,CSRF:'fixture-'+id,State:'auth_required'}})
+  }
+  if(url.pathname==='/api/status')return route.fulfill({json:{services:[]}});
+  if(url.pathname.startsWith('/device-icon/'))return route.fulfill({status:204,body:''});
+  assert(!url.pathname.startsWith('/p/'));return route.fulfill({json:[]})
+ });
+ try{
+  await page.goto(origin+'/hub');
+  for(const id of kinds){
+   await page.locator('#tabs [data-id="'+id+'"]').click();
+   assert.equal(await page.locator('#nativeHeading').textContent(),id);
+   const field={q:'#nativeQUser',j:'[data-native-op="j.pair"]',pbh:'#nativeDetailToken'}[id]||'#nativeDetailUser';
+   await page.locator(field+':enabled').waitFor();
+   assert.equal(await page.locator('iframe').count(),0);
+   await page.locator('#hubHome').click();
+   await page.locator('#overview').waitFor();
+   assert.equal(await page.locator('#nativeWorkspace').isVisible(),false)
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await ctx.close()}
+}
+module.exports=async browser=>{await checkSettings(browser);await checkIsolatedPanels(browser)};
 if(require.main===module)(async()=>{
  const browser=await require('playwright').chromium.launch({headless:true,...(process.env.HOMEHUB_TEST_CHROMIUM?{executablePath:process.env.HOMEHUB_TEST_CHROMIUM}:{})});
  try{await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
