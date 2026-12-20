@@ -40,9 +40,12 @@ async function checkSettings(browser){
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
-  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[],
+  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[
+    {id:'nas',state:'reachable',probe:{status:200,duration_ms:8}},
+    {id:'direct',state:'restricted',probe:{status:404,duration_ms:12}}
+   ],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
-   '/api/resources':{},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
+   '/api/resources':{process_rss_bytes:2097152},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
@@ -56,7 +59,37 @@ async function checkSettings(browser){
  };
  const save=()=>page.getByRole('button',{name:'保存新密码'}).click();
  try{
-  await page.goto(origin);await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
+  await page.goto(origin);
+  const hub=page.locator('#overview'),tiles=page.locator('.service-tile:visible');
+  const restricted=page.locator('[data-status-id=direct]');
+  await restricted.filter({hasText:'探测 404'}).waitFor();
+  assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
+  assert.equal(await page.locator('#countAll').textContent(),'2');
+  assert.equal(await page.locator('#countUnknown').isVisible(),false);
+  await page.locator('#countIssue').click();
+  assert.equal(await tiles.count(),1);assert.match(await tiles.textContent(),/LAN/);
+  await page.locator('#countOnline').click();
+  assert.equal(await tiles.count(),1);assert.match(await tiles.textContent(),/NAS/);
+  await page.locator('#countAll').click();assert.equal(await tiles.count(),2);
+  await page.locator('#layoutToggle').click();
+  await page.locator('#cardWidth').fill('380');
+  assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await page.setViewportSize({width:1600,height:800});
+  const bodyWidth=async()=> (await page.locator('.hub-body').boundingBox()).width;
+  const full=await bodyWidth();
+  await page.locator('#hubWidth').fill('70');
+  assert.ok(Math.abs(await bodyWidth()-full*.7)<1);
+  assert.equal((await hub.boundingBox()).width,1600);
+  const large=(await tiles.first().boundingBox()).width;
+  await page.reload();await restricted.waitFor();
+  assert.equal(await page.locator('#hubWidth').inputValue(),'70');
+  assert.equal(await page.locator('#cardWidth').inputValue(),'380');
+  assert.ok(Math.abs(await bodyWidth()-full*.7)<1);
+  await page.locator('#layoutToggle').click();await page.locator('#layoutReset').click();
+  assert.equal(await bodyWidth(),full);
+  assert.ok((await tiles.first().boundingBox()).width<large);
+  await page.setViewportSize({width:390,height:780});
+  await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
   assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');
   assert.equal(await page.locator('#passwordOTP').isVisible(),true);
   assert.equal(await page.getByText('保存后，所有设备都需用新密码重新登录 HomeHub。').isVisible(),true);
@@ -102,6 +135,7 @@ async function checkSettings(browser){
   await page.getByLabel('定时检测设备').uncheck();assert.equal(await page.locator('#monitorSeconds').isEnabled(),false);
   await page.getByLabel('定时检测设备').check();await page.locator('#monitorSeconds').fill('45');
   await page.getByRole('button',{name:'设备资源指标',exact:true}).click();await page.locator('#metricsDialog').waitFor();
+  await page.locator('#resourceSummary').filter({hasText:'进程内存 2.0 MiB'}).waitFor({state:'attached'});
   await page.locator('#metricsClose').click();assert.equal(await page.locator('#runtimeDialog').isVisible(),true);
   await page.locator('#notifyDetails summary').click();await page.locator('#notifySummary').filter({hasText:'Webhook 已启用'}).waitFor();
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
