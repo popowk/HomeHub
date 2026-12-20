@@ -92,3 +92,36 @@ console.log('three device routes and public-ingress isolation passed');
 assert.ok(!/id="pin(?:Fingerprint|Verified|Apply)"/.test(html),'no manual certificate enrollment controls');
 assert.match(html,/button\.hidden=!saved\?\.tls_pin/,'recovery appears for saved certificate settings');
 assert.match(html,/previous:saved\.tls_pin\|\|'',remove:true/,'leaf pin recovery can only remove the existing saved pin');
+
+const batchContext={URL,TextEncoder,localAddress:config.localAddress};
+const batchCode=docScript.slice(docScript.indexOf('function batchServiceURL('),docScript.indexOf('function previewBatch('));
+vm.runInNewContext(batchCode,batchContext);
+const own='https://10.1.2.3:8098', prior=[
+ {id:'service-1',name:' Existing dashboard ',url:'http://10.1.2.4:8080',mode:'adapt',top_nav:'on',group:' Keep '},
+ {id:'keep',name:'Pinned device',url:'https://10.1.2.5',mode:'direct',tls_pin:'existing_pin',tls_pin_target:'existing_binding'},
+];
+const before=JSON.stringify(prior);
+const planned=batchContext.planServiceAppend('Duplicate http://10.1.2.4:8080/\r\nMedia Dashboard http://10.1.2.4:8080/dashboard\r\nhttps://[fd80::1234]:9443/\r\nsame https://[fd80:0:0:0:0:0:0:1234]:9443/\r\n',prior,own);
+assert.equal(planned.duplicates,2);
+assert.equal(JSON.stringify(prior),before,'does not mutate or drop existing settings');
+assert.deepEqual(JSON.parse(JSON.stringify(planned.entries)),[
+ {id:'service-2',name:'Media Dashboard',url:'http://10.1.2.4:8080/dashboard',mode:'direct'},
+ {id:'service-3',name:'[fd80::1234]:9443',url:'https://[fd80::1234]:9443/',mode:'direct'},
+]);
+for(const invalid of ['https://example.test/','http://203.0.113.4','http://127.0.0.1:8000','http://0x0a010204','http://10.1.02.4','http://10.1.2.4:0','http://10.1.2.4:08080','http://10.1.2.4:65536','http://@10.1.2.4:8080','http://user:secret@10.1.2.4','http://10.1.2.4/path?','http://10.1.2.4/#','http://10.1.2.4\\@203.0.113.4','https://[fe80::1]/',own+'/','javascript:alert(1)']){
+ assert.throws(()=>batchContext.planServiceAppend('Good http://10.1.2.4:8090\n'+invalid,prior,own),/第 2 行/);
+ assert.equal(JSON.stringify(prior),before,'bad batch does not mutate draft');
+}
+assert.throws(()=>batchContext.planServiceAppend('长'.repeat(41)+' http://10.1.2.4:8090',prior,own),/名称/);
+assert.throws(()=>batchContext.planServiceAppend('http://10.1.2.4:8090',Array.from({length:64},(_,i)=>({...prior[0],id:'keep-'+i})),own),/64/);
+assert.match(html,/id="batchServices"/);
+assert.match(docScript,/'X-HomeHub-Services-Revision':draftRevision/);
+console.log('safe append planning, URL validation and draft preservation passed');
+
+const panel=fs.readFileSync('cmd/homehub/native_workspace.html','utf8');
+const workerJS=fs.readFileSync('cmd/homehub/native_workspace.js','utf8');
+const combined=html.replace('<!--native-panel-->',panel);
+const panelIDs=[...combined.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(new Set(panelIDs).size,panelIDs.length,'duplicate workspace id');
+for(const m of workerJS.matchAll(/\$\('([^']+)'\)/g))assert(panelIDs.includes(m[1]),'missing panel control '+m[1]);
+new vm.Script(docScript.replace('/*native-panel*/',()=>workerJS));

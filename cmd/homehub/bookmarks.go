@@ -212,6 +212,77 @@ func (a *App) navigation(w http.ResponseWriter, signed bool) {
 	}{signed, groups, a.site()})
 }
 
+// An order change references the exact catalog the user saw. Never transfer
+// a bookmark to a different audience or accept replacement URLs here.
+func moveInList[T any](list []T, from, to int) {
+	v := list[from]
+	if from < to {
+		copy(list[from:to], list[from+1:to+1])
+	} else {
+		copy(list[to+1:from+1], list[to:from])
+	}
+	list[to] = v
+}
+func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		w.WriteHeader(403)
+		return
+	}
+	var move struct {
+		Kind string `json:"kind"`
+		From *int   `json:"from"`
+		To   *int   `json:"to"`
+	}
+	if !decodeSettings(http.MaxBytesReader(w, r.Body, 512), &move) || move.From == nil || move.To == nil {
+		w.WriteHeader(400)
+		return
+	}
+	from, to := *move.From, *move.To
+	a.bookMu.Lock()
+	defer a.bookMu.Unlock()
+	c, rev, err := a.bookmarks()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	if r.Header.Get("If-Match") != rev {
+		w.WriteHeader(409)
+		return
+	}
+	valid := func(n int) bool { return from >= 0 && to >= 0 && from < n && to < n && from != to }
+	switch {
+	case move.Kind == "category" && valid(len(c.Groups)):
+		moveInList(c.Groups, from, to)
+	case move.Kind == "bookmark" && valid(len(c.Items)) && c.Items[from].Group == c.Items[to].Group:
+		// Entries from different groups can be interleaved on disk.
+		// Keep their slots fixed so the inverse move is exact.
+		step := 1
+		if from > to {
+			step = -1
+		}
+		for i := from + step; i != to+step; i += step {
+			if c.Items[i].Group == c.Items[from].Group {
+				c.Items[from], c.Items[i] = c.Items[i], c.Items[from]
+				from = i
+			}
+		}
+	default:
+		w.WriteHeader(400)
+		return
+	}
+	raw, err := json.Marshal(c)
+	if err != nil || len(raw) > 2<<20 || writePrivate(a.dataPath("bookmarks.json"), raw) != nil {
+		w.WriteHeader(500)
+		return
+	}
+	digest := sha256.Sum256(raw)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"revision": hex.EncodeToString(digest[:])})
+}
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 	a.bookMu.Lock()
 	defer a.bookMu.Unlock()

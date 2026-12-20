@@ -98,14 +98,18 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // Render the first paint before the configuration request completes.
-func (a *App) hubPage() string {
+func (a *App) hubPage(isolated bool) string {
+	page := index
+	if isolated {
+		page = isolatedIndex
+	}
 	site := a.site()
 	logo, fallback := "hidden", ""
 	if len(site.Logo) > 0 {
 		logo = `src="/site-logo"`
 		fallback = "hidden"
 	}
-	return strings.NewReplacer("/*hub-layout*/", fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card), "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(index)
+	return strings.NewReplacer("/*hub-layout*/", fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card), "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
 }
 
 func (s siteSettings) summary() map[string]any {

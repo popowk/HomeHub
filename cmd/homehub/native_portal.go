@@ -5,9 +5,12 @@ package main
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"html/template"
 	"mime"
@@ -26,6 +29,7 @@ import (
 var nativePortalHTML string
 
 type nativePortal struct {
+	workers        map[string]*isolatedWorker
 	hub            *App
 	front          netip.AddrPort
 	origin, cookie string
@@ -40,23 +44,29 @@ type nativePortal struct {
 	sessions       map[string]*nativePortalSession
 }
 type nativePortalSession struct {
-	mu   sync.Mutex
-	stop func() bool
-	done sync.Once
-	dead bool
-	life context.Context
-	q    *qbitROSession
-	qt   *time.Timer
+	mu     sync.Mutex
+	stop   func() bool
+	done   sync.Once
+	dead   bool
+	bound  map[string]bool
+	reader *isolatedReadSession
+	life   context.Context
+	q      *qbitROSession
+	qt     *time.Timer
 }
 type nativePortalView struct {
-	CSRF, Tab, Note, Library string
-	HasQ, HasJ, Demo         bool
-	QPlain, JPlain           bool
-	Snapshot                 *qbitROSnapshot
-	Pair                     *nativeJFPair
-	Libraries                []nativeJFLibrary
-	Titles                   *nativeJFPage
-	Page, Next, Prev         int
+	State                            string
+	Overview                         *nativeOverview
+	Folders                          *nativeDSMPage
+	CSRF, Tab, Note, Library, Device string
+	Nonce                            string `json:"-"`
+	HasQ, HasJ, Demo                 bool
+	QPlain, JPlain                   bool
+	Snapshot                         *qbitROSnapshot
+	Pair                             *nativeJFPair
+	Libraries                        []nativeJFLibrary
+	Titles                           *nativeJFPage
+	Page, Next, Prev                 int
 }
 
 func nativePortalLocal(a netip.AddrPort) bool {
@@ -198,6 +208,13 @@ func (p *nativePortal) drop(k string, s *nativePortalSession) {
 		s.dead = true
 		q := s.takeQ()
 		s.mu.Unlock()
+		if p.workers != nil {
+			for _, worker := range p.workers {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				_, _ = worker.call(ctx, isolatedCall{Op: "drop", Owner: worker.scope(k)})
+				cancel()
+			}
+		}
 		if q != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			_ = q.Logout(ctx)
@@ -208,15 +225,26 @@ func (p *nativePortal) drop(k string, s *nativePortalSession) {
 		} // Locally invalidates even when the upstream is down.
 	})
 }
-func (p *nativePortal) close() {
+func (p *nativePortal) close() { p.finish(true) }
+func (p *nativePortal) finish(revokeHub bool) {
 	p.closeOnce.Do(func() {
 		p.mu.Lock()
 		p.closed.Store(true)
+		sessions := make(map[string]*nativePortalSession, len(p.sessions))
+		for k, s := range p.sessions {
+			sessions[k] = s
+		}
 		p.mu.Unlock()
-		// All registered owners are bound to existing server-side session
-		// contexts. Cancellation prevents new work and starts each cleanup.
-		_ = p.hub.revokeAllSessions()
+		if revokeHub {
+			_ = p.hub.revokeAllSessions()
+		}
+		for k, s := range sessions {
+			p.drop(k, s)
+		}
 		p.sessionsDone.Wait()
+		for _, worker := range p.workers {
+			worker.close()
+		}
 		if p.q != nil {
 			p.q.http.CloseIdleConnections()
 		}
@@ -239,8 +267,12 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	local, ok := raw.Context().Value(http.LocalAddrContextKey).(net.Addr)
 	peer, err := netip.ParseAddrPort(raw.RemoteAddr)
-	if !ok || local.String() != p.front.String() || raw.Host != p.front.String() || raw.TLS != nil || err != nil || !p.acceptPeer(peer) || forwardingMetadata(raw.Header) {
-		http.Error(w, "仅允许直连已配置的 HTTP 入口", 403)
+	if !ok || local.String() != p.front.String() || err != nil || !p.acceptPeer(peer) || forwardingMetadata(raw.Header) || (p.workers == nil && (raw.Host != p.front.String() || raw.TLS != nil)) || (p.workers != nil && nativeRequestOrigin(raw) != p.origin) {
+		if p.workers != nil {
+			http.Error(w, "仅允许直连已配置的 HTTPS 入口", 403)
+		} else {
+			http.Error(w, "仅允许直连已配置的 HTTP 入口", 403)
+		}
 		return
 	}
 	if p.closed.Load() {
@@ -289,6 +321,19 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	v := nativePortalView{CSRF: p.csrf(k), Tab: "home", HasQ: p.q != nil, HasJ: p.j != nil, Demo: p.demo}
 	v.QPlain = !p.demo && p.q != nil && strings.HasPrefix(p.q.origin, "http://")
 	v.JPlain = !p.demo && p.j != nil && strings.HasPrefix(p.j.origin, "http://")
+	if p.workers != nil {
+		v.HasQ = p.workers["q"] != nil
+		v.HasJ = p.workers["j"] != nil
+		v.QPlain = v.HasQ && p.workers["q"].plain
+		v.JPlain = v.HasJ && p.workers["j"].plain
+		var random [24]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			http.Error(w, "页面暂不可用", 503)
+			return
+		}
+		v.Nonce = base64.RawStdEncoding.EncodeToString(random[:])
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+v.Nonce+"'; form-action 'self'; connect-src 'self'; base-uri 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	}
 	status := 200
 	if r.Method == "POST" {
 		ct, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -332,6 +377,12 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 		http.Error(w, "会话已失效", 401)
 		return
 	}
+	if p.workers != nil && r.Method == "POST" && r.Header.Get("Accept") == "application/json" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = p.tpl.Execute(w, v)
@@ -339,9 +390,15 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 func nativePortalFields(f url.Values) bool {
 	fields := "op csrf"
 	switch f.Get("op") {
-	case "q.open", "q.read", "q.logout", "j.open", "j.pair", "j.poll", "j.libraries", "j.logout", "hub.logout":
-	case "q.login":
+	case "q.open", "q.read", "q.logout", "j.open", "j.pair", "j.poll", "j.libraries", "j.logout", "hub.logout", "openwrt.open", "openwrt.logout", "pbh.open", "pbh.logout", "dsm.open", "dsm.logout":
+	case "q.login", "openwrt.login":
 		fields += " user password"
+	case "pbh.login":
+		fields += " token"
+	case "dsm.login":
+		fields += " user password otp"
+	case "dsm.folders":
+		fields += " folder offset"
 	case "j.titles":
 		fields += " library page"
 	default:
@@ -360,6 +417,9 @@ func nativePortalFields(f url.Values) bool {
 }
 func (p *nativePortal) action(ctx context.Context, k string, s *nativePortalSession, f url.Values, v *nativePortalView) error {
 	op := f.Get("op")
+	if p.workers != nil {
+		return p.isolatedAction(ctx, k, s, f, v)
+	}
 	if (op[0] == 'q' && p.q == nil) || (op[0] == 'j' && p.j == nil) {
 		return errNativePortalUnavailable
 	}
@@ -442,6 +502,10 @@ func (p *nativePortal) action(ctx context.Context, k string, s *nativePortalSess
 var errNativePortalUnavailable = errors.New("device not configured")
 
 func nativePortalError(e error) (int, string) {
+	var fault *isolatedFault
+	if errors.As(e, &fault) {
+		return fault.status, fault.note
+	}
 	switch {
 	case errors.Is(e, errNativePortalUnavailable):
 		return 404, "设备未配置"

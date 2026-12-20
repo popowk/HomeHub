@@ -122,8 +122,23 @@ func validate(ss []Service) error {
  }
  return nil
 }
-func (a *App) save(ss []Service) error {
+const serviceRevisionHeader = "X-HomeHub-Services-Revision"
+var errStaleServiceRevision = errors.New("服务清单已在其他页面更新，本次未保存。")
+
+func serviceRevision(ss []Service) string {
+ // Pins are independently managed and preserved by preservePinsLocked.
+ editable:=make([]Service,len(ss))
+ for i,v:=range ss{v.TLSPin="";v.TLSPinTarget="";v.IKuaiTLSTarget="";editable[i]=v}
+ b,_:=json.Marshal(editable)
+ return fmt.Sprintf("%x",sha256.Sum256(b))
+}
+func validServiceRevision(rev string) bool {
+ return len(rev)==sha256.Size*2&&strings.Trim(rev,"0123456789abcdef")==""
+}
+func (a *App) save(ss []Service) error { return a.saveWithRevision(ss,"") }
+func (a *App) saveWithRevision(ss []Service,rev string) error {
  a.mu.Lock();defer a.mu.Unlock()
+ if rev!=""&&rev!=serviceRevision(a.services){return errStaleServiceRevision}
  if err:=a.preservePinsLocked(ss);err!=nil{return err}
  return a.saveLocked(ss)
 }
@@ -280,7 +295,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("X-HomeHub-Version",version)
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Referrer-Policy","no-referrer")
- if a.queryRequest(w,r){return}
+ nw:=workspaceFrom(r)
+ if nw==nil {
+  if a.queryRequest(w,r){return}
+ }else if _,present:=r.URL.Query()["hh"];present{http.NotFound(w,r);return}
  if r.URL.Path=="/"&&r.Method=="GET"&&idRE.MatchString(r.URL.Query().Get("device")){
   r=r.Clone(r.Context());r.URL.Path="/hub"
  }
@@ -296,11 +314,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Path=="/hub"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"登录已失效，请重新登录。",401)}
   return
  }
+ if nw==nil{
  if strings.HasPrefix(r.URL.Path,"/ddns/"){a.ddnsPanel(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
  if a.dsmFileIconRedirect(w,r){return}
+ }
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
@@ -309,16 +329,21 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/layout":a.layoutAPI(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)
+ case "/api/bookmarks/order":a.orderBookmarks(w,r)
  case "/api/bookmarks":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
  case "/api/device-login":a.deviceLoginSettings(w,r)
- case "/device-fill":a.deviceFill(w,r)
+ case "/device-fill":
+  if nw!=nil{http.NotFound(w,r);return};a.deviceFill(w,r)
+ case nativeWorkspacePath:
+  if nw==nil{http.NotFound(w,r);return};nw.serve(w,r)
  case "/hub":
   if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
-  io.WriteString(w,a.hubPage())
+  if nw!=nil{w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'")}
+  io.WriteString(w,a.hubPage(nw!=nil))
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
@@ -350,13 +375,30 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{
+   a.mu.RLock();defer a.mu.RUnlock()
+   w.Header().Set(serviceRevisionHeader,serviceRevision(a.services))
+   meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
+   if nw!=nil{
+    meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()
+    meta["ddns_panel"]=false;delete(meta,"device_routes");delete(meta,"device_prefill")
+   }
+   json.NewEncoder(w).Encode(meta);return
+  }
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  var rev string
+  if values:=r.Header.Values(serviceRevisionHeader);len(values)>0{
+   if len(values)!=1||!validServiceRevision(values[0]){http.Error(w,"服务清单版本无效。",400);return}
+   rev=values[0]
+  }
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
   if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
  var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Unexpected trailing JSON",400);return}
-  if e:=a.save(ss);e!=nil{http.Error(w,e.Error(),400);return}
+  if e:=a.saveWithRevision(ss,rev);e!=nil{
+   if errors.Is(e,errStaleServiceRevision){http.Error(w,e.Error(),http.StatusPreconditionFailed);return}
+   http.Error(w,e.Error(),400);return
+  }
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
@@ -370,6 +412,9 @@ func httpListenAddr(loopbackOnly bool) string {
  return ":8080"
 }
 func main(){
+ if len(os.Args)>1&&os.Args[1]=="--isolated-worker"{
+  if err:=isolatedWorkerMain(os.Args[2:]);err!=nil{log.Fatal(err)};return
+ }
  if len(os.Args)>1&&os.Args[1]==trustDeviceCommand{
   if e:=trustDeviceMain(os.Args[2:]);e!=nil{log.Fatal(e)}
   return

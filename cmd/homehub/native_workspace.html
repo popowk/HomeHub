@@ -1,0 +1,52 @@
+<style>
+/* The optional native panels share the existing navigation, shell and settings. */
+.native-workspace{height:100%;width:100%;overflow:auto;padding:22px 20px 34px}.native-sheet{max-width:960px;margin:auto;border:1px solid var(--line);border-radius:11px;background:var(--panel);padding:clamp(14px,3vw,24px)}.native-sheet h2{margin:0 0 2px;font-size:21px;overflow-wrap:anywhere}.native-sheet h3{margin:16px 0 6px;font-size:14px}.native-access{color:var(--muted);font-size:12px}.native-tag{color:var(--accent)}.native-status{margin:10px 0;color:var(--muted)}.native-status:empty{display:none}.native-status[data-error="true"]{color:var(--bad)}.native-status output{letter-spacing:.12em;font-weight:700}.native-fields{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.native-fields label{display:grid;flex:0 1 220px;gap:4px;color:var(--muted);font-size:13px}.native-fields input{min-width:0;max-width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;font:inherit;color:var(--ink);background:var(--bg)}.native-list{list-style:none;padding:0;margin:8px 0}.native-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.native-list small{display:block;color:var(--muted)}.native-list progress{display:block;width:min(100%,230px);height:8px;margin-top:6px;accent-color:var(--accent)}.native-notice{color:var(--warning,#bb7a0f)}.native-rows{margin-top:12px}.native-rows button{white-space:normal;overflow-wrap:anywhere}.native-note{margin:12px 0;color:var(--muted)}
+@media(max-width:700px){.native-workspace{padding:12px 10px 22px}}
+.native-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-top:14px}.native-detail-block{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0}.native-detail-block h3{margin:0 0 8px}.native-detail-block dl{margin:0}.native-detail-block dl div{display:grid;grid-template-columns:minmax(90px,.65fr) 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.native-detail-block dt{color:var(--muted)}.native-detail-block dd{margin:0;font-variant-numeric:tabular-nums}.native-detail-tools{margin-top:10px}.native-folder-title{overflow-wrap:anywhere;color:var(--muted)}.native-folder-list{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.native-folder-list button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+</style>
+<!-- No device-supplied document executes in the native workspace. -->
+<section id="nativeWorkspace" class="native-workspace" aria-labelledby="nativeHeading" hidden><div class="native-sheet">
+ <h2 id="nativeHeading" tabindex="-1"></h2><span class="native-access native-tag">原生只读</span>
+ <p id="nativePlain" class="native-notice" hidden>此设备使用局域网 HTTP。HomeHub 到设备的一段连接不加密。</p>
+ <p id="nativeStatus" class="native-status" role="status" aria-live="polite"></p>
+ <a class="action" id="nativeSignIn" href="/login?reason=session" hidden>重新登录 HomeHub</a>
+ <div id="nativeQ" hidden>
+  <form id="nativeQForm" method="post" action="/api/native-workspace" autocomplete="off">
+   <div class="native-fields"><label>设备账号<input id="nativeQUser" maxlength="512" required spellcheck="false" autocapitalize="none" autocomplete="off"></label>
+   <label>设备密码<input id="nativeQPassword" type="password" maxlength="4096" required autocomplete="off"></label></div>
+   <div class="diagactions"><button type="submit" data-native-op="q.login" disabled>连接设备</button><button type="button" data-native-op="q.logout" disabled>断开设备</button></div>
+  </form>
+  <h3>下载任务</h3><button type="button" data-native-op="q.read" disabled>刷新任务与速率</button>
+  <div id="nativeQResult" class="native-rows"></div>
+ </div>
+ <div id="nativeJ" hidden>
+  <div class="diagactions"><button type="button" data-native-op="j.pair" disabled>生成配对码</button><button type="button" data-native-op="j.poll" disabled>检查配对</button><button type="button" data-native-op="j.logout" disabled>断开设备</button></div>
+  <div id="nativeJPair" class="native-status"></div>
+  <h3>媒体库</h3><button type="button" data-native-op="j.libraries" disabled>查看媒体库</button>
+  <div id="nativeJLibraries" class="native-rows"></div><div id="nativeJTitles"></div>
+  <p class="native-note">这个面板只浏览目录，播放请使用 Jellyfin。</p>
+ </div>
+ <div id="nativeDetail" hidden>
+  <form id="nativeDetailForm" method="post" action="/api/native-workspace" autocomplete="off" hidden>
+   <div class="native-fields">
+    <label id="nativeDetailUserRow" hidden>设备账号<input id="nativeDetailUser" maxlength="128" disabled spellcheck="false" autocapitalize="none" autocomplete="off"></label>
+    <label id="nativeDetailPasswordRow" hidden>设备密码<input id="nativeDetailPassword" type="password" maxlength="512" disabled autocomplete="off"></label>
+    <label id="nativeDetailTokenRow" hidden>PeerBanHelper 访问令牌<input id="nativeDetailToken" type="password" maxlength="2048" disabled autocomplete="off"></label>
+    <label id="nativeDetailOTPRow" hidden>设备动态验证码<input id="nativeDetailOTP" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" disabled autocomplete="off"></label>
+   </div>
+   <button type="submit" data-native-detail="login" disabled>连接设备</button>
+  </form>
+  <div class="diagactions native-detail-tools">
+   <button id="nativeDetailRead" type="button" data-native-detail="open" disabled>刷新状态</button>
+   <button id="nativeDetailFolders" type="button" data-native-detail="folders" disabled hidden>查看共享文件夹</button>
+   <button id="nativeDetailLogout" type="button" data-native-detail="logout" disabled hidden>断开设备</button>
+  </div>
+  <div id="nativeDetailOverview" class="native-detail-grid"></div>
+  <div id="nativeFolderPage"></div>
+ </div>
+</div></section>
+<section id="nativeLegacy" class="native-workspace" aria-labelledby="nativeLegacyHeading" hidden><div class="native-sheet">
+ <h2 id="nativeLegacyHeading" tabindex="-1"></h2><span class="native-access">原有访问</span>
+ <p id="nativeLegacyStatus" class="native-note"></p>
+ <div class="diagactions"><a class="action" id="nativeLegacyLink" target="_blank" rel="noopener noreferrer" hidden>手动直连原网页</a></div>
+</div></section>

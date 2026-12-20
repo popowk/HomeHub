@@ -227,6 +227,10 @@ func reservedHubCookie(n string) bool { return n == cookieName || n == nativeSes
 // This handler is installed exclusively on the real TLS server. Neither a
 // source address (including a Docker gateway) nor any HTTP header grants it.
 func (a *App) nativeHandler(c nativeHTTPSConfig) http.Handler {
+	return a.nativeHandlerFor(c, a.ServeHTTP)
+}
+
+func (a *App) nativeHandlerFor(c nativeHTTPSConfig, next http.HandlerFunc) http.Handler {
 	host, _ := c.hostname()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reject := func(status int, reason string) {
@@ -259,7 +263,7 @@ func (a *App) nativeHandler(c nativeHTTPSConfig) http.Handler {
 			}
 		}
 		ctx := context.WithValue(r.Context(), nativeTLSContextKey{}, c.Origin)
-		a.ServeHTTP(w, r.WithContext(ctx))
+		next(w, r.WithContext(ctx))
 	})
 }
 
@@ -283,7 +287,16 @@ func (a *App) startNativeHTTPS() {
 		failed("listen_failed")
 		return
 	}
-	srv := &http.Server{Handler: a.nativeHandler(*c), TLSConfig: cfg, ReadHeaderTimeout: 10 * time.Second,
+	handler := a.nativeHandler(*c)
+	if workspace, e := a.loadNativeWorkspace(*c); e != nil {
+		log.Print("HomeHub native workspace not enabled: invalid registration or worker startup")
+		a.event("native_workspace_unavailable", "", 0, 0, "invalid_registration")
+	} else if workspace != nil {
+		defer workspace.close()
+		handler = workspace.handler(*c)
+		log.Print("HomeHub native workspace enabled on dedicated HTTPS origin")
+	}
+	srv := &http.Server{Handler: handler, TLSConfig: cfg, ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20, ErrorLog: log.New(io.Discard, "", 0)}
 	log.Print("HomeHub optional native HTTPS listening; existing HTTP unchanged")
 	a.event("native_https_listening", "", 200, 0, "")
