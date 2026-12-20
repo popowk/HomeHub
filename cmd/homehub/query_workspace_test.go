@@ -257,3 +257,14 @@ func TestRootSocketUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestRootJellyfinArtworkReferrer(t *testing.T) {
+	doc, _ := url.Parse("http://192.168.2.5:8096/web/")
+	src := []byte("<head><meta content='no-referrer' name='referrer'><meta name='other' content='no-referrer'></head>")
+	for _, id := range []string{"jellyfin", "jellyfin2", "nas"} {
+		out := string(queryHTML(src, id+"."+strings.Repeat("a", 22), "hhp_", doc))
+		if strings.Contains(out, "same-origin") != (id == "jellyfin") || !strings.Contains(out, "name='other' content='no-referrer'") {
+			t.Fatalf("unexpected referrer for %s: %s", id, out)
+		}
+	}
+}

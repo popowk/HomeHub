@@ -307,6 +307,25 @@ func queryHTML(src []byte, id, prefix string, doc *url.URL) []byte {
 			}
 		}
 		if tag.Data == "meta" {
+			// Jellyfin renders artwork via dynamic CSS. Its document opts out
+			// of all referrers, leaving the browser with no signed route.
+			// Only the hub itself may recover a GET. Never send a referrer
+			// to an external origin, or pass the route label upstream.
+			if strings.HasPrefix(id, "jellyfin.") {
+				isReferrer, content := false, -1
+				for i, a := range tag.Attr {
+					if a.Key == "name" && strings.EqualFold(a.Val, "referrer") {
+						isReferrer = true
+					}
+					if a.Key == "content" && strings.EqualFold(a.Val, "no-referrer") {
+						content = i
+					}
+				}
+				if isReferrer && content >= 0 {
+					tag.Attr[content].Val = "same-origin"
+					changed = true
+				}
+			}
 			if i := metaRefreshContent(tag); i >= 0 {
 				delay, tail, ok := strings.Cut(tag.Attr[i].Val, ";")
 				if ok && strings.HasPrefix(strings.ToLower(strings.TrimSpace(tail)), "url=") {

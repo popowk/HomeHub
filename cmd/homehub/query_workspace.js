@@ -5,6 +5,12 @@ const id=document.currentScript.dataset.device;
 if(!/^[a-z][a-z0-9-]{0,31}\.[A-Za-z0-9_-]{22}$/.test(id))return;
 const origin=new URL(document.currentScript.dataset.origin);
 const namespace='hh:'+id+':';
+const device=id.split('.')[0];
+// qBittorrent's desktop expects parent to be itself for ClientData and
+// MooTools geometry. Leave its own child dialogs and other devices alone.
+if(device==='qbit'&&window.parent===window.top&&window!==window.top&&['/','/index.html'].includes(location.pathname)){
+ try{Object.defineProperty(window,'parent',{configurable:true,value:window})}catch{}
+}
 const explicitAuth='X-HomeHub-Application-Auth';
 function routed(value){try{const u=new URL(value,document.baseURI);return u.origin===location.origin&&u.searchParams.get('hh')===id}catch{return false}}
 function tag(value){
@@ -17,6 +23,9 @@ function tag(value){
   u.protocol=ws?location.protocol.replace(/^http/,'ws'):location.protocol;u.host=location.host;
  }
  if(u.host!==location.host||u.protocol.replace(/^ws/,'http')!==location.protocol)return s;
+ // DSM joins the root '/' and an absolute Socket.IO path. Correct only
+ // this exact same-host endpoint. Never treat //other-host as local.
+ if(device==='nas'&&u.pathname==='//synoscgi.sock/socket.io/')u.pathname='/synoscgi.sock/socket.io/';
  const route=u.searchParams.getAll('hh');
  if(route.length&& (route.length!==1||route[0]!==id))throw new TypeError('HomeHub device mismatch');
  if(!route.length)u.search+=(u.search?'&':'?')+'hh='+id;
@@ -44,11 +53,27 @@ for(const method of ['pushState','replaceState'])patch(History.prototype,method,
 const attrs={SCRIPT:'src',LINK:'href',IMG:'src',A:'href',IFRAME:'src',AUDIO:'src',VIDEO:'src',SOURCE:'src',FORM:'action',TRACK:'src'};
 for(const [name,key] of Object.entries(attrs)){
  const proto=Object.getPrototypeOf(document.createElement(name));
- const desc=Object.getOwnPropertyDescriptor(proto,key);
- if(desc?.configurable&&desc.set)Object.defineProperty(proto,key,{...desc,set(v){desc.set.call(this,tag(v))}})
+ wrapSetter(proto,key,tag)
 }
+function wrapSetter(proto,key,convert){
+ const desc=Object.getOwnPropertyDescriptor(proto,key);
+ if(desc?.configurable&&desc.set)Object.defineProperty(proto,key,{...desc,set(v){desc.set.call(this,convert(v))}})
+}
+// Keep PBH's Markdown preview sandboxed. Its stylesheet is relative to
+// about:srcdoc and cannot rely on a referrer for routing.
+function preview(value){
+ if(typeof value!=='string'||!value.includes('github-markdown-css.css'))return value;
+ return value.replace(/(<link\b[^>]*?\shref\s*=\s*)(["'])(?:\.?\/)?style\/github-markdown-css\.css\2/gi,
+  (_,head,q)=>head+q+tag('/style/github-markdown-css.css')+q);
+}
+if(device==='peerbanhelper')wrapSetter(HTMLIFrameElement.prototype,'srcdoc',preview);
 const nativeSet=Element.prototype.setAttribute;
-patch(Element.prototype,'setAttribute',old=>function(k,v){return old.call(this,k,attrs[this.tagName]===String(k).toLowerCase()?tag(v):v)});
+patch(Element.prototype,'setAttribute',old=>function(k,v){
+ const key=String(k).toLowerCase();
+ if(attrs[this.tagName]===key)v=tag(v);
+ else if(device==='peerbanhelper'&&this.tagName==='IFRAME'&&key==='srcdoc')v=preview(v);
+ return old.call(this,k,v)
+});
 document.addEventListener('click',ev=>{
  const a=ev.target.closest?.('a[href]');if(a&&a.getAttribute('href')?.[0]!=='#')nativeSet.call(a,'href',tag(a.href))
 },true);

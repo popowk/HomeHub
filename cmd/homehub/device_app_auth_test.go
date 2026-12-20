@@ -185,6 +185,11 @@ func TestJellyfinBrowserOmitsRefererWithoutBroadeningOtherAuth(t *testing.T) {
 	}{
 		{"POST", "/Users/AuthenticateByName", media, "http://portal.test", "", "", true},
 		{"GET", "/Users/Me", media, "", "", "", true},
+		{"GET", "/Playback/BitrateTest", media, "", "", "", true},
+		{"GET", "/SyncPlay/List", media, "", "", "", true},
+		{"POST", "/SyncPlay/List", media, "http://portal.test", "", "", false},
+		{"GET", "/SyncPlay/Other", media, "", "", "", false},
+		{"GET", "/Playback/BitrateTest", "Bearer other-edge-token", "", "", "", false},
 		{"POST", "/Users/AuthenticateByName", media, "", "", "", false},
 		{"POST", "/Users/AuthenticateByName", media, "null", "", "", false},
 		{"POST", "/Users/AuthenticateByName", media, "http://portal.test", "http://portal.test/p/nas/", "", false},

@@ -60,7 +60,12 @@ func cleanAppPath(p string) bool {
 
 // Deliberately limited to Jellyfin's native Web API, never its static assets,
 // hub routes, arbitrary roots, redirects, or another service's paths.
-func jellyAPI(p string) bool {
+func jellyAPI(method, p string) bool {
+	// Native web client probes. Keep unrelated Playback and SyncPlay
+	// endpoints outside the credential allowlist.
+	if p == "Playback/BitrateTest" || p == "SyncPlay/List" {
+		return method == http.MethodGet
+	}
 	family, _, _ := strings.Cut(strings.ToLower(p), "/")
 	switch family {
 	case "users", "userviews", "useritems", "items", "persons", "library", "displaypreferences",
@@ -149,7 +154,7 @@ func (a *App) scopedAppAuth(r *http.Request, s Service, target *url.URL, base st
 	}
 	expected := a.expectedOrigin(r)
 	p := strings.TrimPrefix(r.URL.Path, base+"/")
-	isJelly := s.ID == "jellyfin" && jellyAPI(p) && jellyAuthorization(values[0])
+	isJelly := s.ID == "jellyfin" && jellyAPI(r.Method, p) && jellyAuthorization(values[0])
 	refs := r.Header.Values("Referer")
 	if expected == "" || len(refs) > 1 {
 		return none
