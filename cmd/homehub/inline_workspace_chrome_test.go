@@ -170,6 +170,10 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 		t.Fatalf("%s = %q, want %q", expr, got, want)
 	}
 	click := func(ws *websocket.Conn, id string) {
+		if id == "" {
+			evaluate(ws, `document.querySelector('#hubHome').click(); 'clicked'`)
+			return
+		}
 		evaluate(ws, `document.querySelector('#tabs button[data-id="`+id+`"]').click(); 'clicked'`)
 	}
 	state := `(()=>{const f=document.querySelector('#workspace iframe');return [location.pathname,document.querySelectorAll('#workspace iframe').length,f?.contentDocument?.getElementById('device')?.textContent??''].join(':')})()`

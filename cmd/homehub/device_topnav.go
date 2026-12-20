@@ -28,6 +28,8 @@ const deviceTopNavJS = `(() => {
 })();`
 
 const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2147483000;isolation:isolate;display:flex;align-items:center;gap:.4rem;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;padding:.28rem .55rem;background:#182334;color:#fff;font:14px system-ui,sans-serif}
+#homehub-device-top-nav .hh-targets{display:flex;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin}
+#homehub-device-top-nav .hh-pages{display:flex;flex:none;border-left:1px solid #536279}
 #homehub-device-top-nav a{display:inline-block;padding:.3rem .55rem;color:#fff;text-decoration:underline}
 #homehub-device-top-nav a[aria-current=page]{background:#31517d;border-radius:.35rem;font-weight:bold}
 #homehub-device-top-nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -180,7 +182,7 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 		b.WriteString(`<template data-homehub-top-nav>`)
 	}
 	fmt.Fprintf(&b, "<link rel=\"stylesheet\" href=\"%s\"><nav id=\"homehub-device-top-nav\" aria-label=\"HomeHub 设备导航\">", html.EscapeString(origin+deviceTopNavCSSPath))
-	fmt.Fprintf(&b, "<a target=\"_self\" href=\"%s\">HomeHub 总览</a>", html.EscapeString(origin+"/hub"))
+	b.WriteString(`<span class="hh-targets">`)
 	for _, entry := range a.services {
 		if !a.wantsTopNav(entry) {
 			continue
@@ -199,7 +201,7 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 	if !found {
 		return nil
 	}
-	b.WriteString("</nav>")
+	fmt.Fprintf(&b, `</span><span class="hh-pages"><a target="_self" href="%s">书签</a><a target="_self" href="%s">HomeHub</a></span></nav>`, html.EscapeString(origin+"/"), html.EscapeString(origin+"/hub"))
 	if guarded {
 		fmt.Fprintf(&b, `</template><script defer src="%s"></script>`, html.EscapeString(origin+deviceTopNavJSPath))
 	}

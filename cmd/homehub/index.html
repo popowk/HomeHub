@@ -4,16 +4,7 @@
 :root{color-scheme:light dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui;height:100dvh;display:flex;flex-direction:column}header,nav,.bar{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}.grow{flex:1}button,a.action{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:9px 12px;cursor:pointer;text-decoration:none;white-space:nowrap;font:inherit}button.active{background:var(--accent);color:var(--bg);border-color:var(--accent)}nav{overflow:auto}.bar{font-size:13px;color:var(--muted)}main{flex:1;min-height:0;position:relative}iframe{width:100%;height:100%;border:0;background:var(--panel)}iframe[hidden]{display:none}.overview{padding:24px;max-width:1000px;margin:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}dialog{width:min(800px,95vw);border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px}textarea{width:100%;min-height:250px;font:13px monospace}dialog p{line-height:1.5;color:var(--muted)}#message{color:var(--accent)}@media(max-width:600px){header,nav,.bar{padding:8px}.bar{flex-wrap:wrap}header small{display:none}}
 .diagpre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);padding:12px;border-radius:8px;max-height:40vh;overflow:auto;font:12px monospace} .diagactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}  [hidden]{display:none!important}
-.service-edit{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.service-edit label{display:grid;gap:5px;font-size:13px;color:var(--muted);min-width:0}.service-edit input,.service-edit select{font:inherit;min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}.service-edit .wide{grid-column:1/-1}.service-edit .diagactions{grid-column:1/-1}.service-edit button{padding:6px 10px}#editor{max-height:88dvh;overflow:auto}#serviceRows{margin:10px 0}
-.service-edit .account{border-block:1px solid var(--line);padding:10px 0;min-width:0}
-.account summary{cursor:pointer;font-size:14px;font-weight:600}
-.account small{float:right;color:var(--muted);font-weight:400}
-.account[data-state=saved] small{color:#148466}
-.account[data-state=changed] small{color:var(--accent)}
-.account p{font-size:12px;margin:8px 0;color:var(--muted)}
-.account .form-grid{margin:10px 0 4px}
-#editor>.diagactions{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 0;z-index:1}
-button:hover{border-color:var(--accent)}@media(max-width:520px){.service-edit{grid-template-columns:1fr}}
+button:hover{border-color:var(--accent)}
 .group-title{grid-column:1/-1;margin:12px 0 0;font-size:14px;color:var(--muted)}.split-view{display:flex;gap:6px}.split-view iframe:not([hidden]){width:50%;flex:1;min-width:0}.split-view #overview{display:none}.split-view iframe[hidden]{display:none}.bar{overflow-wrap:anywhere}nav button{max-width:200px;overflow:hidden;text-overflow:ellipsis} @media(max-width:650px){.split-view{flex-direction:column}.split-view iframe:not([hidden]){width:100%;height:50%;min-height:0}}
 .settings-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.settings-menu button{text-align:left;white-space:normal;padding:14px}.settings-menu small{display:block;margin-top:5px;color:var(--muted);font-weight:400;line-height:1.4}@media(max-width:540px){.settings-menu{grid-template-columns:1fr}}
 .connection-notice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}.connection-notice span{flex:1;min-width:160px}
@@ -21,11 +12,10 @@ button:hover{border-color:var(--accent)}@media(max-width:520px){.service-edit{gr
 /* Unified compact admin UI; native system appearance, no external assets. */
 :root{--bg:#f5f7fa;--panel:#fff;--ink:#17243a;--muted:#627188;--line:#e0e5ed;--accent:#2865d7;--soft:#eef3fb;--good:#157249;--bad:#b83c3c;--warn:#986200}
 @media(prefers-color-scheme:dark){:root{--bg:#10151f;--panel:#192231;--ink:#e9eff8;--muted:#a6b4c8;--line:#354156;--accent:#85adff;--soft:#25344c;--good:#73d6a2;--bad:#ff9c9c;--warn:#f0c16e}}
-body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}#version{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}button,a.action{font-size:13px;line-height:1.35;min-height:34px;padding:7px 11px;border-radius:7px}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.active{background:var(--soft);color:var(--accent);border-color:var(--accent)}#tabs{flex:1;min-width:0;scrollbar-width:thin}#tabs button{flex-shrink:0;border-color:transparent}#tabs button.active{border-color:var(--line)}.bar .grow{display:none}.bar details{position:relative;flex-shrink:0}.bar summary{cursor:pointer;list-style:none;padding:7px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink)}.bar details[open] .more-actions{position:absolute;right:0;top:calc(100% + 6px);z-index:10;display:grid;gap:5px;padding:8px;min-width:160px;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:0 8px 25px #0002}.more-actions button,.more-actions a{text-align:left}.overview{width:100%;max-width:1240px;height:100%;overflow:auto;padding:28px 24px 40px}.overview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.overview h2{font-size:23px;letter-spacing:-.5px;margin:0}.overview-head p{font-size:13px;color:var(--muted);margin:6px 0 0}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:22px 0 14px}.summary-item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel);min-width:0}.summary-item span{display:block;font-size:12px;color:var(--muted)}.summary-item strong{display:block;font-size:25px;font-variant-numeric:tabular-nums;margin:5px 0 0;font-weight:650}.resource-strip{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px;color:var(--muted);font-size:12px;margin:0 0 18px}.cards{grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:12px}.group-title{font-size:12px;font-weight:650;letter-spacing:.05em;margin:10px 0 0}.service-tile{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}.tile-head{display:flex;align-items:center;gap:9px;min-width:0}.tile-icon{display:grid;place-items:center;width:34px;height:34px;background:var(--soft);border-radius:8px;flex-shrink:0;font-size:17px}.tile-name{min-width:0;flex:1;font-weight:650;font-size:15px;overflow-wrap:anywhere}.tile-address,.tile-metrics{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.tile-state{font-size:12px;color:var(--muted);line-height:1.5}.tile-state[data-state=reachable]{color:var(--good)}.tile-state[data-state=unreachable],.tile-state[data-state=degraded]{color:var(--bad)}.tile-state[data-state=restricted]{color:var(--warn)}.tile-pilot-hint{margin:0;color:var(--warn);font-size:12px;line-height:1.45;overflow-wrap:anywhere}.tile-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}.tile-actions button,.tile-actions a{flex:1;text-align:center}.tile-actions .open-device{background:var(--soft);color:var(--accent)}.empty-state{grid-column:1/-1;color:var(--muted);padding:22px;border:1px dashed var(--line);border-radius:10px;text-align:center}dialog{padding:22px;width:min(760px,calc(100vw - 28px));max-height:90dvh;overflow:auto;box-shadow:0 16px 60px #0003}dialog::backdrop{background:#0d152780}dialog h2{font-size:20px;letter-spacing:-.3px;margin:0 0 12px}dialog p{font-size:13px}dialog input:not([type=checkbox]),dialog select,dialog textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px;max-width:100%;min-width:0}dialog label{font-size:13px}dialog input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}.settings-menu button{border-radius:10px;min-height:78px;background:var(--panel)}.settings-menu strong{font-size:14px}.service-edit{padding:14px;background:var(--bg)}#logsDialog{width:min(1100px,calc(100vw - 24px))}.log-toolbar,.log-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.log-toolbar .grow{min-width:0}.log-toggle{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:7px}.log-filters input{flex:1;min-width:130px}.log-table-wrap{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:8px}.log-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}.log-table th{position:sticky;top:0;background:var(--soft);color:var(--muted);font-weight:600;white-space:nowrap}.log-table th,.log-table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.log-table td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}.log-table tr[data-level=error] td:nth-child(4){color:var(--bad);font-weight:650}.log-table tr[data-level=warn] td:nth-child(4){color:var(--warn)}#logsState{margin:8px 0}.log-detail{min-width:150px}#logsData{margin:0}.connection-notice{border-left:3px solid var(--warn)}#statusSummary{font-size:12px;color:var(--muted);margin:10px 0}
+body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}#version{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}button,a.action{font-size:13px;line-height:1.35;min-height:34px;padding:7px 11px;border-radius:7px}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.active{background:var(--soft);color:var(--accent);border-color:var(--accent)}#tabs{flex:1;min-width:0;scrollbar-width:thin}#tabs button{flex-shrink:0;border-color:transparent}#tabs button.active{border-color:var(--line)}.bar .grow{display:none}.bar details{position:relative;flex-shrink:0}.bar summary{cursor:pointer;list-style:none;padding:7px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink)}.bar details[open] .more-actions{position:absolute;right:0;top:calc(100% + 6px);z-index:10;display:grid;gap:5px;padding:8px;min-width:160px;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:0 8px 25px #0002}.more-actions button,.more-actions a{text-align:left}.overview{width:100%;max-width:1240px;height:100%;overflow:auto;padding:28px 24px 40px}.overview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.overview h2{font-size:23px;letter-spacing:-.5px;margin:0}.overview-head p{font-size:13px;color:var(--muted);margin:6px 0 0}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:22px 0 14px}.summary-item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel);min-width:0}.summary-item span{display:block;font-size:12px;color:var(--muted)}.summary-item strong{display:block;font-size:25px;font-variant-numeric:tabular-nums;margin:5px 0 0;font-weight:650}.resource-strip{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px;color:var(--muted);font-size:12px;margin:0 0 18px}.cards{grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:12px}.group-title{font-size:12px;font-weight:650;letter-spacing:.05em;margin:10px 0 0}.service-tile{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}.tile-head{display:flex;align-items:center;gap:9px;min-width:0}.tile-icon{display:grid;place-items:center;width:34px;height:34px;background:var(--soft);border-radius:8px;flex-shrink:0;font-size:17px}.tile-name{min-width:0;flex:1;font-weight:650;font-size:15px;overflow-wrap:anywhere}.tile-address,.tile-metrics{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.tile-state{font-size:12px;color:var(--muted);line-height:1.5}.tile-state[data-state=reachable]{color:var(--good)}.tile-state[data-state=unreachable],.tile-state[data-state=degraded]{color:var(--bad)}.tile-state[data-state=restricted]{color:var(--warn)}.tile-pilot-hint{margin:0;color:var(--warn);font-size:12px;line-height:1.45;overflow-wrap:anywhere}.tile-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}.tile-actions button,.tile-actions a{flex:1;text-align:center}.tile-actions .open-device{background:var(--soft);color:var(--accent)}.empty-state{grid-column:1/-1;color:var(--muted);padding:22px;border:1px dashed var(--line);border-radius:10px;text-align:center}dialog{padding:22px;width:min(760px,calc(100vw - 28px));max-height:90dvh;overflow:auto;box-shadow:0 16px 60px #0003}dialog::backdrop{background:#0d152780}dialog h2{font-size:20px;letter-spacing:-.3px;margin:0 0 12px}dialog p{font-size:13px}dialog input:not([type=checkbox]),dialog select,dialog textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px;max-width:100%;min-width:0}dialog label{font-size:13px}dialog input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}.settings-menu button{border-radius:10px;min-height:78px;background:var(--panel)}.settings-menu strong{font-size:14px}#logsDialog{width:min(1100px,calc(100vw - 24px))}.log-toolbar,.log-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.log-toolbar .grow{min-width:0}.log-toggle{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:7px}.log-filters input{flex:1;min-width:130px}.log-table-wrap{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:8px}.log-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}.log-table th{position:sticky;top:0;background:var(--soft);color:var(--muted);font-weight:600;white-space:nowrap}.log-table th,.log-table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.log-table td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}.log-table tr[data-level=error] td:nth-child(4){color:var(--bad);font-weight:650}.log-table tr[data-level=warn] td:nth-child(4){color:var(--warn)}#logsState{margin:8px 0}.log-detail{min-width:150px}#logsData{margin:0}.connection-notice{border-left:3px solid var(--warn)}#statusSummary{font-size:12px;color:var(--muted);margin:10px 0}
 @media(max-width:700px){header,nav,.bar{padding:8px 10px}.overview{padding:18px 12px 30px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.summary-item{padding:10px}.summary-item strong{font-size:22px}.cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:9px}.log-table-wrap{max-height:45vh}.log-filters select{max-width:100%}.log-table{min-width:660px}dialog{padding:15px}}
 /* Compact labels, optional help, less empty space. */
-.help{margin:12px 0;color:var(--muted);font-size:12px}.help summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}.help p{font-size:12px;margin:6px 0 10px}.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings-menu button{min-height:48px;padding:12px}.settings-menu button strong{font-weight:550}.overview{padding-top:20px}.summary-grid{margin-top:16px}.tile-metrics:empty{display:none}.service-tile{gap:8px}.service-edit{margin:8px 0}.service-edit .diagactions{justify-content:flex-end}dialog [role=status]:empty{display:none}#updateResult:empty,#notifySummary:empty{display:none}.log-filters{margin:8px 0}.log-toolbar{margin:8px 0}#diagData{max-height:46vh}.bar.is-overview{display:none}.diagactions button[id$="Save"],#save,#applyUpdate{background:var(--soft);color:var(--accent)}@media(max-width:540px){.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-menu button{white-space:normal;min-height:44px}}
-.service-edit details>label{margin:8px 0}.service-edit label[hidden]{display:none}.service-edit .nav-status{font-size:12px;color:var(--muted);line-height:1.5}
+.help{margin:12px 0;color:var(--muted);font-size:12px}.help summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}.help p{font-size:12px;margin:6px 0 10px}.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings-menu button{min-height:48px;padding:12px}.settings-menu button strong{font-weight:550}.overview{padding-top:20px}.summary-grid{margin-top:16px}.tile-metrics:empty{display:none}.service-tile{gap:8px}dialog [role=status]:empty{display:none}#updateResult:empty,#notifySummary:empty{display:none}.log-filters{margin:8px 0}.log-toolbar{margin:8px 0}#diagData{max-height:46vh}.bar.is-overview{display:none}.diagactions button[id$="Save"],#save,#applyUpdate{background:var(--soft);color:var(--accent)}@media(max-width:540px){.settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-menu button{white-space:normal;min-height:44px}}
 #devicePinDialog{width:min(490px,94vw)}#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}#pinDevice{overflow-wrap:anywhere}#pinMessage{color:var(--bad)}
 #lanHTTPSettings{width:min(460px,94vw)}#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}#lanHTTPSettings p{line-height:1.55}#appLANHint,#appLANCode{color:var(--muted)}#appLANCode{font-size:12px;overflow-wrap:anywhere}.tile-actions .setup-proxy{flex-basis:100%}
 .settings-section{border-top:1px solid var(--line);margin:12px 0 0;padding:4px 0}.settings-section>summary{cursor:pointer;font-weight:600;padding:10px 2px;color:var(--ink)}.settings-section>p:empty{display:none}.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.password-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.password-fields label{display:grid;gap:5px;color:var(--ink)}.password-fields input{width:100%}.password-fields .wide{grid-column:1/-1}#changePassword{background:var(--soft);color:var(--accent)}.settings-foot{display:flex;justify-content:flex-end;margin-bottom:0}@media(max-width:540px){.password-fields{grid-template-columns:1fr}}
@@ -34,14 +24,23 @@ header #tabs,header .bar{border:none;gap:3px;padding:0}
 header #tabs{flex-shrink:1}
 header button,header a.action{min-height:32px;padding:6px 9px}
 header .bar summary{padding:6px 9px}
+@media(max-width:600px){#devicePicker span{display:none}.bar details[open] .more-actions{right:-80px}}
+.page-switch{display:flex;align-items:center;gap:2px;flex:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px}
+header .page-switch>*{border:0;display:grid;place-items:center;min-height:28px;border-radius:7px;padding:0 12px;font:550 13px system-ui;white-space:nowrap;background:transparent;color:var(--muted);text-decoration:none}
+header .page-switch>[aria-current]{color:var(--accent);background:var(--panel);box-shadow:0 1px 4px #193c701c}
+header .page-switch>*:hover{color:var(--accent)}
+header #openSettings{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;background:transparent;border:0;color:var(--muted)}
+header #openSettings:hover{color:var(--accent);background:var(--soft)}
+@media(max-width:600px){header .page-switch>*{font-size:12px;padding:0 7px}header #openSettings{width:28px}}
+
 #bookEditor{max-height:90dvh;overflow:auto}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
 .form-grid label{display:grid;gap:4px;min-width:0;font-size:13px}
 .form-grid .wide{grid-column:1/-1}
-.form-grid input,.form-grid select,#filterBook{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;background:var(--bg);color:var(--ink);font:inherit}
+.form-grid input,.form-grid select,#filterBook,#filterDevices{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;background:var(--bg);color:var(--ink);font:inherit}
 #bookEditor p{font-size:13px;color:var(--muted)}
 @media(max-width:600px){header{padding:5px;gap:4px}header button,header a.action{padding:6px}header #reload{display:none}.form-grid{grid-template-columns:1fr}}
-#settingsMenu{padding:0;width:min(1120px,96vw);height:min(820px,94dvh);max-height:94dvh;border:0;border-radius:18px;overflow:hidden}
+#settingsMenu{padding:0;width:min(1216px,96vw);height:min(890px,94dvh);box-shadow:0 18px 70px #0c1d3f38;max-height:94dvh;border:0;border-radius:18px;overflow:hidden}
 .admin-shell{display:grid;grid-template-columns:206px minmax(0,1fr);height:100%;background:var(--bg);color:var(--ink)}
 .admin-rail{padding:24px 14px;background:#141e34;color:white;overflow:auto}
 .admin-rail h2{padding-left:10px;font-size:20px;color:white}.admin-rail #version{color:#a8b7d1}
@@ -54,7 +53,7 @@ header .bar summary{padding:6px 9px}
 .admin-page{padding:24px 28px;overflow:auto;min-width:0}
 .admin-head,.admin-tools,.catalogRow{display:flex;align-items:center;gap:10px}
 .admin-head{justify-content:space-between;margin-bottom:16px}.admin-head h2{margin:0;font-size:19px}
-.admin-tools #filterBook{flex:1;background:var(--panel);padding:10px 12px}
+.admin-tools #filterBook,#filterDevices{flex:1;background:var(--panel);padding:10px 12px}
 #bookCount,.rowURL,.badge,#groupScope,#groupStatus{font-size:12px;color:var(--muted)}
 #bookList{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:14px 0 24px;overflow:hidden}
 #bookList>p{padding:0 14px}
@@ -68,20 +67,16 @@ header .bar summary{padding:6px 9px}
 dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #bookEditor .form-grid,#groupEditor .form-grid{gap:16px}
 .danger{color:#cb3a4a}#saveBook,#saveGroup{padding-inline:24px;background:#355ed4;color:white}
-#tabs{flex:1;min-width:0;overflow:hidden}#tabs button{flex:none;max-width:min(166px,33vw)}#tabs button:nth-child(2):last-child{flex-shrink:1}#devicePicker{flex:none}
+#tabs{flex:1;min-width:0;overflow:hidden}#tabs button{flex:none;max-width:min(166px,33vw)}#devicePicker{flex:none}
 #deviceChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;margin-top:12px}
 #deviceChoices button{overflow:hidden;text-overflow:ellipsis;text-align:left}
 #deviceQuery{width:100%;border:1px solid var(--line);background:var(--bg);padding:10px;color:inherit;border-radius:8px}
 #directLinks:empty{display:none}.direct-site{padding:15px;display:grid;gap:6px;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.direct-site span{font-size:12px;color:var(--muted)}.direct-site:hover{border-color:var(--accent)}
 @media(max-width:720px){
- .admin-shell{display:block;overflow:auto}.admin-rail{padding:12px}.admin-rail h2,.admin-rail>p{display:none}
- .admin-rail .settings-menu{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.admin-rail button,.admin-rail .settings-foot button{padding:8px 4px;text-align:center;font-size:12px}
- .admin-rail .settings-foot{margin:4px 0 0;padding:0}.admin-page{overflow:visible;padding:12px}
  .catalogRow{padding:7px 4px;gap:3px}.catalogRow button{padding:5px;font-size:12px}.childRow{padding-left:14px}.badge{font-size:10px;padding:3px}
  #bookCount{font-size:11px}#bookEditor,#groupEditor{padding:16px}
 }
 /* One persistent navigation rail, content header and scrolling surface. */
-#settingsMenu{width:min(1216px,96vw);height:min(890px,94dvh);box-shadow:0 18px 70px #0c1d3f38}
 .admin-page{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .admin-page>.admin-head{flex:none;margin:0;padding:16px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
 .admin-body{min-height:0;flex:1;overflow:auto;padding:20px 24px;overscroll-behavior:contain;scrollbar-gutter:stable}
@@ -93,7 +88,71 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #adminPanels>dialog{position:static;inset:auto;max-height:none;width:100%;max-width:none;margin:0;padding:18px;background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:14px;overflow:visible}
 #adminPanels>dialog>h2{display:none}
 #adminPanels>dialog>p{overflow-wrap:anywhere;line-height:1.65;color:var(--muted)}
-#adminPanels .service-edit{background:var(--bg);padding:16px;gap:12px;margin:0 0 14px}
+#adminPanels>#editor{border:0;background:transparent;padding:0}
+.device-tools{display:flex;align-items:center;gap:8px}
+.device-tools input{flex:1;width:0;min-width:0}
+.device-tools #save{padding-inline:18px}
+#deviceTools{position:sticky;top:-20px;padding:12px 0;z-index:2;background:var(--bg);margin-top:-12px}
+#message:empty{display:none}
+#message{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
+#serviceRows{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+#serviceRows:empty{display:none}
+.service-edit{scroll-margin-block:70px 12px}
+.service-edit+.service-edit{border-top:1px solid var(--line)}
+.service-edit>summary{list-style:none;display:flex;gap:16px;align-items:center;cursor:pointer;padding:9px 16px 9px 10px;min-height:56px}
+.service-edit>summary::-webkit-details-marker{display:none}
+.service-edit:first-child>summary{border-radius:12px 12px 0 0}
+.service-edit:last-child:not([open])>summary{border-radius:0 0 12px 12px}
+.service-edit>summary:hover,.service-edit[open]>summary{background:var(--soft)}
+.service-edit.drop-target>summary{box-shadow:inset 0 2px var(--accent)}
+.grip{cursor:grab;display:grid;place-items:center;width:20px;height:32px;font-size:20px;color:var(--muted);user-select:none}
+.device-name{flex:1;min-width:0;display:grid;gap:3px}
+.device-name b,.device-name span,.device-group{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.device-name b{font-weight:600}
+.device-name span,.device-group,.device-mode,.account small{font-size:12px;color:var(--muted)}
+.device-group{width:18%}
+.device-mode{padding:4px 9px;border-radius:6px;background:var(--bg)}
+.device-mode[data-mode=adapt]{color:var(--accent);background:var(--soft)}
+.device-mode[data-mode=direct]{color:var(--good)}
+.edit-mark{font-size:13px;color:var(--accent)}
+.edit-mark::before{content:'编辑'}
+[open]>summary .edit-mark::before{content:'收起'}
+.service-fields{padding:16px 20px 14px}
+.service-fields .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;align-items:start}
+.service-fields .address{grid-column:span 2}
+.service-fields label{color:var(--muted);font-size:12px}
+.service-fields input,.service-fields select{font-size:14px;width:100%}
+.service-fields .nav-status{font-size:12px;line-height:1.4;color:var(--warn)}
+.service-fields [data-field=setup-proxy],.service-fields [data-field=device-pin]{align-self:end}
+.service-fields .diagactions{margin-top:12px;gap:6px}
+.service-fields button{min-height:30px;padding:5px 10px}
+.service-fields .danger,#cancel{border-color:transparent;background:transparent}
+.service-fields .danger:hover{border-color:var(--line)}
+.account{border-block:1px solid var(--line);margin-top:14px;padding:10px 0;font-size:13px}
+.account summary,#deviceBackup summary{cursor:pointer}
+.account small{margin-left:10px;font-weight:400}
+.account[data-state=saved] small{color:var(--good)}
+.account[data-state=changed] small{color:var(--accent)}
+.account p,#deviceBackup{font-size:12px;color:var(--muted);margin:10px 0 0}
+.account .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+#deviceBackup{padding:6px}
+#deviceBackup textarea{display:block;margin:12px 0}
+#deviceEmpty{text-align:center;padding:32px 12px;color:var(--muted)}
+@media(max-width:760px){
+ #deviceTools{top:-12px}
+ .device-tools{gap:5px}
+ .device-tools button,.device-tools #save{padding:7px 9px}
+ .service-edit>summary{gap:8px;padding:9px 10px 9px 6px}
+ .service-fields{padding:12px}
+ .service-fields .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ .device-group{display:none}
+ .device-mode{padding:4px 6px}
+ .device-tools button,.device-tools #save{padding:7px 6px;font-size:12px}
+ .account .form-grid{grid-template-columns:1fr}
+}
+
 #settingsMenu :is(input:not([type=checkbox]),textarea,select){background:var(--panel);max-width:100%;border:1px solid var(--line);padding:9px 10px;border-radius:8px;color:var(--ink)}
 #settingsMenu .settings-section{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:6px 16px}
 #adminPanels:has(#dnsView[open]),#adminPanels>#dnsView[open]{height:100%;padding:0}
@@ -106,17 +165,16 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  .admin-rail{display:flex;align-items:center;flex:none;gap:5px;overflow-x:auto;padding:8px;scrollbar-width:thin}
  .admin-rail h2,.admin-rail>p{display:none}
  .admin-rail .settings-menu,.admin-rail .settings-foot{display:contents}
- .admin-rail button,.admin-rail .settings-foot button{flex:none;width:auto;white-space:nowrap;min-height:34px;padding:7px 12px}
+ .admin-rail button,.admin-rail .settings-foot button{flex:none;width:auto;white-space:nowrap;min-height:34px;padding:7px 12px;font-size:12px}
  .admin-page{min-height:0;flex:1;overflow:hidden}
  .admin-body{padding:12px;scrollbar-gutter:auto}
  .admin-page>.admin-head{padding:10px 14px}
  .admin-head h2{font-size:17px}
  #adminPanels>dialog{padding:12px}
- #adminPanels .service-edit{grid-template-columns:minmax(0,1fr);padding:12px}
  .catalog-actions{gap:6px}.catalog-actions button{flex:1;padding:7px 5px}
 }
 </style></head><body>
-<header><a class="action" href="/">书签</a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备">更多设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>更多 ▾</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><button id="openSettings" disabled>设置</button></header>
+<header><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">书签</a><button type="button" id="hubHome" aria-current="page">HomeHub</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <main id="workspace"><section id="overview" class="overview"><div class="overview-head"><div><h2>设备总览</h2></div></div><p id="proxyPolicy" hidden>共享路径代理已关闭。</p><details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details><div class="summary-grid"><div class="summary-item"><span>全部设备</span><strong id="countAll">—</strong></div><div class="summary-item"><span>可连接</span><strong id="countOnline">—</strong></div><div class="summary-item"><span>异常 / 受限</span><strong id="countIssue">—</strong></div><div class="summary-item"><span>未检测 / 已关闭</span><strong id="countUnknown">—</strong></div></div><p id="resourceSummary" class="resource-strip">读取 HomeHub 资源状态…</p><p id="statusSummary" role="status" hidden></p><div class="cards" id="directLinks"></div><div class="cards" id="cards"></div></section></main>
 <dialog id="settingsMenu" aria-labelledby="settingsTitle">
@@ -138,7 +196,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
-<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="newGroup">＋ 添加分类</button><button id="newDirect">＋ 直连分类</button></div>
+<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="newGroup">＋ 添加分类</button></div>
 <div class="admin-tools"><input type="search" aria-label="筛选书签" id="filterBook" placeholder="查找网站、域名或分类"><span id="bookCount"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
@@ -187,11 +245,11 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <form id="bookForm">
 <div class="form-grid">
 <label class="wide">网址<input type="url" id="bookURL" placeholder="https://example.com" required maxlength="4096"></label>
-<label class="wide">标题<input id="bookTitle" placeholder="自动获取，也可以手动填写" maxlength="240" required></label>
+<label class="wide">标题<input id="bookTitle" placeholder="自动识别或手动填写" maxlength="240" required></label>
 <label>分类<select id="bookGroup" required></select></label>
 <label>显示范围<select id="bookAudience"></select></label>
 <label class="wide">关键词<input id="bookTags" maxlength="120" placeholder="多个关键词用空格分隔"></label>
-<label class="wide">描述<input id="bookDescription" maxlength="240" placeholder="可选，显示在标题下方"></label>
+<label class="wide">描述<input id="bookDescription" maxlength="240" placeholder="选填"></label>
 </div>
 <p id="bookScope"></p>
 <p id="bookStatus" role="status"></p>
@@ -208,8 +266,14 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="diagactions"><button type="button" class="danger" id="removeGroup">删除分类</button><span class="grow"></span><button class="active" id="saveGroup">保存</button></div></form>
 </dialog>
 <dialog id="allDevices"><div class="admin-head"><h2>全部设备</h2><button id="closeDevices">关闭</button></div><input type="search" id="deviceQuery" placeholder="搜索设备、分组或地址" aria-label="搜索设备"><div id="deviceChoices"></div></dialog>
-<dialog id="editor"><h2>设备管理</h2><div id="serviceRows"></div><div class="diagactions"><button id="addService" type="button">＋ 添加服务</button><button id="save">保存</button><button id="cancel">取消</button></div><p id="message" role="status"></p><details><summary>导入、导出与备份</summary><textarea id="config" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
-<dialog id="backupDialog"><h2>历史配置备份</h2><p>最近5份备份。载入后保存生效；含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
+<dialog id="editor">
+<div id="deviceTools"><div class="device-tools">
+<input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
+<button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button id="save">保存</button>
+</div><p id="message" role="status"></p></div>
+<div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
+<details id="deviceBackup"><summary>导入、导出与备份</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<dialog id="backupDialog"><h2>历史配置备份</h2><p>载入后需保存。备份含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
@@ -236,11 +300,11 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  <details id="notifyDetails" class="settings-section"><summary>通知渠道</summary><p id="notifySummary" role="status"></p><button id="testNotify" hidden>发送测试通知</button></details>
  <p id="runtimeMessage" role="status"></p><div class="diagactions"><button id="runtimeSave">保存监控设置</button><button id="runtimeClose">关闭</button></div>
 </dialog>
-<dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><button id="logsClear">清理日志</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部服务</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
+<dialog id="logsDialog"><h2>详细日志</h2><div class="log-toolbar"><label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label><span class="grow"></span><button id="logsRefresh">刷新</button><button id="logsClear">清理日志</button><a class="action" href="/api/diagnostics.zip" download>导出 ZIP</a><button id="logsClose">关闭</button></div><p id="logsState" role="status"></p><div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div><details class="help"><summary>采集说明</summary><p>开启后重现故障。跨域 iframe 错误需通过浏览器 Console / Network 获取；load 不代表成功。分享前请脱敏。</p></details></dialog>
 <dialog id="diag"><h2>诊断与更新</h2><div class="diagactions"><a class="action" href="/api/diagnostics.zip" download>下载诊断包</a><button id="diagRefresh">刷新数据</button><button id="networkSettings">下载加速设置</button><button id="checkUpdate">检查新版本</button><button id="applyUpdate" hidden>立即更新</button><button id="diagClose">关闭</button></div><p id="updateResult"></p><p id="updateStage" role="status"></p><details class="help"><summary>运行详情</summary><pre id="diagData" class="diagpre"></pre></details><details class="help"><summary>导出说明</summary><p>诊断已过滤密码、Cookie、请求正文和内网地址，但服务 ID 可能识别设备，分享前请检查。</p></details></dialog>
 <dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
-<dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址后在远程浏览器粘贴。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
+<dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
 <script>
 const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map(),lanEntry=false,loopbackLANSetup=false,secondary='',releaseBackground=false,sharedProxyDisabled=false,adaptiveProxyStatus='unknown',deviceMetricsMap={};
@@ -460,9 +524,9 @@ function select(id){
  $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
  $('external').hidden=!s;if(s)$('external').href=address(s);directLink($('directExternal'),s);
  $('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
- $('moreMenu').open=false;for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
+ $('moreMenu').open=false;fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
-function button(s){const b=document.createElement('button');b.textContent=s.id?serviceIcon(s)+' '+s.name:s.name;b.dataset.id=s.id;const block=adaptiveLaunchBlock(s);if(block)b.title=block;if(localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=()=>select(s.id);return b}
+function button(s){const b=document.createElement('button');b.textContent=serviceIcon(s)+' '+s.name;b.dataset.id=s.id;const block=adaptiveLaunchBlock(s);if(block)b.title=block;if(localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=()=>select(s.id);return b}
 function render(){
  const adaptive=services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
@@ -470,9 +534,9 @@ function render(){
  $('adaptiveSummary').textContent=block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理';
  $('adaptiveAdvice').textContent=adaptiveSetupAdvice(adaptiveProxyStatus);
  secondary='';for(const f of frames.values())f.remove();frames.clear();
- $('tabs').replaceChildren(button({id:'',name:'HomeHub'}));$('cards').replaceChildren();
+ $('tabs').replaceChildren();$('cards').replaceChildren();
  const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
- fitTabs();loadDirectLinks();
+ loadDirectLinks();
  for(const [group,items] of groups){
   const h=document.createElement('h3');h.className='group-title';h.textContent=group+' · '+items.length;$('cards').append(h);
   for(const s of items){
@@ -618,55 +682,111 @@ async function changeDeviceCertificate(){
   }
   $('devicePinDialog').close();
   statusMap.delete(saved.id);paintStatus();
-  if(draftRow){editRows();$('message').textContent='已恢复默认验证'}
+  if(draftRow){editRows(draftRow);$('message').textContent='已恢复默认验证'}
   else testDevice(saved.id)
  }catch(e){$('pinMessage').textContent=e.message}
  finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
 }
 $('pinRemove').onclick=changeDeviceCertificate;
-function editRows(){
- const root=$('serviceRows');root.replaceChildren();
- draft.forEach((s,i)=>{
-  const card=document.createElement('div');card.className='service-edit';
-  const advanced=document.createElement('details');advanced.className='wide help';advanced.append(document.createElement('summary'));advanced.firstElementChild.textContent='高级选项';
-  for(const key of ['name','url','id','mode','group']){
-   const label=document.createElement('label');label.textContent=labels[key];if(key==='url'||key==='mode')label.className='wide';
-   const field=document.createElement(key==='mode'?'select':'input');field.dataset.field=key;
-   if(key==='mode'){for(const [v,n] of accessModes){const o=document.createElement('option');o.value=v;o.textContent=n;field.append(o)}}
-   else{field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:key==='group'?60:2048;field.placeholder=key==='url'?'http://192.168.2.10:8080':''}
-   // Old proxy variants appear as one option, but keep their wire format on unrelated edits.
-   field.value=key==='mode'?editorMode(s.mode):s[key]||'';
-   field.oninput=()=>s[key]=field.value;label.append(field);(['name','url'].includes(key)?card:advanced).append(label)
-  }
-  card.append(advanced);addTopNavSetting(advanced,s);
-  const handle=document.createElement('button');handle.type='button';handle.textContent='⠿ 拖动排序';handle.draggable=true;handle.className='wide';handle.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move'};card.append(handle);
-  card.ondragover=e=>{if(e.dataTransfer.types.includes('text/plain')){e.preventDefault();e.dataTransfer.dropEffect='move'}};card.ondrop=e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');if(!/^\d+$/.test(raw))return;const from=Number(raw);if(!Number.isInteger(from)||from<0||from>=draft.length||from===i)return;const [entry]=draft.splice(from,1);draft.splice(i,0,entry);editRows()};
-  const actions=document.createElement('div');actions.className='diagactions';
-  addPinControl(card,advanced,s);addAccount(card,s);
-  for(const [label,disabled,fn] of [['↑ 上移',i===0,()=>{[draft[i-1],draft[i]]=[draft[i],draft[i-1]]}],['↓ 下移',i===draft.length-1,()=>{[draft[i+1],draft[i]]=[draft[i],draft[i+1]]}],['删除',false,()=>draft.splice(i,1)]]){
-   const b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=()=>{fn();editRows()};actions.append(b)
-  }
-  card.append(actions);root.append(card)
- });
- $('addService').disabled=draft.length>=64
+function matchesDevice(s,q){
+ return [s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q)
 }
-$('menuServices').onclick=()=>{openDeviceEditor()};
-const openDeviceEditor=()=>{if(currentPane===$('editor'))return;draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);$('message').textContent='';editRows();adminPage('menuServices')};
-$('addService').onclick=()=>{if(draft.length>=64)return;let i=1;while(draft.some(s=>s.id==='service-'+i))i++;draft.push({id:'service-'+i,name:'新服务',url:'',mode:'auto'});editRows()};
+function filterDevices(){
+ const q=$('filterDevices').value.trim().toLowerCase();
+ const rows=$('serviceRows');
+ for(const [i,card] of [...rows.children].entries())card.hidden=!matchesDevice(draft[i],q);
+ const any=!!rows.querySelector('.service-edit:not([hidden])');
+ rows.hidden=!any;$('deviceEmpty').hidden=any;
+ $('deviceEmpty').textContent=q?'没有匹配的设备':'暂无设备'
+}
+$('filterDevices').oninput=filterDevices;
+function revealDevice(i){
+ $('filterDevices').value='';filterDevices();
+ const row=$('serviceRows').children[i];row.open=true;row.scrollIntoView({block:'nearest'});return row
+}
+function editRows(expand=null){
+ const root=$('serviceRows');root.replaceChildren();
+ const dragType='application/x-homehub-row';
+ function move(from,to){
+  if(!draft[from]||from===to)return;
+  const expanded=root.children[from].open,entry=draft.splice(from,1)[0];
+  draft.splice(to,0,entry);editRows(expanded?entry:null)
+ }
+ draft.forEach((s,i)=>{
+  const card=adminNode('details','','service-edit'),summary=adminNode('summary','');
+  card.setAttribute('name','device');
+  const grip=adminNode('span','⠿','grip'),name=adminNode('span','','device-name');
+  grip.title='拖动排序';grip.draggable=true;grip.setAttribute('aria-hidden','true');
+  grip.ondragstart=e=>{e.dataTransfer.setData(dragType,String(i));e.dataTransfer.effectAllowed='move'};
+  card.ondragover=e=>{
+   if(!e.dataTransfer.types.includes(dragType))return;
+   e.preventDefault();e.dataTransfer.dropEffect='move';card.classList.add('drop-target')
+  };
+  card.ondragleave=e=>{if(!card.contains(e.relatedTarget))card.classList.remove('drop-target')};
+  card.ondrop=e=>{
+   const raw=e.dataTransfer.getData(dragType);card.classList.remove('drop-target');
+   if(!raw)return;e.preventDefault();move(Number(raw),i)
+  };
+  const title=adminNode('b',''),url=adminNode('span',''),group=adminNode('span','','device-group'),mode=adminNode('span','','device-mode');
+  function refresh(){
+   title.textContent=s.name.trim()||'新设备';url.textContent=url.title=s.url.trim();
+   group.textContent=group.title=s.group||'';mode.textContent=modeName(s.mode);mode.dataset.mode=editorMode(s.mode)
+  }
+  refresh();name.append(title,url);summary.append(grip,name,group,mode,adminNode('span','','edit-mark'));
+  const body=adminNode('div','','service-fields'),grid=adminNode('div','','form-grid');
+  body.append(grid);card.append(summary,body);
+  for(const key of ['name','group','mode','url','id']){
+   const label=adminNode('label',labels[key],key==='url'?'address':'');
+   const field=document.createElement(key==='mode'?'select':'input');field.dataset.field=key;
+   if(key==='mode'){for(const [v,n] of accessModes)field.add(new Option(n,v))}
+   else{
+    field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:key==='group'?60:2048;
+    field.placeholder=key==='url'?'http://192.168.2.10:8080':key==='group'?'选填':''
+   }
+   // Keep legacy wire modes until the user changes the selection.
+   field.value=key==='mode'?editorMode(s.mode):s[key]||'';
+   field.oninput=()=>{s[key]=field.value;refresh()};label.append(field);grid.append(label)
+  }
+  addTopNavSetting(grid,s);addPinControl(card,grid,s);addAccount(body,s);
+  const actions=adminNode('div','','diagactions');
+  const up=adminAction('↑ 上移',()=>move(i,i-1)),down=adminAction('↓ 下移',()=>move(i,i+1));
+  up.disabled=i===0;down.disabled=i===draft.length-1;
+  actions.append(up,down,adminNode('span','','grow'),adminAction('删除',()=>{draft.splice(i,1);editRows()},'danger'));
+  body.append(actions);root.append(card)
+ });
+ $('addService').disabled=draft.length>=64;
+ if(expand)return revealDevice(draft.indexOf(expand));
+ $('filterDevices').value='';filterDevices()
+}
+$('menuServices').onclick=()=>{
+ if(currentPane===$('editor'))return;
+ draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
+ $('message').textContent='';$('deviceBackup').open=false;editRows();adminPage('menuServices')
+};
+$('addService').onclick=()=>{
+ if(draft.length>=64)return;
+ let i=1;while(draft.some(s=>s.id==='service-'+i))i++;
+ const s={id:'service-'+i,name:'',url:'',mode:'auto'};draft.push(s);
+ editRows(s).querySelector('[data-field=name]').focus()
+};
 $('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
-$('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='历史配置已载入，请检查后保存。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
+$('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='已载入备份，保存后生效。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
 $('backupClose').onclick=()=>$('backupDialog').close();
-$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入到编辑区，保存后生效'}catch(e){$('message').textContent=e.message}};
+$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{
  const b=$('save'),msg=$('message');
  const configRows=list=>list.map(s=>({id:s.id.trim(),name:s.name.trim(),url:s.url.trim(),mode:s.mode,group:(s.group||'').trim(),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})}));
  const rows=configRows(draft),pending=[];
  for(const [i,s] of draft.entries()){
+  for(const key of ['name','url','id']){
+   if(rows[i][key])continue;
+   msg.textContent='请填写'+labels[key];revealDevice(i).querySelector('[data-field='+key+']').focus();return
+  }
   const change=accountEdits.get(s);
   if(!change)continue;
   if(!change.remove&&(!change.user.trim()||!change.password)){
-   const panel=$('serviceRows').children[i].querySelector('.account');panel.open=true;
+   const panel=revealDevice(i).querySelector('.account');panel.open=true;
    panel.querySelector(change.user.trim()?'input[type=password]':'input[type=text]').focus();
    msg.textContent=rows[i].name+'：请同时填写设备账号和密码，或全部留空。';return
   }
@@ -695,7 +815,7 @@ $('save').onclick=async()=>{
  }
 };
 $('split').onclick=()=>{if(secondary){secondary='';select(active);return}const root=$('splitChoices');root.replaceChildren();for(const s of services.filter(x=>x.id!==active&&legacyFrame(x)&&canFrame(x))){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>{secondary=s.id;$('splitDialog').close();select(active)};root.append(b)}$('splitDialog').showModal()};$('splitClose').onclick=()=>$('splitDialog').close();
-$('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('启用后切换服务时会关闭后台网页，未保存的设备操作可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
+$('autoClose').onclick=()=>{if(!releaseBackground&&!confirm('切换时将关闭后台页面，未保存的内容可能丢失。继续？'))return;releaseBackground=!releaseBackground;$('autoClose').textContent=releaseBackground?'后台释放':'后台保留';select(active)};
 $('closeBackground').onclick=()=>{for(const [k,f] of frames){if(k!==active&&k!==secondary){f.remove();frames.delete(k)}}select(active)};
 $('reload').onclick=()=>{const f=frames.get(active);if(f)f.src=address(services.find(s=>s.id===active))};
 async function fetchJSON(path,options){
@@ -1062,7 +1182,7 @@ async function refreshLogs(){
  if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
  try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');logEvents=d.events||[];paintLogs();$('logsState').textContent='详细日志'+(captureEnabled?'已开启':'已关闭')+' · 最近 '+logEvents.length+' 条'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
 }
-$('openLogs').onclick=async()=>{const s=$('logService');s.replaceChildren(new Option('全部服务',''));for(const x of services)s.add(new Option(x.name,x.id));if(active)s.value=active;$('logSearch').value='';adminPage('openLogs');await readCaptureSetting();refreshLogs()};
+$('openLogs').onclick=async()=>{const s=$('logService');s.replaceChildren(new Option('全部设备',''));for(const x of services)s.add(new Option(x.name,x.id));if(active)s.value=active;$('logSearch').value='';adminPage('openLogs');await readCaptureSetting();refreshLogs()};
 $('logsClose').onclick=()=>$('logsDialog').close();
 $('logsRefresh').onclick=refreshLogs;
 $('logsClear').onclick=async()=>{
@@ -1097,7 +1217,7 @@ function bookScope(){
  const g=categories.find(x=>x.name===$('bookGroup').value);
  const v=$('bookAudience').value;
  const incompatible=g?.visibility==='hidden'||v==='hidden'||(g?.visibility&&v&&g.visibility!==v);
- $('bookScope').textContent=incompatible?'此网站将隐藏，仅在后台可见。':g?.hub?'仅登录后在 HomeHub 直连，浏览器直接打开网址。':'分类范围为「'+audiences[g?.visibility||'']+'」，网站和分类都允许时才会显示。';
+ $('bookScope').textContent=incompatible?'仅后台可见。':g?.hub?'登录后直连。':g?.visibility&&!v?'沿用分类范围：'+audiences[g.visibility]:'';
 }
 function scopeChanged(value){
  const g=categories.find(x=>x.name===$('bookGroup').value);
@@ -1119,14 +1239,14 @@ function editBook(i=-1,group=''){
 function groupScope(value){
  const hub=$('groupArea').value==='hub';
  audiencesFor($('groupAudience'),hub,value);
- $('groupScope').textContent=hub?'浏览器直接打开，不经过代理。支持内网地址，不会在首页展示。':'首页仅支持公开网址。分类隐藏后，其下的所有网站也会隐藏。';
+ $('groupScope').textContent=hub?'支持内网网址，直接打开。':'仅支持公开网址。';
 }
 $('groupArea').onchange=()=>groupScope($('groupAudience').value);
-function editGroup(i=-1,hub=false){
+function editGroup(i=-1){
  if(writing||!revision)return;
  editGroupIndex=i;const g=categories[i];
  $('groupName').value=g?.name||'';$('groupHeading').textContent=g?'编辑分类':'添加分类';
- $('groupArea').value=(g?.hub||hub)?'hub':'front';groupScope(g?.visibility||'');
+ $('groupArea').value=g?.hub?'hub':'front';groupScope(g?.visibility||'');
  $('removeGroup').hidden=!g;$('groupStatus').textContent='';
  $('groupEditor').showModal();$('groupName').focus();
 }
@@ -1159,17 +1279,16 @@ function listBooks(){
 let catalogRead=0;
 async function readBooks(){
  const ticket=++catalogRead;
- revision='';$('manageBookmarks').disabled=$('newGroup').disabled=$('newDirect').disabled=true;
+ revision='';$('manageBookmarks').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
  try{
   const data=await fetchJSON('/api/bookmarks');if(ticket!==catalogRead)return;
   books=data.items;categories=data.groups;revision=data.revision;listBooks();$('catalogMessage').textContent='';
-  $('manageBookmarks').disabled=$('newGroup').disabled=$('newDirect').disabled=false;
+  $('manageBookmarks').disabled=$('newGroup').disabled=false;
  }catch{if(ticket===catalogRead)$('catalogMessage').textContent='无法读取导航，请重新打开设置。'}
 }
 $('manageBookmarks').onclick=()=>editBook();
 $('newGroup').onclick=()=>editGroup();
-$('newDirect').onclick=()=>editGroup(-1,true);
 $('filterBook').oninput=listBooks;
 $('closeBook').onclick=()=>$('bookEditor').close();
 $('closeGroup').onclick=()=>$('groupEditor').close();
@@ -1256,16 +1375,23 @@ async function loadDirectLinks(){
   }
  }catch{if(ticket===directView)root.replaceChildren()}
 }
+$('hubHome').onclick=()=>select('');
 function fitTabs(){
  const root=$('tabs'),more=$('devicePicker'),buttons=[...root.children];
- if(!buttons.length||!root.clientWidth)return;
- let left=root.clientWidth;
+ const gap=parseFloat(getComputedStyle(root.parentElement).columnGap)||0;
+ const available=root.clientWidth+(more.hidden?0:more.offsetWidth+gap);
  for(const b of buttons)b.hidden=false;
- for(const b of buttons){
-  const w=b.offsetWidth+4;b.hidden=buttons.length>2&&!!b.dataset.id&&left<w;
-  if(!b.hidden)left-=w;
+ const widths=buttons.map(b=>b.getBoundingClientRect().width+3);
+ more.hidden=widths.reduce((a,b)=>a+b,0)<=available+3;
+ if(more.hidden)return;
+ const limit=root.clientWidth+3;let space=limit;
+ const selected=buttons.findIndex(b=>b.dataset.id===active);
+ if(selected>=0&&widths[selected]<=space)space-=widths[selected];
+ for(const [i,b] of buttons.entries()){
+  if(i===selected&&widths[i]<=limit)continue;
+  b.hidden=widths[i]>space;
+  if(!b.hidden)space-=widths[i]
  }
- more.hidden=buttons.length<3;
 }
 $('devicePicker').onclick=()=>{
  $('deviceQuery').value='';listDevices();$('allDevices').showModal();$('deviceQuery').focus();
@@ -1274,7 +1400,7 @@ function listDevices(){
  const q=$('deviceQuery').value.trim().toLowerCase();
  const root=$('deviceChoices');root.replaceChildren();
  for(const s of services){
-  if(![s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q))continue;
+  if(!matchesDevice(s,q))continue;
   const b=button(s);b.addEventListener('click',()=>$('allDevices').close(),{capture:true});root.append(b);
  }
  if(!root.children.length)root.textContent='没有匹配的设备';
@@ -1289,7 +1415,7 @@ function savedAccount(s){
 }
 function addAccount(card,s){
  const panel=adminNode('details','','wide account'),summary=adminNode('summary','密码预填'),status=adminNode('small','');
- const grid=adminNode('div','','form-grid'),note=adminNode('p','设备卡片可一键填入，仍需手动登录。仅用于可信设备，HTTP 传输不加密。');
+ const grid=adminNode('div','','form-grid'),note=adminNode('p','仅预填，不自动登录。HTTP 传输不加密。');
  summary.append(status);panel.append(summary,grid,note);card.append(panel);
  const input=(title,type,limit)=>{
   const label=adminNode('label',title),field=document.createElement('input');

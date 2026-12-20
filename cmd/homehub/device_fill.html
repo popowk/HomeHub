@@ -3,10 +3,10 @@
 <title>{{.Device.Name}} · 登录</title>
 <style>
 body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-ui;color:#24354c;background:#f6f8fc}
-header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
+header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}header div{margin-left:auto;display:flex;gap:14px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
 iframe{border:0;flex:1;background:white}
 </style></head>
-<body><header><a href="/hub">‹ HomeHub</a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span></header>
+<body><header><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">书签</a><a href="/hub">HomeHub</a></div></header>
 <iframe title="{{.Device.Name}}"></iframe>
 <script>
 (()=>{

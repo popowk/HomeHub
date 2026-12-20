@@ -36,8 +36,22 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert(cookies.some(c=>c.name==='homehub_session'&&c.httpOnly&&!c.secure));
    await page.goto(url+'/login');
    await page.waitForURL(url+'/');
+   const checkSwitch=async current=>{
+    const pages=page.locator('header .page-switch');
+    assert.equal(await pages.locator('[aria-current=page]').innerText(),current);
+    assert.deepEqual(await pages.locator(':scope > *').allTextContents(),['书签','HomeHub']);
+    for(const width of [390,1280]){
+     await page.setViewportSize({width,height:780});
+     const rect=await pages.boundingBox();
+     assert.ok(rect.x+rect.width<=width&&rect.x+rect.width>width-75&&rect.y<16);
+     assert.ok(await page.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth));
+     if(current==='书签')assert.ok((await page.locator('#search').boundingBox()).width>50)
+    }
+   };
+   await checkSwitch('书签');
    await page.locator('a[href="/hub"]').click();
    await page.waitForURL(url+'/hub');
+   await checkSwitch('HomeHub');
    // Simulate a restart/503 during initial configuration load. A temporary
    // server failure is not a revoked login session.
    const unavailable=async route=>route.fulfill({status:503,contentType:'text/plain',body:'unavailable'});
@@ -62,7 +76,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#bookStatus').filter({hasText:'已识别'}).waitFor();
    assert.equal(await page.locator('#bookTitle').inputValue(),'识别的标题');
    await page.locator('#closeBook').click();
-   await page.locator('#newDirect').click();
+   await page.locator('#newGroup').click();await page.locator('#groupArea').selectOption('hub');
    assert.equal(await page.locator('#groupAudience').inputValue(),'signed');
    await page.locator('#closeGroup').click();
    await page.locator('#bookList .rowName').first().click();
@@ -196,10 +210,10 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const selects=editor.locator('#serviceRows [data-field=mode]');
    assert.deepEqual(await selects.first().locator('option').allTextContents(),['自动','局域网','代理']);
    assert.deepEqual(await selects.evaluateAll(ns=>ns.map(n=>n.value)),['adapt','adapt','adapt','adapt','auto','direct']);
+   await editor.locator('#serviceRows .service-edit>summary').first().click();
    await editor.locator('#serviceRows input[data-field=name]').first().fill('Renamed');
    await editor.locator('#exportJson').click();
    assert.deepEqual(JSON.parse(await editor.locator('#config').inputValue()).map(s=>s.mode),modes);
-   await editor.locator('#serviceRows details summary').first().click();
    await selects.first().selectOption('auto');
    await editor.locator('#addService').click();
    assert.equal(await selects.last().inputValue(),'auto');
