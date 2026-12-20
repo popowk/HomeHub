@@ -28,16 +28,17 @@ func (a *App) ddnsRoute(r *http.Request) string {
 		return ""
 	}
 	ref, e := url.Parse(r.Referer())
-	panel := e == nil && normalizedOrigin(r.Referer(), true) == a.expectedOrigin(r) && (ref.Path == "/ddns/" || ref.Path == "/ddns/login")
+	panel := e == nil && ref.RawQuery == "" && normalizedOrigin(r.Referer(), true) == a.expectedOrigin(r) && (ref.Path == "/ddns/" || ref.Path == "/ddns/login")
 	switch r.Method {
 	case "GET":
 		switch path {
 		case "/", "/login":
-			// The panel contains credentials. Never return it to a device fetch or iframe.
-			if dest := r.Header.Get("Sec-Fetch-Dest"); dest != "" && dest != "document" {
+			// Only the local administration shell or a panel navigation can open this frame.
+			if dest := r.Header.Get("Sec-Fetch-Dest"); dest != "" && dest != "iframe" {
 				return ""
 			}
-			if r.Referer() != "" && !panel && (e != nil || ref.Path != "/hub" || normalizedOrigin(r.Referer(), true) != a.expectedOrigin(r)) {
+			if !panel && (e != nil || normalizedOrigin(r.Referer(), true) != a.expectedOrigin(r) ||
+				!(ref.Path == "/hub" && ref.RawQuery == "" || ref.Path == "/" && ref.RawQuery == "device="+ref.Query().Get("device") && idRE.MatchString(ref.Query().Get("device")))) {
 				return ""
 			}
 			if !strings.Contains(r.Header.Get("Accept"), "text/html") {
@@ -128,9 +129,9 @@ func (a *App) serveDDNS(w http.ResponseWriter, r *http.Request, path string, tra
 	defer resp.Body.Close()
 	h := w.Header()
 	h.Set("Referrer-Policy", "same-origin")
-	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
 	for _, c := range resp.Cookies() {
 		if c.Name == "token" && (path == "/loginFunc" || path == "/logout") {
 			http.SetCookie(w, &http.Cookie{Name: name, Value: c.Value, Path: "/ddns/", HttpOnly: true, Secure: a.requestUsesSecureCookies(r) || r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: min(0, c.MaxAge)})

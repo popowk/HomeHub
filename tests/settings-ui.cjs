@@ -14,6 +14,7 @@ async function checkSettings(browser){
   const request=route.request(),u=new URL(request.url()),method=request.method();
   assert.equal(u.origin,origin,'fixture must not contact any other origin');
   if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  if(u.pathname==='/ddns/')return route.fulfill({contentType:'text/html',body:'<title>DDNS</title><button>Provider</button>'});
   if(u.pathname==='/login')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<title>登录</title>登录'});
   if(u.pathname==='/api/security/password'){
    assert.equal(method,'POST');assert.equal(u.search,'');assert.match(request.headers()['content-type'],/application\/json/);
@@ -29,14 +30,14 @@ async function checkSettings(browser){
    return route.fulfill({json:runtime});
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
-  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
+  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
    '/api/resources':{},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
  const atSettings=async()=>{await page.getByRole('button',{name:'设置',exact:true}).click();await page.locator('#settingsMenu').waitFor()};
- const showPass=async()=>{await page.getByText('修改登录密码',{exact:true}).click()};
+ const showPass=async()=>{if(!await page.locator('#securityPage').isVisible())await page.locator('#menuSecurity').click();await page.getByText('修改登录密码',{exact:true}).click()};
  const fill=async (repeat='fixture-new',otp='123456')=>{
   await page.getByLabel('当前密码',{exact:true}).fill('fixture-old');
   await page.getByLabel('新密码',{exact:true}).fill('fixture-new');
@@ -96,14 +97,24 @@ async function checkSettings(browser){
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
-  await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
+  await page.locator('#menuSecurity').click();await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
   await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
   await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
   await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
   await atSettings();await page.getByRole('button',{name:'详细日志',exact:true}).click();await page.locator('#logCapture:not([disabled])').waitFor();
-  assert.equal(await page.locator('#logCapture').isChecked(),true);await page.locator('#logsClose').click();
+  assert.equal(await page.locator('#logCapture').isChecked(),true);await page.locator('#logsClose').click();await page.locator('#closeSettings').click();
   await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();await page.getByRole('button',{name:'下载加速设置'}).waitFor();await page.locator('#diagClose').click();await page.locator('#closeSettings').click();
   assert.equal(await page.locator('input#verboseProxy').count(),0);
+  await atSettings();await page.locator('#ddnsPanel').click();
+  await page.frameLocator('#dnsView iframe').getByRole('button',{name:'Provider'}).waitFor();
+  assert.equal(ctx.pages().length,1);
+  assert.equal(await page.locator('#settingsMenu').isVisible(),true);
+  assert.equal(await page.locator('#catalogPage').isVisible(),false);
+  await page.locator('#menuServices').click();await page.locator('#editor').waitFor();
+  await page.locator('#dnsView iframe').waitFor({state:'detached'});
+  await page.locator('#manageLogins').click();await page.locator('#loginEditor').waitFor();
+  await page.locator('#menuCatalog').click();await page.locator('#catalogPage').waitFor();
+  await page.locator('#closeSettings').click();
   // Success returns to a clean login URL, never to an upstream device.
   await atSettings();await showPass();await page.locator('#passwordForm').waitFor();reply='ok';await fill();
   await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});

@@ -157,7 +157,8 @@ func (a *App) adaptiveProxyStatus(r *http.Request) string {
  if !strings.HasPrefix(a.expectedOrigin(r),"https://"){return "https_origin_required"}
  return "ready"
 }
-func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
+func (a *App) proxy(w http.ResponseWriter,r *http.Request) {a.proxyDevice(w,r,"")}
+func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string) {
  if a.disableSharedProxy{http.Error(w,"Shared-origin proxy disabled by administrator",403);return}
  if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
@@ -165,6 +166,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
  a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
+ if tag!=""&&!hmac.Equal([]byte(tag),[]byte(a.routeLabel(r,s))){http.Error(w,"Device changed",403);return}
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
  if adaptiveDeviceMode(s.Mode){
   if status:=a.adaptiveProxyStatus(r);status!="ready"&&status!="lan_http_ready"{
@@ -175,16 +177,21 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  }
  if s.Mode=="browser"&&!a.requestUsesSecureCookies(r){http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
- if a.assistantLaunch(r,s){http.Redirect(w,r,s.URL,http.StatusSeeOther);return}
+ if tag==""&&a.assistantLaunch(r,s){http.Redirect(w,r,s.URL,http.StatusSeeOther);return}
  target,_:=url.Parse(s.URL)
  // The saved path is only the browser's landing page, never an upstream base path.
  if adaptiveDeviceMode(s.Mode){target.Path="";target.RawPath=""}
  base:="/p/"+s.ID
- if canonical,ok:=a.quickstartCanonicalURL(r,s,base);ok{http.Redirect(w,r,canonical,http.StatusTemporaryRedirect);return}
+ if canonical,ok:=a.quickstartCanonicalURL(r,s,base);ok&&tag==""{http.Redirect(w,r,canonical,http.StatusTemporaryRedirect);return}
  // A blanket no-referrer policy makes some native POST forms send Origin:null.
  // Use same-origin only as the default; an explicit upstream policy remains authoritative.
  w.Header().Set("Referrer-Policy","same-origin")
  appAuth:=a.scopedAppAuth(r,s,target,base)
+ mount,cookieID:=base,s.ID
+ if tag!=""{
+  mount,cookieID="",tag
+  if assistantService(s){appAuth.header=assistantAuth(r,base)}
+ }
  start:=time.Now()
  rp:=&httputil.ReverseProxy{
   Transport:a.transportFor(s),
@@ -199,16 +206,23 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
     pr.Out.Header.Del("Accept-Encoding")
    }
    pr.Out.Header.Del("Authorization")
+   pr.Out.Header.Del("X-HomeHub-Application-Auth")
    if appAuth.header!=""{pr.Out.Header.Set("Authorization",appAuth.header)}
    pr.Out.Header.Del("Cookie")
-   for _,c:=range r.Cookies(){if name,ok:=decodeRequestServiceCookie(r,s.ID,c.Name);ok&&!reservedHubCookie(name){c.Name=name;pr.Out.AddCookie(c)}}
+   for _,c:=range r.Cookies(){if name,ok:=decodeRequestServiceCookie(r,cookieID,c.Name);ok&&!reservedHubCookie(name){c.Name=name;pr.Out.AddCookie(c)}}
    a.adaptUpstreamHeaders(pr.Out.Header,target,base,s.Mode,r)
+   // Root workspaces behave like a direct client of the private service.
+   // In particular HA rejects forwarded client IPs from unregistered proxies.
+   if tag!=""{return}
    pr.SetXForwarded()
    if a.requestUsesSecureCookies(r){pr.Out.Header.Set("X-Forwarded-Proto","https")}
    pr.Out.Header.Set("X-Forwarded-Prefix",base)
   },
   ModifyResponse:func(resp *http.Response)error{
-   if len(resp.Header.Values("Referrer-Policy"))>0{w.Header().Del("Referrer-Policy")}
+   if tag!=""{
+    // Keep module imports on their signed route. Never send the query to another origin.
+    resp.Header.Del("Referrer-Policy")
+   }else if len(resp.Header.Values("Referrer-Policy"))>0{w.Header().Del("Referrer-Policy")}
    probe:=Probe{};inspectHeaders(&probe,resp.Header,target)
    detail:="frame="+probe.FrameOptions;if probe.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if probe.Redirect!=""{detail+=";redirect="+probe.Redirect};if probe.AuthChallenge{detail+=";auth_challenge"}
 
@@ -218,13 +232,14 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
    loc:=resp.Header.Get("Location")
    if loc!=""{
-    u,e:=rewriteLocation(loc,target,resp.Request.URL,base,s.Mode);if e!=nil{return e}
+    u,e:=rewriteLocation(loc,target,resp.Request.URL,mount,s.Mode);if e!=nil{return e}
+    if tag!=""{u=queryReference(u,tag);if u==""{return errors.New("ambiguous device redirect")}}
     resp.Header.Set("Location",u)
    }
    cs:=resp.Cookies();resp.Header.Del("Set-Cookie")
    if a.getRuntimeConfig().VerboseProxy{a.proxyLoginTrace(s,r,resp,cs)}
-   for _,c:=range cs{if reservedHubCookie(c.Name){continue};c.Name=encodeRequestServiceCookie(r,s.ID,c.Name);c.Domain="";c.Path=proxyCookiePath(base,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
-   appAuth.finishPBH(a,r,resp,base)
+   for _,c:=range cs{if reservedHubCookie(c.Name){continue};c.Name=encodeRequestServiceCookie(r,cookieID,c.Name);c.Domain="";c.Path=proxyCookiePath(mount,s.Mode,c.Path);c.Secure=a.requestUsesSecureCookies(r);c.SameSite=http.SameSiteStrictMode;resp.Header.Add("Set-Cookie",c.String())}
+   appAuth.finishPBH(a,r,resp,mount)
    if s.ID=="jellyfin" && r.Method==http.MethodPost && strings.EqualFold("/"+p[1],"/Users/AuthenticateByName") && resp.StatusCode>=400 {
     detail:="client_metadata=not_forwarded"
     if appAuth.header!="" {detail="client_metadata=forwarded"}
@@ -236,7 +251,9 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
    resp.Header.Del("Clear-Site-Data")
    // The browser gateway is explicitly opted in, but is not an origin boundary.
    // Never remove the upstream frame or content security policy.
-   if adaptiveDeviceMode(s.Mode)&&allowTransform{
+   if tag!=""&&allowTransform{
+    if e:=adaptQueryResponse(resp,tag,encodeRequestServiceCookie(r,tag,""),target);e!=nil{return e}
+   }else if adaptiveDeviceMode(s.Mode)&&allowTransform{
     nav:=a.buildDeviceTopNav(r,s)
     if e:=adaptVerifiedDPanelAsset(resp,s,target,base);e!=nil{return e}
     if e:=adaptDeviceResponseWithWorkspace(resp,target,base,a.workspaceProfile(s),nav);e!=nil{return e}
@@ -257,6 +274,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("X-HomeHub-Version",version)
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Referrer-Policy","no-referrer")
+ if a.queryRequest(w,r){return}
+ if r.URL.Path=="/"&&r.Method=="GET"&&idRE.MatchString(r.URL.Query().Get("device")){
+  r=r.Clone(r.Context());r.URL.Path="/hub"
+ }
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
@@ -319,7 +340,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"ddns_panel":a.ddnsEnabled(r),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

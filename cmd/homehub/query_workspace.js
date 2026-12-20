@@ -1,0 +1,107 @@
+// Each document closes over its own route. No global active device or routing cookie.
+(()=>{
+'use strict';
+const id=document.currentScript.dataset.device;
+if(!/^[a-z][a-z0-9-]{0,31}\.[A-Za-z0-9_-]{22}$/.test(id))return;
+const origin=new URL(document.currentScript.dataset.origin);
+const namespace='hh:'+id+':';
+const explicitAuth='X-HomeHub-Application-Auth';
+function routed(value){try{const u=new URL(value,document.baseURI);return u.origin===location.origin&&u.searchParams.get('hh')===id}catch{return false}}
+function tag(value){
+ const s=String(value);
+ if(!s||s[0]==='#')return s;
+ let u;try{u=new URL(s,document.baseURI)}catch{return s}
+ if(!['http:','https:','ws:','wss:'].includes(u.protocol)||u.username||u.password)return s;
+ const ws=u.protocol.startsWith('ws');
+ if(u.host===origin.host&&u.protocol.replace(/^ws/,'http')===origin.protocol){
+  u.protocol=ws?location.protocol.replace(/^http/,'ws'):location.protocol;u.host=location.host;
+ }
+ if(u.host!==location.host||u.protocol.replace(/^ws/,'http')!==location.protocol)return s;
+ const route=u.searchParams.getAll('hh');
+ if(route.length&& (route.length!==1||route[0]!==id))throw new TypeError('HomeHub device mismatch');
+ if(!route.length)u.search+=(u.search?'&':'?')+'hh='+id;
+ return u.href;
+}
+function patch(proto,key,wrap){
+ const old=proto[key];if(typeof old==='function')proto[key]=wrap(old)
+}
+const internal=new WeakSet();
+patch(XMLHttpRequest.prototype,'open',old=>function(method,url,...rest){url=tag(url);if(routed(url))internal.add(this);else internal.delete(this);return old.call(this,method,url,...rest)});
+patch(XMLHttpRequest.prototype,'setRequestHeader',old=>function(k,v){if(internal.has(this)&&String(k).toLowerCase()==='authorization')return old.call(this,explicitAuth,id+' '+v);return old.call(this,k,v)});
+patch(window,'fetch',old=>function(arg,init){
+ if(arg instanceof Request){const url=tag(arg.url);if(url!==arg.url)arg=new Request(url,arg)}
+ else arg=tag(arg);
+ if(routed(arg instanceof Request?arg.url:arg)){
+  const headers=new Headers(init?.headers??(arg instanceof Request?arg.headers:undefined));
+  if(headers.has('Authorization')){headers.set(explicitAuth,id+' '+headers.get('Authorization'));headers.delete('Authorization');init={...init,headers}}
+ }
+ return old.call(this,arg,init)
+});
+for(const type of ['WebSocket','EventSource','Worker','SharedWorker']){
+ if(window[type])window[type]=new Proxy(window[type],{construct(fn,args,t){args[0]=tag(args[0]);return Reflect.construct(fn,args,t)}})
+}
+for(const method of ['pushState','replaceState'])patch(History.prototype,method,old=>function(a,b,u){return old.call(this,a,b,u==null?u:tag(u))});
+const attrs={SCRIPT:'src',LINK:'href',IMG:'src',A:'href',IFRAME:'src',AUDIO:'src',VIDEO:'src',SOURCE:'src',FORM:'action',TRACK:'src'};
+for(const [name,key] of Object.entries(attrs)){
+ const proto=Object.getPrototypeOf(document.createElement(name));
+ const desc=Object.getOwnPropertyDescriptor(proto,key);
+ if(desc?.configurable&&desc.set)Object.defineProperty(proto,key,{...desc,set(v){desc.set.call(this,tag(v))}})
+}
+const nativeSet=Element.prototype.setAttribute;
+patch(Element.prototype,'setAttribute',old=>function(k,v){return old.call(this,k,attrs[this.tagName]===String(k).toLowerCase()?tag(v):v)});
+document.addEventListener('click',ev=>{
+ const a=ev.target.closest?.('a[href]');if(a&&a.getAttribute('href')?.[0]!=='#')nativeSet.call(a,'href',tag(a.href))
+},true);
+// Device applications may also share login state over these APIs.
+if(window.BroadcastChannel)window.BroadcastChannel=new Proxy(window.BroadcastChannel,{
+ construct(fn,args,t){args[0]=namespace+args[0];return Reflect.construct(fn,args,t)}
+});
+if(window.IDBFactory){
+ for(const key of ['open','deleteDatabase'])patch(IDBFactory.prototype,key,old=>function(name,...args){
+  return old.call(this,namespace+name,...args)
+ })
+}
+window.addEventListener('storage',e=>{
+ if(!e.key?.startsWith(namespace))e.stopImmediatePropagation()
+},true);
+function formRoute(f){
+ const u=new URL(tag(f.action||location.href));if(u.origin!==location.origin)return;
+ f.action=u.href;
+ if(f.method.toLowerCase()==='get'&&!f.querySelector('input[name=hh]')){
+  const h=document.createElement('input');h.type='hidden';h.name='hh';h.value=id;f.append(h)
+ }
+}
+document.addEventListener('submit',e=>formRoute(e.target),true);
+patch(HTMLFormElement.prototype,'submit',old=>function(){formRoute(this);return old.call(this)});
+// Mirror Go's device-specific cookie names only for this document. The browser
+// still enforces HttpOnly and cookie path constraints.
+const prefix=document.currentScript.dataset.cookie;
+const encode=n=>btoa(n).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const decode=n=>atob(n.replace(/-/g,'+').replace(/_/g,'/'));
+const cookie=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+if(cookie?.get&&cookie?.set)Object.defineProperty(document,'cookie',{configurable:true,get(){
+ const visible=[];
+ for(const part of cookie.get.call(this).split(/;\s*/)){
+  const i=part.indexOf('=');if(i<=prefix.length||!part.startsWith(prefix))continue;
+  try{visible.push(decode(part.slice(prefix.length,i))+part.slice(i))}catch{}
+ }
+ return visible.join('; ')
+},set(v){
+ const s=String(v),i=s.indexOf('=');if(i>0)cookie.set.call(this,prefix+encode(s.slice(0,i).trim())+s.slice(i))
+}});
+// Reduce ordinary name collisions. JS shims cannot supply origin isolation.
+for(const key of ['localStorage','sessionStorage']){
+ try{
+  const store=window[key],ns=namespace;
+  const names=()=>Object.keys(store).filter(k=>k.startsWith(ns)).map(k=>k.slice(ns.length));
+  const methods={getItem:k=>store.getItem(ns+k),setItem:(k,v)=>store.setItem(ns+k,v),removeItem:k=>store.removeItem(ns+k),key:i=>names()[i]??null,clear:()=>names().forEach(k=>store.removeItem(ns+k))};
+  const view=new Proxy(Object.create(Storage.prototype),{
+   get(t,k){if(typeof k==='symbol')return Reflect.get(t,k);if(k==='length')return names().length;if(Object.hasOwn(methods,k))return methods[k];return methods.getItem(k)??Reflect.get(t,k)},
+   set(t,k,v){methods.setItem(k,v);return true},deleteProperty(t,k){methods.removeItem(k);return true},
+   ownKeys:names,has:(t,k)=>Reflect.has(t,k)||typeof k==='string'&&methods.getItem(k)!==null,
+   getOwnPropertyDescriptor(t,k){if(typeof k==='string'&&methods.getItem(k)!==null)return {value:methods.getItem(k),configurable:true,writable:true,enumerable:true}}
+  });
+  Object.defineProperty(window,key,{configurable:true,get:()=>view})
+ }catch{}
+}
+})();
