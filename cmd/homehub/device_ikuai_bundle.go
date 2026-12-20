@@ -27,16 +27,22 @@ const ikuaiViteMounted = `function(e){return e.startsWith("static/")?"/p/ikuai/"
 
 func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 	var digest string
-	var calls int
+	var paths []mountedPathLiteral
 	switch path {
 	case ikuaiWorkspacePath:
-		digest, calls = ikuaiWorkspaceSHA, 28
+		digest = ikuaiWorkspaceSHA
+		paths = []mountedPathLiteral{{"/Action/call", 28}, {"/Action/message", 3}}
 	case ikuaiOverviewPath:
-		digest, calls = ikuaiOverviewSHA, 41
+		digest = ikuaiOverviewSHA
+		paths = []mountedPathLiteral{{"/Action/call", 41}, {"/static/images/defaultMachine-BGiu1XaM.png", 1}}
 	default:
 		return workspaceAsset{}, false
 	}
-	return workspaceAsset{path, digest, "js", mountedPathEdits("/p/ikuai", mountedPathLiteral{"/Action/call", calls})}, true
+	edits := mountedPathEdits("/p/ikuai", paths...)
+	if path == ikuaiWorkspacePath {
+		edits = append(edits, workspaceAssetEdit{"${window.location.host}/Action/rtcollect/websocket", "${window.location.host}/p/ikuai/Action/rtcollect/websocket", 1})
+	}
+	return workspaceAsset{path, digest, "js", edits}, true
 }
 
 func (a *App) adaptVerifiedIKuaiBundle(resp *http.Response, r *http.Request, s Service, base string) error {
@@ -87,7 +93,12 @@ func adaptIKuaiLoginBundle(resp *http.Response, expected, sessionCookie string, 
 	if bytes.Count(b, []byte(ikuaiViteRoot)) == 1 {
 		next = bytes.Replace(next, []byte(ikuaiViteRoot), []byte(ikuaiViteMounted), 1)
 	}
-	for _, p := range []string{"/Action/login", "/Action/call", "/Action/upload", "/json/protocols_appid_cn.json"} {
+	for _, p := range []string{"/Action/login", "/Action/call", "/Action/upload",
+		"/static/js/first.json", "/json/menu.json",
+		"/json/protocols_cn.json", "/json/protocols_en.json", "/json/protocols_tw.json",
+		"/json/protocols_appid_cn.json", "/json/protocols_appid_en.json", "/json/protocols_appid_tw.json",
+		"/static/images/icoRoute-B2fxQ7Bk.svg", "/static/images/mesh-DrE-gWX2.png",
+	} {
 		next = bytes.ReplaceAll(next, []byte(`"`+p+`"`), []byte(`"/p/ikuai`+p+`"`))
 	}
 	// All four full-page resets in this exact firmware must stay in its mounted origin path.

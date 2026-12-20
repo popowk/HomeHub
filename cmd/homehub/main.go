@@ -175,6 +175,7 @@ func (a *App) proxy(w http.ResponseWriter,r *http.Request) {
  }
  if s.Mode=="browser"&&!a.requestUsesSecureCookies(r){http.Error(w,"Remote browser requires HTTPS HomeHub configuration",403);return}
  r,release,ok:=a.bindProxySession(r);if !ok{http.Error(w,"Login required",401);return};defer release()
+ if a.assistantLaunch(r,s){http.Redirect(w,r,s.URL,http.StatusSeeOther);return}
  target,_:=url.Parse(s.URL)
  // The saved path is only the browser's landing page, never an upstream base path.
  if adaptiveDeviceMode(s.Mode){target.Path="";target.RawPath=""}
@@ -267,6 +268,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.Path=="/hub"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"登录已失效，请重新登录。",401)}
   return
  }
+ if strings.HasPrefix(r.URL.Path,"/ddns/"){a.ddnsPanel(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
  if strings.HasPrefix(r.URL.Path,deviceWorkspacePrefix){a.serveDeviceWorkspace(w,r);return}
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
@@ -317,7 +319,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"ddns_panel":a.ddnsEnabled(r),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

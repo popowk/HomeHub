@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 )
 
 // Auto's proxy leg uses exactly the same checks, URL adaptation, and
@@ -58,4 +59,28 @@ func (a *App) localDeviceEntry(r *http.Request) bool {
 	}
 	prefix, err := host.Prefix(bits)
 	return err == nil && prefix.Contains(peer)
+}
+
+// A toolbar embedded in a proxied device uses the saved launch path.
+// Only a user navigation to HA's registered entry may leave HomeHub.
+func (a *App) assistantLaunch(r *http.Request, s Service) bool {
+	if s.Mode != "auto" || r.Method != "GET" || r.URL.Path != deviceLaunchPath(s) || r.URL.RawQuery != "" || r.URL.RawPath != "" || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		return false
+	}
+	if d := r.Header.Get("Sec-Fetch-Dest"); d != "" && d != "document" {
+		return false
+	}
+	match := func(x string) bool {
+		switch strings.ToLower(strings.TrimSpace(x)) {
+		case "home assistant", "homeassistant", "home_assistant", "home-assistant":
+			return true
+		}
+		return false
+	}
+	if !match(s.Name) && !match(s.ID) {
+		return false
+	}
+	device, err := url.Parse(s.URL)
+	portal, e := url.Parse(a.expectedOrigin(r))
+	return err == nil && e == nil && device.Hostname() != portal.Hostname() && a.localDeviceEntry(r)
 }
