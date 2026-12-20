@@ -386,23 +386,24 @@ async function checkSettings(browser){
   // Exercise the real shell, including the click, one-shot script and frame handoff.
   const device={id:'dpanel',name:'DPanel',mode:'auto',url:'http://192.168.240.3:8807/'};
   const tag='dpanel.'+'C'.repeat(22), launch='/?hh='+tag;
-  let saved={User:'sample-user',Password:'fixture-only'},launches=0,submits=0;
+  const saved={User:'sample-user',Password:'fixture-only'};
+  let launches=0,submits=0;
   const panelLogin='<form><input hidden><input placeholder="请输入用户名" id=username><input type=password id=password><input id=code><button>登录</button></form>';
   let form=panelLogin;
-  await page.route(entry+'/hub',r=>r.fulfill({contentType:'text/html',body:html}));
+  await page.route(entry+'/hub',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
   await page.route(entry+'/device-fill',r=>{
    launches++;
    assert.equal(r.request().method(),'POST');
    assert.equal(r.request().postData(),'id=dpanel');
    const script=read('device_fill.html').replace('{{.Device}}',JSON.stringify(device))
     .replace('{{.Path}}',JSON.stringify(launch)).replace('{{.Login}}',JSON.stringify(saved));
-   return r.fulfill({contentType:'text/html',body:html.replace('<!--device-prefill-->',script)})
+   return r.fulfill({contentType:'text/html',body:html.replace('<!--device-prefill-->',()=>script)})
   });
   await page.route(entry+'/api/config',r=>r.fulfill({json:{services:[device],device_prefill:{dpanel:true},device_routes:{dpanel:tag},adaptive_proxy_status:'ready'}}));
-  await page.route(entry+launch,r=>r.fulfill({status:302,headers:{location:'/dpanel/ui/user/login?hh='+tag}}));
-  await page.route(entry+'/dpanel/ui/user/login**',r=>{
+  await page.route(entry+launch,r=>{
    if(r.request().method()!=='GET')submits++;
-   return r.fulfill({contentType:'text/html',body:form})
+   return r.fulfill({contentType:'text/html; charset=utf-8',body:
+    `<script>history.replaceState(null,'','/dpanel/ui/user/login?hh=${tag}')</script>`+form})
   });
   const frame=page.frameLocator('#workspace iframe'),pass=frame.locator('input[type=password]');
   async function openDevice(selector='#tabs button'){
