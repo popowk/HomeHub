@@ -66,7 +66,7 @@ func (a *App) savedLogin(s Service) (savedDeviceLogin, bool) {
 	if e != nil || json.Unmarshal(raw, &data) != nil {
 		return savedDeviceLogin{}, false
 	}
-	return data, data.User != "" && data.Password != ""
+	return data, data.Password != ""
 }
 
 // Caller holds the service lock. Never expose account names or passwords in config.
@@ -109,7 +109,7 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			if a.disableSharedProxy || s.Mode == "direct" || s.Mode == "browser" || strings.TrimSpace(in.User) == "" || len(in.User) > 1024 || in.Password == "" || len(in.Password) > 4096 {
+			if a.disableSharedProxy || s.Mode == "direct" || s.Mode == "browser" || len(in.User) > 1024 || in.Password == "" || len(in.Password) > 4096 {
 				http.Error(w, "无法预填该设备", 400)
 				return
 			}
@@ -117,6 +117,9 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 			if e != nil {
 				http.Error(w, "无法保护设备密码", 500)
 				return
+			}
+			if strings.TrimSpace(in.User) == "" {
+				in.User = ""
 			}
 			raw, _ := json.Marshal(savedDeviceLogin{in.User, in.Password})
 			if writePrivate(a.fillPath(s.ID), box.Seal(nil, nil, raw, fillBinding(s))) != nil {
@@ -131,15 +134,15 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "设备已变化", 409)
 }
 
-// Only a deliberate full-page launch from the signed-in dashboard. In particular,
+// Only a deliberate full-page launch from the signed-in dashboard or its active device tab. In particular,
 // this is not a JSON credential endpoint for arbitrary embedded device scripts.
 func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 	h := r.Header
-	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" || r.Referer() != a.expectedOrigin(r)+"/hub" ||
+	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" ||
 		!strings.Contains(h.Get("Accept"), "text/html") || h.Get("Content-Type") != "application/x-www-form-urlencoded" ||
 		(h.Get("Sec-Fetch-Dest") != "" && (h.Get("Sec-Fetch-Dest") != "document" || h.Get("Sec-Fetch-Mode") != "navigate" || h.Get("Sec-Fetch-User") != "?1")) ||
 		(a.requestUsesSecureCookies(r) && h.Get("Sec-Fetch-Dest") == "") {
-		http.Error(w, "请从设备卡片打开预填登录", 403)
+		http.Error(w, "请从书签或设备页打开预填登录", 403)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512)
@@ -147,10 +150,17 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
+	id := r.PostForm.Get("id")
+	origin := a.expectedOrigin(r)
+	if origin == "" || len(r.PostForm["id"]) != 1 || !idRE.MatchString(id) ||
+		(r.Referer() != origin+"/hub" && r.Referer() != origin+"/?device="+id) {
+		http.Error(w, "请从当前设备打开预填登录", 403)
+		return
+	}
 	a.mu.RLock()
 	var s Service
 	for _, item := range a.services {
-		if item.ID == r.PostForm.Get("id") {
+		if item.ID == id {
 			s = item
 			break
 		}
@@ -159,8 +169,8 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 	data, ok := a.savedLogin(s)
 	a.fillMu.Unlock()
 	a.mu.RUnlock()
-	if !ok {
-		http.Error(w, "该设备未保存可用账号", 404)
+	if !ok || s.DisablePrefill {
+		http.Error(w, "设备预填不可用，请返回书签刷新。", 404)
 		return
 	}
 	if adaptiveDeviceMode(s.Mode) {
@@ -170,18 +180,22 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	// Only this top-level user-initiated POST supplies one device's fill script.
+	// The normal hub GET and config APIs never return credentials.
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
-	w.Header().Set("Referrer-Policy", "same-origin")
 	launch := deviceLaunchPath(s)
 	if tag := a.routeLabel(r, s); tag != "" {
 		launch = queryReference(strings.TrimPrefix(launch, "/p/"+s.ID), tag)
 	}
-	_ = fillPage.Execute(w, struct {
-		Device   Service
-		Path     string
-		Login    savedDeviceLogin
-		HubTitle string
-	}{s, launch, data, a.site().HubTitle})
+	var script strings.Builder
+	if err := fillPage.Execute(&script, struct {
+		Device Service
+		Path   string
+		Login  savedDeviceLogin
+	}{s, launch, data}); err != nil {
+		http.Error(w, "预填页面无法加载", 500)
+		return
+	}
+	page := strings.Replace(a.hubPage(false), "<!--device-prefill-->", script.String(), 1)
+	a.writeHub(w, false, page)
 }

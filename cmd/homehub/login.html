@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · {{.Title}}</title>
+{{if .Logo}}<link rel="icon" href="/site-logo">{{end}}
+<style>
+:root{color-scheme:light dark;--bg:#f5f7fc;--surface:#fff;--ink:#1b283f;--muted:#586881;--line:#d9e1ed;--blue:#315ecc;--tint:#e6eeff;--error:#b52b35}
+@media(prefers-color-scheme:dark){
+ :root{--bg:#10151f;--surface:#192231;--ink:#edf2fb;--muted:#acbbd1;--line:#37465d;--blue:#98bbff;--tint:#202f4a;--error:#ffacaf}
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:20px 16px;background:radial-gradient(ellipse at 50% 8%,var(--tint),transparent 62%),var(--bg);color:var(--ink);font:14px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(100%,376px);min-width:0;padding:clamp(22px,6vw,34px);background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 50px #11274d0e}
+header,a{display:flex;align-items:center;gap:10px}
+h1{margin:0;font-size:20px;line-height:1.35;overflow-wrap:anywhere}
+img,svg{flex:none;width:36px;height:36px;object-fit:contain;border-radius:10px}
+form{display:grid;gap:17px;margin-top:26px}
+label{display:grid;gap:6px;font-weight:550}
+input,button{width:100%;min-width:0;border-radius:10px;height:46px;font:inherit;font-size:16px}
+input{color:inherit;padding:0 13px;background:var(--bg);border:1px solid var(--line);font-weight:400}
+input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--tint)}
+button{margin-top:4px;color:white;background:#315ecc;border:none;font-weight:600;cursor:pointer}
+button:hover{background:#284fb1}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+a{width:fit-content;color:var(--muted);margin:18px auto 0;text-decoration:none;gap:5px}
+a:hover{color:var(--blue)}
+p{margin:0;font-size:13px;overflow-wrap:anywhere;color:var(--error)}
+small{display:block;text-align:center;margin-top:12px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<header>
+{{if .Logo}}<img src="/site-logo" alt="">{{else}}
+<svg aria-hidden="true" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>
+{{end}}
+<h1>{{.Title}}</h1>
+</header>
+<form method="post" action="/login" autocomplete="on">
+<label>用户名<input id="login-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
+<label>管理密码<input id="login-password" type="password" name="password" required autocomplete="current-password"></label>
+{{if .OTP}}<label>动态验证码<input name=otp inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>{{end}}
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if .InvalidOrigin}}<p role="alert">HOMEHUB_ORIGIN 配置格式无效，请检查容器环境变量。</p>{{end}}
+<button type="submit">登录</button>
+</form>
+{{if not .Secure}}<small>局域网 HTTP · 仅可信网络</small>{{end}}
+{{if not .Native}}<a href="/"><span aria-hidden="true">←</span>返回导航</a>{{end}}
+</main>
+</body>
+</html>

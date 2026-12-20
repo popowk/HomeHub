@@ -219,7 +219,7 @@ func TestNativeHTTPSDualListenerEndToEnd(t *testing.T) {
 	nh := http.Header{"Origin": {fixtureTLSOrigin}}
 	ph := http.Header{"Origin": {plain.URL}}
 	status, _, body, _ := call(nc, "GET", fixtureTLSOrigin+"/login", "", nil)
-	if status != 200 || !strings.Contains(body, "HTTPS 模式") {
+	if status != 200 || strings.Contains(body, "局域网 HTTP") || !strings.Contains(body, "管理密码") {
 		t.Fatal("wrong TLS login page", status)
 	}
 	status, _, body, _ = call(pc, "GET", plain.URL+"/healthz", "", nil)

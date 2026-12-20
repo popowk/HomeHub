@@ -41,6 +41,7 @@ type Service struct {
  Mode string `json:"mode"`
  Group string `json:"group,omitempty"`
  TopNav string `json:"top_nav,omitempty"`
+ DisablePrefill bool `json:"disable_prefill,omitempty"`
  TLSPin string `json:"tls_pin,omitempty"`
  TLSPinTarget string `json:"tls_pin_target,omitempty"`
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
@@ -290,6 +291,14 @@ func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string) {
  }
  rp.ServeHTTP(w,r)
 }
+func (a *App) writeHub(w http.ResponseWriter,isolated bool,page string){
+  w.Header().Set("Content-Type","text/html; charset=utf-8")
+  w.Header().Set("Referrer-Policy","same-origin")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  if isolated{w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'")}
+  io.WriteString(w,page)
+}
+
 func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  w.Header().Set("X-HomeHub-Version",version)
@@ -341,11 +350,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if nw==nil{http.NotFound(w,r);return};nw.serve(w,r)
  case "/hub":
   if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
-  w.Header().Set("Content-Type","text/html; charset=utf-8")
-  w.Header().Set("Referrer-Policy","same-origin")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
-  if nw!=nil{w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'")}
-  io.WriteString(w,a.hubPage(nw!=nil))
+  a.writeHub(w,nw!=nil,a.hubPage(nw!=nil))
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}

@@ -4,8 +4,8 @@ import(
  "crypto/hmac"
  "crypto/rand"
  "encoding/base64"
- "html"
- "io"
+ _ "embed"
+ "html/template"
  "log"
  "net"
  "net/http"
@@ -99,19 +99,24 @@ func(a *App) authDiagnostic(kind,reason string,status int){
  log.Printf("HomeHub auth: %s reason=%s status=%d",kind,reason,status)
  a.event(kind,"",status,0,reason)
 }
+//go:embed login.html
+var loginHTML string
+var loginTemplate = template.Must(template.New("login").Parse(loginHTML))
+
 func(a *App) loginPage(w http.ResponseWriter,r *http.Request,status int,message string){
  w.Header().Set("Content-Type","text/html; charset=utf-8")
- w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+ w.Header().Set("Content-Security-Policy","default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
  w.Header().Set("Referrer-Policy","same-origin")
  w.Header().Set("X-Frame-Options","DENY")
- otpField:="";if len(a.totpSecret)>0{otpField="<label>动态验证码</label><input name=otp inputmode=numeric pattern=\"[0-9]{6}\" maxlength=6 required autocomplete=one-time-code>"}
- errorText:="";if message!=""{errorText="<p role=alert style='color:#ffb6a7;margin:0'>"+html.EscapeString(message)+"</p>"}
- modeHint:="<p style='font-size:13px;color:#c1cbd9;margin:0'>局域网 HTTP · 仅可信网络</p>"
- if a.secure||nativeRequestOrigin(r)!=""{modeHint="<p style='font-size:13px;color:#c1cbd9;margin:0'>HTTPS 模式</p>"}
- if nativeRequestOrigin(r)==""&&a.origin!=""&&normalizedOrigin(a.origin,false)==""{modeHint="<p role=alert style='color:#ffb6a7;margin:0'>HOMEHUB_ORIGIN 配置格式无效，请检查容器环境变量。</p>"}
- back:="";if nativeRequestOrigin(r)==""{back="<a href=/>返回导航</a>"}
+ native:=nativeRequestOrigin(r)!=""
+ site:=a.site()
  w.WriteHeader(status)
- io.WriteString(w,"<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>管理登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:16px;padding:28px;background:#202c40;border-radius:16px;width:min(320px,80vw)}input,button{padding:12px;border-radius:8px;font:inherit}h1{margin:0;font-size:22px}button{background:#376ada;color:white;border:none;cursor:pointer}a{color:#c1d7ff;font-size:14px}*{box-sizing:border-box}input{min-width:0;border:1px solid #93a4bf}</style><form method=post action=/login autocomplete=on><h1>管理登录</h1><label for=login-user>用户名</label><input id=login-user name=username autocomplete=username required value=admin autocapitalize=none spellcheck=false>"+errorText+"<label for=login-password>管理密码</label><input id=login-password type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button>"+modeHint+back+"</form></html>")
+ if err:=loginTemplate.Execute(w,struct{
+  Title,Message string
+  Logo,OTP,Native,Secure,InvalidOrigin bool
+ }{site.Title,message,!native&&len(site.Logo)>0,len(a.totpSecret)>0,native,native||r.TLS!=nil||a.requestUsesSecureCookies(r),!native&&a.origin!=""&&normalizedOrigin(a.origin,false)==""});err!=nil{
+  log.Print("HomeHub: login page rendering interrupted")
+ }
 }
 func(a *App) login(w http.ResponseWriter,r *http.Request){
  if r.Method=="GET"{

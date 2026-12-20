@@ -350,6 +350,8 @@ async function checkSettings(browser){
   assert.equal(await panel.count(),1);
   await panel.locator('summary').click();
   assert.equal(await panel.locator('small').innerText(),'已保存');
+  const autoFill=panel.getByLabel('打开时预填');
+  assert.equal(await autoFill.isChecked(),true);await autoFill.uncheck();
   await panel.getByLabel('设备账号').fill('sample-user');
   await search.fill('LAN');
   await page.locator('#save').click();
@@ -365,51 +367,83 @@ async function checkSettings(browser){
   assert.deepEqual(accounts,[{id:box.id,url:box.url,mode:'adapt',user:'sample-user',password:'only-for-fixture',remove:false}]);
   await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
   assert.equal(await panel.getByLabel('设备密码').inputValue(),'');
+  assert.equal(await autoFill.isChecked(),false);
+  await autoFill.check();
+  await panel.getByLabel('设备密码').fill('fixture-pass');
+  await page.locator('#save').click();await page.locator('#editor').waitFor({state:'hidden'});
+  assert.equal(accounts[1].user,'');assert.equal(accounts[1].password,'fixture-pass');
+  await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
   await panel.getByRole('button',{name:'清除已保存的账号'}).click();
-  await page.locator('#cancel').click();assert.equal(accounts.length,1);
+  await page.locator('#cancel').click();assert.equal(accounts.length,2);
   await page.locator('#menuCatalog').click();await page.locator('#catalogPage').waitFor();
   await page.locator('#closeSettings').click();
   // Success returns to a clean login URL, never to an upstream device.
   await atSettings();await showPass();await page.locator('#passwordForm').waitFor();reply='ok';await fill();
   await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});
-  // Use only synthetic data and a mocked device document. No device POST is expected.
-  const device={id:'box',name:'Example',mode:'adapt',url:'https://192.168.240.3'};
-  const prefillPage=fs.readFileSync(path.join(__dirname,'../cmd/homehub/device_fill.html'),'utf8')
-    .replaceAll('{{.Device.Name}}',device.name).replace('{{.Device}}',JSON.stringify(device))
-    .replace('{{.Login}}',JSON.stringify({User:'sample-user',Password:'fixture-only'}))
-    .replace('{{.Path}}','"/p/box/"');
-  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:prefillPage}));
-  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[device],device_prefill:{box:true}}}));
-  let submits=0;
-  await page.route(origin+'/p/box/',r=>{
+  const entry='https://hub-fill.fixture.test';
+  await page.setViewportSize({width:1280,height:760});
+  await page.route(entry+'/**',r=>r.fulfill({json:[]}));
+  // Exercise the real shell, including the click, one-shot script and frame handoff.
+  const device={id:'dpanel',name:'DPanel',mode:'auto',url:'http://192.168.240.3:8807/'};
+  const tag='dpanel.'+'C'.repeat(22), launch='/?hh='+tag;
+  const saved={User:'sample-user',Password:'fixture-only'};
+  let launches=0,submits=0;
+  const panelLogin='<form><input hidden><input placeholder="请输入用户名" id=username><input type=password id=password><input id=code><button>登录</button></form>';
+  let form=panelLogin;
+  await page.route(entry+'/hub',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+  await page.route(entry+'/device-fill',r=>{
+   launches++;
+   assert.equal(r.request().method(),'POST');
+   assert.equal(r.request().postData(),'id=dpanel');
+   const script=read('device_fill.html').replace('{{.Device}}',JSON.stringify(device))
+    .replace('{{.Path}}',JSON.stringify(launch)).replace('{{.Login}}',JSON.stringify(saved));
+   return r.fulfill({contentType:'text/html',body:html.replace('<!--device-prefill-->',()=>script)})
+  });
+  await page.route(entry+'/api/config',r=>r.fulfill({json:{services:[device],device_prefill:{dpanel:true},device_routes:{dpanel:tag},adaptive_proxy_status:'ready'}}));
+  await page.route(entry+launch,r=>{
    if(r.request().method()!=='GET')submits++;
-   return r.fulfill({contentType:'text/html',body:'<form method=post><input name=user><input type=password name=pass><button>Go</button></form>'})
+   return r.fulfill({contentType:'text/html; charset=utf-8',body:
+    `<script>history.replaceState(null,'','/dpanel/ui/user/login?hh=${tag}')</script>`+form})
   });
-  await page.goto(origin+'/device-fill');
-  await page.locator('[role=status]').filter({hasText:'已预填'}).waitFor();
-  const frame=page.frameLocator('iframe');
-  assert.equal(await frame.locator('input[name=user]').inputValue(),'sample-user');
-  assert.equal(await frame.locator('input[type=password]').inputValue(),'fixture-only');
-  assert.equal(submits,0);
-  const panelDevice={...device,id:'dpanel',name:'DPanel'},login='/dpanel/ui/user/login?hh=dpanel.fixture';
-  const panelFill=prefillPage.replace(JSON.stringify(device),JSON.stringify(panelDevice)).replace('"/p/box/"',JSON.stringify(login));
-  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:panelFill}));
-  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[panelDevice],device_prefill:{dpanel:true}}}));
-  let panelReads=0,methodAttr='';
-  await page.route(origin+'/dpanel/ui/user/login**',r=>{
-   panelReads++;
-   return r.fulfill({contentType:'text/html',body:'<form '+methodAttr+'><input placeholder="请输入用户名"><input type=password name=password><button>Login</button></form>'})
-  });
-  await page.goto(origin+'/device-fill');await page.locator('[role=status]').filter({hasText:'已预填'}).waitFor();
-  assert.equal(await frame.locator('input[type=password]').inputValue(),'fixture-only');
-  assert.equal(await frame.locator('input[placeholder]').inputValue(),'sample-user');
+  const frame=page.frameLocator('#workspace iframe'),pass=frame.locator('input[type=password]');
+  async function openDevice(selector='#tabs button'){
+   await page.goto(entry+'/hub');
+   await page.locator(selector).click();
+   await pass.waitFor();
+   assert.equal(page.url(),entry+'/?device=dpanel');
+   assert.equal(await page.getByRole('button',{name:'预填登录'}).count(),0)
+  }
+  await openDevice();
+  await page.locator('#fillStatus').filter({hasText:'已预填'}).waitFor();
+  assert.equal(await pass.inputValue(),'fixture-only');
+  assert.equal(await frame.locator('#username').inputValue(),'sample-user');
+  assert.equal(await frame.locator('#code').inputValue(),'');
   assert.equal(await frame.locator('form').getAttribute('method'),'post');
   assert.equal(await frame.locator('form').evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),false);
-  assert.equal(panelReads,1);assert.equal(submits,0);
-  methodAttr='method=get';
-  await page.goto(origin+'/device-fill');await frame.locator('input[type=password]').waitFor();
-  await page.waitForTimeout(850);
-  assert.equal(await frame.locator('input[type=password]').inputValue(),'');
+  assert.equal(launches,1);
+  device.disable_prefill=true;
+  await openDevice('.tile-actions .open-device');
+  assert.equal(launches,1);
+  assert.equal(await pass.inputValue(),'');
+  delete device.disable_prefill;
+  saved.User='';
+  form='<form method=post><input type=password><button>登录</button></form>';
+  await openDevice('.tile-actions .open-device');
+  await page.locator('#fillStatus').filter({hasText:'已预填'}).waitFor();
+  assert.equal(await pass.inputValue(),'fixture-only');
+  form='<input type=password><button>登 录</button>';
+  await openDevice();
+  await page.locator('#fillStatus').filter({hasText:'已预填'}).waitFor();
+  assert.equal(await pass.inputValue(),'fixture-only');
+  for(const [markup,value] of [
+   ['<form method=get><input type=password><button>登录</button></form>',''],
+   ['<form method=post><input type=password autocomplete=new-password><button>登录</button></form>',''],
+   ['<form method=post><input type=password value=existing></form>','existing'],
+   ['<form method=post><input type=password><button>重置密码</button></form>','']
+  ]){
+   form=markup;await openDevice();await page.waitForTimeout(690);assert.equal(await pass.inputValue(),value,markup)
+  }
+  assert.equal(submits,0);
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }
