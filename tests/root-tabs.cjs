@@ -22,6 +22,7 @@ module.exports=async function rootTabs(browser){
     const device=services.find(d=>device_routes[d.id]===tag);
     if(!device){errors.push('unknown device');return route.abort()}
     if(u.searchParams.has('__hh_bridge'))return route.fulfill({contentType:'application/javascript',body:bridge});
+    if(device.id==='peerbanhelper'&&u.pathname==='/style/github-markdown-css.css')return route.fulfill({contentType:'text/css',body:'.markdown-body{color:blue}'});
     if(u.pathname==='/synoscgi.sock/socket.io/')return route.fulfill({json:{tag,transport:u.searchParams.get('transport')}});
     if(u.pathname==='/api/config')return route.fulfill({json:{tag,method:req.method(),auth:req.headers()['x-homehub-application-auth']}});
     if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:
@@ -76,12 +77,18 @@ module.exports=async function rootTabs(browser){
    const p=await ctx.newPage();p.setDefaultTimeout(6500);
    await p.goto(origin+'/?device='+id);
    const strong=p.frameLocator('#workspace iframe').locator('strong');
-   const outcome=await strong.evaluate((el,id)=>{
+   const outcome=await strong.evaluate(async(el,id)=>{
     if(id==='qbit')return parent===window&&top!==window;
     const f=document.createElement('iframe');
     f.setAttribute('sandbox','');
+    const ready=new Promise(resolve=>{
+     new MutationObserver((_,obs)=>{
+      if(f.srcdoc.includes('data:text/css;base64,')){obs.disconnect();resolve(true)}
+     }).observe(f,{attributes:true});
+     setTimeout(()=>resolve(false),3000)
+    });
     f.srcdoc='<link rel="stylesheet" href="/style/github-markdown-css.css">';
-    return f.hasAttribute('sandbox')&&!f.sandbox.length&&f.srcdoc.includes('github-markdown-css.css?hh=peerbanhelper.')
+    return await ready&&f.hasAttribute('sandbox')&&!f.sandbox.length&&!f.srcdoc.includes('hh=')
    },id);
    assert.equal(outcome,true,id)
   }

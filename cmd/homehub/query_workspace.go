@@ -290,7 +290,14 @@ func queryHTML(src []byte, id, prefix string, doc *url.URL) []byte {
 				continue
 			}
 			if attr.Namespace == "" && adaptiveURLAttribute(tag.Data, attr.Key) {
-				v := linkForDevice(attr.Val, id, base)
+				value := attr.Val
+				// qBittorrent inserts fragments from /views into its root
+				// desktop. The fragment URL is not the base for their icons.
+				if strings.HasPrefix(id, "qbit.") && strings.HasPrefix(doc.Path, "/views/") &&
+					attr.Key == "src" && (tag.Data == "img" || tag.Data == "input") && strings.HasPrefix(value, "images/") {
+					value = "/" + value
+				}
+				v := linkForDevice(value, id, base)
 				if v != attr.Val {
 					if module && (attr.Key == "src" || attr.Key == "href") && strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
 						if u, e := url.Parse(v); e == nil {
@@ -363,6 +370,9 @@ func adaptQueryResponse(resp *http.Response, tag, prefix string, target *url.URL
 		return nil
 	}
 	doc := resp.Request.URL
+	if doc != nil && strings.HasPrefix(tag, "nas.") && doc.Path == dsmEnginePath && sameAdaptiveDeviceOrigin(doc, target) {
+		return adaptWorkspaceAsset(resp, rootDSMEngineAsset())
+	}
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	const limit = 5 << 20
 	switch mt {

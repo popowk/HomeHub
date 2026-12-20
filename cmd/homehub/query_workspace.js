@@ -57,21 +57,36 @@ for(const [name,key] of Object.entries(attrs)){
 }
 function wrapSetter(proto,key,convert){
  const desc=Object.getOwnPropertyDescriptor(proto,key);
- if(desc?.configurable&&desc.set)Object.defineProperty(proto,key,{...desc,set(v){desc.set.call(this,convert(v))}})
+ if(desc?.configurable&&desc.set)Object.defineProperty(proto,key,{...desc,set(v){desc.set.call(this,convert(v,this))}})
 }
-// Keep PBH's Markdown preview sandboxed. Its stylesheet is relative to
-// about:srcdoc and cannot rely on a referrer for routing.
-function preview(value){
+// Sandboxed Markdown frames have an opaque origin and cannot use the
+// login cookie. Fetch the one known CSS file in the parent. Pass only
+// CSS bytes to the frame, never credentials, routing data or script access.
+let previewSheet;
+function preview(value,frame){
  if(typeof value!=='string'||!value.includes('github-markdown-css.css'))return value;
- return value.replace(/(<link\b[^>]*?\shref\s*=\s*)(["'])(?:\.?\/)?style\/github-markdown-css\.css\2/gi,
-  (_,head,q)=>head+q+tag('/style/github-markdown-css.css')+q);
+ const link=/(<link\b[^>]*?\shref\s*=\s*)(["'])(?:\.?\/)?style\/github-markdown-css\.css\2/gi;
+ const pending=value.replace(link,'$1$2data:text/css,$2');
+ if(pending===value)return value;
+ previewSheet??=fetch('/style/github-markdown-css.css',{redirect:'error'}).then(async r=>{
+  if(!r.ok||!/^text\/css(?:;|$)/i.test(r.headers.get('content-type')||''))return '';
+  const bytes=new Uint8Array(await r.arrayBuffer());
+  if(!bytes.length||bytes.length>131072)return '';
+  let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return 'data:text/css;base64,'+btoa(text)
+ }).catch(()=>'');
+ previewSheet.then(uri=>{
+  if(!uri||frame.getAttribute('srcdoc')!==pending)return;
+  nativeSet.call(frame,'srcdoc',value.replace(link,(_,head,q)=>head+q+uri+q))
+ });
+ return pending;
 }
 if(device==='peerbanhelper')wrapSetter(HTMLIFrameElement.prototype,'srcdoc',preview);
 const nativeSet=Element.prototype.setAttribute;
 patch(Element.prototype,'setAttribute',old=>function(k,v){
  const key=String(k).toLowerCase();
  if(attrs[this.tagName]===key)v=tag(v);
- else if(device==='peerbanhelper'&&this.tagName==='IFRAME'&&key==='srcdoc')v=preview(v);
+ else if(device==='peerbanhelper'&&this.tagName==='IFRAME'&&key==='srcdoc')v=preview(v,this);
  return old.call(this,k,v)
 });
 document.addEventListener('click',ev=>{

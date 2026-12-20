@@ -44,7 +44,7 @@ func applyWorkspaceAsset(t *testing.T, a workspaceAsset, r *http.Response) []byt
 }
 
 func TestWorkspaceAssetUsesExactScopeAndDigest(t *testing.T) {
-	for _, a := range []workspaceAsset{luciWorkspaceAsset(), luciQuickstartAsset("/p/openwrt"), luciStoreAsset("/p/openwrt"), dsmWidgetAsset(), dsmEngineAsset()} {
+	for _, a := range []workspaceAsset{luciWorkspaceAsset(), luciQuickstartAsset("/p/openwrt"), luciStoreAsset("/p/openwrt"), dsmWidgetAsset(), dsmEngineAsset(), rootDSMEngineAsset()} {
 		t.Run(a.path, func(t *testing.T) {
 			// A deliberately tiny stand-in for the vendor's publicly accessible
 			// release; do not vendor their firmware or read real sessions.

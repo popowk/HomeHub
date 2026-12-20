@@ -268,3 +268,15 @@ func TestRootJellyfinArtworkReferrer(t *testing.T) {
 		}
 	}
 }
+
+func TestRootQBitFragmentIcons(t *testing.T) {
+	doc, _ := url.Parse("http://192.168.2.5:8095/views/transferlist.html")
+	src := []byte("<img src='images/tags.svg'><img src='extra.svg'><script src='images/other.js'></script>")
+	for _, id := range []string{"qbit", "nas"} {
+		tag := id + "." + strings.Repeat("a", 22)
+		out := string(queryHTML(src, tag, "hhp_", doc))
+		if strings.Contains(out, "/views/images/tags.svg?hh=") != (id == "nas") || !strings.Contains(out, "/images/tags.svg?hh="+tag) || !strings.Contains(out, "/views/extra.svg?hh="+tag) || !strings.Contains(out, "/views/images/other.js?hh="+tag) {
+			t.Fatal(out)
+		}
+	}
+}
