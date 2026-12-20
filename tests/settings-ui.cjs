@@ -14,7 +14,10 @@ async function checkSettings(browser){
   const request=route.request(),u=new URL(request.url()),method=request.method();
   assert.equal(u.origin,origin,'fixture must not contact any other origin');
   if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-  if(u.pathname==='/ddns/')return route.fulfill({contentType:'text/html',body:'<title>DDNS</title><button>Provider</button>'});
+  if(u.pathname==='/ddns/')return route.fulfill({contentType:'text/html',body:`<title>DDNS</title><style>.col-form-label{width:10px}</style>
+   <div class="row"><div><form id="login"><div class="portlet"><div class="portlet__body">
+   <div class="row form-group"><label class="col-form-label" for="Username">用户名</label><div><input id="Username" class="form-control"></div></div>
+   <button class="login_btn">Provider</button></div></div></form></div></div>`});
   if(u.pathname==='/login')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<title>登录</title>登录'});
   if(u.pathname==='/api/security/password'){
    assert.equal(method,'POST');assert.equal(u.search,'');assert.match(request.headers()['content-type'],/application\/json/);
@@ -107,6 +110,15 @@ async function checkSettings(browser){
   assert.equal(await page.locator('input#verboseProxy').count(),0);
   await atSettings();await page.locator('#ddnsPanel').click();
   await page.frameLocator('#dnsView iframe').getByRole('button',{name:'Provider'}).waitFor();
+  const dns=page.frameLocator('#dnsView iframe');
+  await dns.locator('#Username[autocomplete=username]').waitFor();
+  for(const width of [390,1440]){
+   await page.setViewportSize({width,height:780});
+   const label=await dns.locator('label').boundingBox(),input=await dns.locator('#Username').boundingBox();
+   assert.ok(label.width>80&&input.width>150&&input.y>=label.y+label.height-1,'Chinese username label should occupy one row above the input');
+   assert.equal(await dns.locator('label').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+  }
+  await page.setViewportSize({width:390,height:780});
   assert.equal(ctx.pages().length,1);
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
   assert.equal(await page.locator('#catalogPage').isVisible(),false);
