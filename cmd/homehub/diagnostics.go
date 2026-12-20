@@ -39,7 +39,7 @@ type Event struct {
 func (a *App) event(kind,id string,status int,duration time.Duration,detail string) {
  if a.file=="" {return}
  e:=Event{time.Now().UTC().Format(time.RFC3339Nano),kind,id,status,duration.Milliseconds(),detail}
- b,err:=json.Marshal(e);if err!=nil{return}
+ b,err:=json.Marshal(e);if err!=nil||len(b)+1>diagLimit{return}
  diagMu.Lock();defer diagMu.Unlock()
  path:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
  if st,err:=os.Stat(path);err==nil&&st.Size()+int64(len(b))+1>diagLimit {
@@ -47,22 +47,6 @@ func (a *App) event(kind,id string,status int,duration time.Duration,detail stri
  }
  f,err:=os.OpenFile(path,os.O_CREATE|os.O_APPEND|os.O_WRONLY,0600);if err!=nil{return}
  defer f.Close();_,_=f.Write(append(b,'\n'))
-}
-func (a *App) recentEvents() []Event {
- diagMu.Lock();defer diagMu.Unlock()
- out:=[]Event{}
- if a.file=="" {return out}
- base:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
- for _,p:=range []string{base+".1",base}{
-  f,e:=os.Open(p);if e!=nil{continue}
-  b,_:=io.ReadAll(io.LimitReader(f,diagLimit));f.Close()
-  for _,line:=range bytes.Split(b,[]byte{'\n'}) {
-   var e Event
-   if json.Unmarshal(line,&e)==nil&&e.Kind!="" {out=append(out,e)}
-  }
- }
- if len(out)>500 {out=out[len(out)-500:]}
- return out
 }
 // Only clear HomeHub's own bounded diagnostic event history. Preserve configuration,
 // sessions, update metadata, notification queues, and all device logs.

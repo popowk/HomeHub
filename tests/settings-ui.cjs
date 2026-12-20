@@ -2,7 +2,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const html=fs.readFileSync(path.join(__dirname,'../cmd/homehub/index.html'),'utf8');
+const read=file=>fs.readFileSync(path.join(__dirname,'../cmd/homehub',file),'utf8');
+const html=read('index.html').replace('/* page-switch */',read('page_switch.css'));
 
 async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
@@ -17,6 +18,8 @@ async function checkSettings(browser){
   assert.equal(u.origin,origin,'fixture must not contact any other origin');
   if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(u.pathname==='/ddns/')return route.fulfill({contentType:'text/html',body:`<title>DDNS</title><style>.col-form-label{width:10px}</style>
+   <style>.col-md-6{max-width:50%}.offset-md-3{margin-left:25%}</style>
+   <main><div class="row"><div class="col-md-6 offset-md-3"><form id="formDnsConf"></form></div></div></main>
    <div class="row"><div><form id="login"><div class="portlet"><div class="portlet__body">
    <div class="row form-group"><label class="col-form-label" for="Username">用户名</label><div><input id="Username" class="form-control"></div></div>
    <button class="login_btn">Provider</button></div></div></form></div></div>`});
@@ -104,20 +107,30 @@ async function checkSettings(browser){
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
-  await page.locator('#menuSecurity').click();await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
+  await page.locator('#menuSecurity').click();await page.locator('#securitySummary').filter({hasText:'保持登录'}).waitFor();await page.locator('#externalEntryDetails summary').click();
   await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
   await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
   await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
-  await atSettings();await page.getByRole('button',{name:'详细日志',exact:true}).click();await page.locator('#logCapture:not([disabled])').waitFor();
-  assert.equal(await page.locator('#logCapture').isChecked(),true);await page.locator('#logsClose').click();await page.locator('#closeSettings').click();
-  await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();await page.getByRole('button',{name:'下载加速设置'}).waitFor();await page.locator('#diagClose').click();await page.locator('#closeSettings').click();
+  await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();
+  await page.locator('#logCapture:not([disabled])').waitFor();
+  assert.equal(await page.locator('#logCapture').isChecked(),true);
+  assert.equal(await page.locator('#diag a[download]').count(),1);
+  await page.getByRole('button',{name:'下载加速',exact:true}).waitFor();
+  const days=page.locator('#logDays');
+  assert.equal(await days.inputValue(),'7');
+  await days.fill('31');assert.equal(await days.evaluate(el=>el.checkValidity()),false);
+  await days.fill('14');await page.locator('#saveDays').click();
+  await page.locator('#saveDays').waitFor({state:'hidden'});
+  assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true,log_days:14});
+  await page.locator('#closeSettings').click();
   assert.equal(await page.locator('input#verboseProxy').count(),0);
-  await atSettings();await page.locator('#ddnsPanel').click();
+  await atSettings();await page.getByRole('button',{name:'动态域名',exact:true}).click();
   await page.frameLocator('#dnsView iframe').getByRole('button',{name:'Provider'}).waitFor();
   const dns=page.frameLocator('#dnsView iframe');
   await dns.locator('#Username[autocomplete=username]').waitFor();
   for(const width of [390,1440]){
    await page.setViewportSize({width,height:780});
+   assert.ok(await dns.locator('#formDnsConf').evaluate(el=>el.clientWidth>innerWidth*.8&&document.documentElement.scrollWidth<=innerWidth),'DDNS should use the full content area');
    const label=await dns.locator('label').boundingBox(),input=await dns.locator('#Username').boundingBox();
    assert.ok(label.width>80&&input.width>150&&input.y>=label.y+label.height-1,'Chinese username label should occupy one row above the input');
    assert.equal(await dns.locator('label').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');

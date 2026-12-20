@@ -36,13 +36,17 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert(cookies.some(c=>c.name==='homehub_session'&&c.httpOnly&&!c.secure));
    await page.goto(url+'/login');
    await page.waitForURL(url+'/');
+   const positions=new Map();
    const checkSwitch=async current=>{
     const pages=page.locator('header .page-switch');
     assert.equal(await pages.locator('[aria-current=page]').innerText(),current);
     assert.deepEqual(await pages.locator(':scope > *').allTextContents(),['书签','HomeHub']);
-    for(const width of [390,1280]){
+    for(const width of [390,640,768,1280]){
      await page.setViewportSize({width,height:780});
      const rect=await pages.boundingBox();
+     const boxes=[rect,await page.locator('header #openSettings').boundingBox(),await page.locator('header').boundingBox()];
+     if(current==='书签')positions.set(width,boxes);
+     else assert.deepEqual(boxes,positions.get(width),'switch and gear positions must match at '+width);
      assert.ok(rect.x+rect.width<=width&&rect.x+rect.width>width-75&&rect.y<16);
      assert.ok(await page.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth));
      if(current==='书签')assert.ok((await page.locator('#search').boundingBox()).width>50)
@@ -83,10 +87,11 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#bookList .childRow .rowName').first().click();
    assert.equal(await page.locator('#bookURL').inputValue(),'https://creator.douyin.com/creator-micro/home');
    await page.locator('#closeBook').click();
-   await page.locator('#openLogs').click();
+   await page.locator('#diagnostics').click();
    await page.locator('#logCapture:not([disabled])').waitFor();
    await page.locator('#logCapture').check();
    await page.locator('#logsState').filter({hasText:'已开启'}).waitFor();
+   await page.getByText('标记故障',{exact:true}).click();
    await page.locator('#reportIssueButton').click();
    await page.locator('#logsData').filter({hasText:'browser_user_report'}).waitFor();
    await page.locator('#logSearch').fill('nonexistent-debug-event');
@@ -100,7 +105,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('#logsClear:not([disabled])').click();
    await page.locator('#logsState').filter({hasText:'日志已清理'}).waitFor();
    assert.equal((await context.request.get(url+'/api/config')).status(),200);
-   await page.locator('#logsClose').click();
+   await page.locator('#closeSettings').click();
    // A disabled adaptive proxy must still give the operator an explicit direct link.
    const deviceURL='http://192.168.240.2/';
    let proxyStatus='secure_cookie_disabled',lanEntry=true,loopbackSetup=false;
