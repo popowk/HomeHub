@@ -70,14 +70,7 @@ func (a *App) assistantLaunch(r *http.Request, s Service) bool {
 	if d := r.Header.Get("Sec-Fetch-Dest"); d != "" && d != "document" {
 		return false
 	}
-	match := func(x string) bool {
-		switch strings.ToLower(strings.TrimSpace(x)) {
-		case "home assistant", "homeassistant", "home_assistant", "home-assistant":
-			return true
-		}
-		return false
-	}
-	if !match(s.Name) && !match(s.ID) {
+	if !assistantService(s) {
 		return false
 	}
 	device, err := url.Parse(s.URL)

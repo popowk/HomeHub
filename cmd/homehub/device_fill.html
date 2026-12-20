@@ -19,10 +19,11 @@ iframe{border:0;flex:1;background:white}
  const expires=Date.now()+20000;
  window.addEventListener('pagehide',()=>{stop('已结束预填');frame.remove()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.replace('/hub')});
- frame.src={{.Path}};
+ const launch={{.Path}},tag=new URL(launch,location.href).searchParams.get('hh');
+ frame.src=launch;
  function scoped(value){
   const u=new URL(value);
-  return u.origin===location.origin&&u.pathname.startsWith(prefix);
+  return u.origin===location.origin&&(tag?u.searchParams.getAll('hh').length===1&&u.searchParams.get('hh')===tag:u.pathname.startsWith(prefix));
  }
  function visible(e){return !e.disabled&&!e.readOnly&&e.getClientRects().length>0}
  function setField(el,value){

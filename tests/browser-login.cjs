@@ -6,6 +6,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
   const browser=await engine.launch({headless:true});
   try{
    await require('./settings-ui.cjs')(browser);
+   await require('./root-tabs.cjs')(browser);
    const context=await browser.newContext();
    const page=await context.newPage();
    await page.route('**/site-icon/*',route=>route.abort());

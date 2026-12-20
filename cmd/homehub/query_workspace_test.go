@@ -1,0 +1,178 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestRootRouteIsolation(t *testing.T) {
+	const public = "https://one.example"
+	a := &App{origin: "http://192.168.2.3:8098", key: []byte("unit"), services: []Service{
+		{ID: "ha", Name: "Home Assistant", URL: "http://192.168.2.4/", Mode: "auto"},
+		{ID: "nas", Name: "Disk", URL: "http://192.168.2.5/", Mode: "adapt"},
+		{ID: "local", Name: "LAN", URL: "http://192.168.2.6/", Mode: "direct"},
+	}}
+	if err := a.putExternalEntry(externalEntry{public, "192.168.2.7"}, false); err != nil {
+		t.Fatal(err)
+	}
+	session := pinTestSession(t, a)
+	defer a.cancelSessionLocked("fixture")
+	// Two in-memory HTTP peers, including the real ReverseProxy header path.
+	tr := a.upstreamTransport()
+	tr.DisableKeepAlives = true
+	tr.DialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
+		c, d := net.Pipe()
+		d.SetDeadline(time.Now().Add(4 * time.Second))
+		go func() {
+			defer d.Close()
+			r, e := http.ReadRequest(bufio.NewReader(d))
+			if e != nil {
+				return
+			}
+			io.Copy(io.Discard, r.Body)
+			r.Body.Close()
+			id := "ha"
+			if addr == "192.168.2.5:80" {
+				id = "nas"
+			}
+			if strings.Contains(r.RequestURI, "hh=") || r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Forwarded-Prefix") != "" || r.Header.Get("X-HomeHub-Application-Auth") != "" || strings.Contains(r.Referer(), "hh=") {
+				fmt.Fprint(d, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
+				return
+			}
+			if r.URL.Path == "/start" {
+				fmt.Fprint(d, "HTTP/1.1 302 Found\r\nLocation: /auth/authorize?v=2\r\nConnection: close\r\n\r\n")
+				return
+			}
+			if r.URL.Path == "/" {
+				fmt.Fprintf(d, "HTTP/1.1 200 OK\r\nReferrer-Policy: no-referrer\r\nContent-Type: text/html\r\nSet-Cookie: sid=%s; Path=/; HttpOnly\r\nConnection: close\r\n\r\n<html><head><script type=module src=/ui.js></script></head></html>", id)
+				return
+			}
+			fmt.Fprintf(d, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n%s|%s|%s|%s", id, r.RequestURI, r.Header.Get("Cookie"), r.Header.Get("Authorization"))
+		}()
+		return c, nil
+	}
+	var jar []*http.Cookie
+	do := func(method, path, ref, auth string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, a.origin+path, nil)
+		r.RemoteAddr = "192.168.2.7:51000"
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("X-Forwarded-Host", "one.example")
+		r.Header.Set("X-Forwarded-For", "192.0.2.10")
+		r.Header.Set("Origin", public)
+		if ref != "" {
+			r.Header.Set("Referer", public+ref)
+		}
+		r.Header.Set("Authorization", "Bearer ambient")
+		if auth != "" {
+			r.Header.Set("X-HomeHub-Application-Auth", auth)
+		}
+		if session != nil {
+			r.AddCookie(session)
+		}
+		for _, c := range jar {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	var config struct {
+		Routes map[string]string `json:"device_routes"`
+		DDNS   bool              `json:"ddns_panel"`
+	}
+	if err := json.Unmarshal(do("GET", "/api/config", "/hub", "").Body.Bytes(), &config); err != nil || len(config.Routes) != 2 || config.DDNS || config.Routes["local"] != "" {
+		t.Fatal("routes", err)
+	}
+	for id, tag := range config.Routes {
+		if !routeRE.MatchString(tag) {
+			t.Fatal("label")
+		}
+		w := do("GET", "/?hh="+tag, "/?device="+id, "")
+		cookies := w.Result().Cookies()
+		if w.Code != 200 || len(cookies) != 1 || cookies[0].Path != "/" || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].Value != id || w.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(w.Body.String(), "/ui.js?hh="+tag) || !strings.Contains(w.Body.String(), "__hh_bridge=1&amp;hh="+tag) {
+			t.Fatal("device document", w.Code, w.Body.String())
+		}
+		jar = append(jar, cookies...)
+	}
+	var wg sync.WaitGroup
+	for id, tag := range config.Routes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 10; i++ {
+				u := "/api/config?a=1&a=%2B"
+				w := do("POST", u+"&hh="+tag, "/?hh="+tag, tag+" Bearer device")
+				want := id + "|" + u + "|sid=" + id + "|"
+				if id == "ha" {
+					want += "Bearer device"
+				}
+				if w.Code != 200 || w.Body.String() != want {
+					t.Errorf("%d %q != %q", w.Code, w.Body.String(), want)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	tag := config.Routes["ha"]
+	ref := "/?hh=" + tag
+	for _, tc := range []struct {
+		method, path, from string
+		code               int
+		loc                string
+	}{
+		{"GET", "/start?hh=" + tag, ref, 302, "/auth/authorize?v=2&hh=" + tag},
+		{"GET", "/auth/authorize?v=1", ref, 307, "/auth/authorize?v=1&hh=" + tag},
+		{"GET", "/ui.js", ref, 307, "/ui.js?hh=" + tag},
+		{"GET", "/?__hh_bridge=1&hh=" + tag, ref, 200, ""},
+		{"GET", "/?device=ha", "/hub", 200, ""},
+		{"POST", "/api/config", ref, 409, ""},
+		{"GET", "/login?hh=" + tag, "/?hh=" + config.Routes["nas"], 403, ""},
+		{"GET", "/api/websocket?hh=" + tag + "&hh=" + tag, "", 400, ""},
+		{"GET", "/api/websocket?h%68=" + tag, "", 400, ""},
+		{"GET", "/api/websocket?hh=ha", "", 400, ""},
+		{"GET", "/api/websocket?hh=" + tag, "", 200, ""},
+	} {
+		w := do(tc.method, tc.path, tc.from, "")
+		if w.Code != tc.code || w.Header().Get("Location") != tc.loc {
+			t.Error(tc.path, w.Code, w.Header().Get("Location"))
+		}
+	}
+	a.services[0].URL = "http://192.168.2.10/"
+	if w := do("GET", ref, "", ""); w.Code != 403 {
+		t.Error("stale route", w.Code)
+	}
+	session = nil
+	if w := do("GET", ref, "", ""); w.Code != 401 {
+		t.Error("guest", w.Code)
+	}
+}
+
+func TestRootLinks(t *testing.T) {
+	base, _ := url.Parse("http://192.168.2.5:5000/a/b")
+	tag := "nas." + strings.Repeat("b", 22)
+	out := string(queryHTML([]byte(`<head><script type="module" src="./a.js"></script><link href="/a.css?v=1"></head><body><form action="/login"><img src="https://other.test/img"><a href="#a">go</a></form></body>`), tag, serviceCookiePrefix(tag), base))
+	for _, part := range []string{"/a/a.js?hh=" + tag, "/a.css?v=1&amp;hh=" + tag, "/login?hh=" + tag, `src="https://other.test/img"`, `href="#a"`, `type="importmap"`} {
+		if !strings.Contains(out, part) {
+			t.Error(part, out)
+		}
+	}
+	if strings.Contains(out, "/p/") || strings.Count(out, "__hh_bridge") != 1 {
+		t.Fatal(out)
+	}
+	css := string(rewriteRefs([]byte("p{background:url(../b.svg#x)}"), queryCSS, tag, base))
+	if !strings.Contains(css, "/b.svg?hh="+tag+"#x") {
+		t.Error(css)
+	}
+}

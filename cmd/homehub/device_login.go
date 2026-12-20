@@ -174,9 +174,13 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 	w.Header().Set("Referrer-Policy", "same-origin")
+	launch := deviceLaunchPath(s)
+	if tag := a.routeLabel(r, s); tag != "" {
+		launch = queryReference(strings.TrimPrefix(launch, "/p/"+s.ID), tag)
+	}
 	_ = fillPage.Execute(w, struct {
 		Device Service
 		Path   string
 		Login  savedDeviceLogin
-	}{s, deviceLaunchPath(s), data})
+	}{s, launch, data})
 }

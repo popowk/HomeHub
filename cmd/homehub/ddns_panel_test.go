@@ -57,6 +57,18 @@ func TestDDNSPanelBoundary(t *testing.T) {
 			t.Error(c)
 		}
 	}
+	for _, tc := range []struct {
+		dest, ref string
+		ok        bool
+	}{
+		{"iframe", "/hub", true}, {"iframe", "/?device=nas", true}, {"iframe", "/p/box/", false}, {"iframe", "/?hh=other", false}, {"document", "/hub", false}, {"empty", "/hub", false}, {"iframe", "", false},
+	} {
+		req := request("GET", "/ddns/", tc.ref)
+		req.Header.Set("Sec-Fetch-Dest", tc.dest)
+		if (a.ddnsRoute(req) != "") != tc.ok {
+			t.Error(tc)
+		}
+	}
 	r = request("POST", "/ddns/loginFunc", "/ddns/login")
 	r.Header.Set("Authorization", "Bearer fixture")
 	r.AddCookie(&http.Cookie{Name: cookieName, Value: "fake"})
