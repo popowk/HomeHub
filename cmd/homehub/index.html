@@ -302,7 +302,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 .versionRow,.toolRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
 .versionRow{padding:9px 0;border-bottom:1px solid var(--line)}
 .versionRow time,#historyKind{flex:1}
-#historyNote,#backupMessage,#bulkCount,#checkMessage,#healthBar small{color:var(--muted);font-size:12px}
+#historyNote,#backupMessage,#bulkCount,#checkMessage{color:var(--muted);font-size:12px}
 #backupMessage:empty,#bulkNote:empty{display:none}
 .toolRow select,.toolRow button,.versionRow button{min-width:0;max-width:100%;font:inherit;padding:7px 10px;min-height:32px;border-radius:8px}
 .toolRow select{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
@@ -313,7 +313,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #bulkBar,#healthBar{background:var(--panel);border:1px solid var(--line);padding:10px 12px;border-radius:10px;margin-top:10px}
 #bulkBar{position:sticky;top:0;z-index:2}
 #bulkTarget{width:clamp(120px,20vw,220px)}
-#healthBar small{flex-basis:100%}
+
 #removeSites,.linkState[data-state=missing]{color:var(--bad)}
 .linkState{display:inline-block;margin-right:6px;font-size:11px;color:var(--muted)}
 .linkState[data-state=ok]{color:var(--good)}
@@ -356,9 +356,9 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
 <div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
 <div class="toolRow" id="healthBar" hidden>
-<button id="runChecks" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
+<button id="runChecks" title="检查访客可见的标准端口网站" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
 <select id="healthFilter" aria-label="按检测结果筛选"><option value="">全部结果</option><option value="missing">疑似失效</option><option value="uncertain">待复查</option><option value="restricted">访问受限</option><option value="ok">正常</option></select>
-<span id="checkMessage" role="status"></span><small>仅检测访客可见的标准端口网站。受限或超时不会标为失效。</small>
+<span id="checkMessage" role="status"></span>
 </div>
 <div class="toolRow" id="bulkBar" hidden><label><input type="checkbox" id="selectVisible">全选当前</label><span id="bulkCount"></span>
 <select id="bulkTarget" aria-label="目标分类"></select><button id="moveSites">移动</button><button id="hideSites">隐藏</button><button id="removeSites">删除</button><span id="bulkNote"></span></div>
@@ -2091,7 +2091,7 @@ async function queryChecks(action=''){
   checking=state.running;daily.checked=state.daily;
   run.textContent=checking?'停止检测':'立即检测';run.disabled=!checking&&!state.eligible;daily.disabled=false;
   const results=Object.values(state.results),missing=results.filter(x=>x.state==='missing').length;
-  const stamp=state.checked?new Date(state.checked*1000).toLocaleString()+' · 疑似失效 '+missing+' 个':'可检测 '+state.eligible+' 个网站';
+  const stamp=state.checked?new Date(state.checked*1000).toLocaleString()+' · 疑似失效 '+missing+' 个':'可检测 '+state.eligible+' 个公开网站';
   msg.textContent=state.failed?'检测记录读写失败':checking?'检测中 '+state.done+' / '+state.total:stamp;
   if(checking){healthTimer=setTimeout(()=>queryChecks(),1800);return}
   healthBySite.clear();
