@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tmd.Pet 书签</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f9;--paper:#fff;--ink:#182238;--muted:#687790;--line:#e3e8f0;--blue:#285fd4;--soft:#eaf1ff;--rail:195px}
+@media(prefers-color-scheme:dark){:root{--bg:#111723;--paper:#1b2435;--ink:#edf2fc;--muted:#a6b4cc;--line:#303d56;--blue:#9fbfff;--soft:#253957}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:14px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+a,button{color:inherit;text-decoration:none;cursor:pointer}
+button,input{font:inherit;color:inherit;border:0;background:none}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+header{position:sticky;top:0;z-index:4;height:48px;border-bottom:1px solid var(--line);background:var(--paper);display:flex;align-items:center;padding:0 20px 0 12px;gap:12px}
+.brand{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:17px;font-weight:720;letter-spacing:-.5px}
+.brand svg{width:25px;height:25px}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#menu,header>a:not(.brand){display:grid;place-items:center;border-radius:8px;height:32px;padding:0 8px;white-space:nowrap;font-weight:550}
+header>a.action,#menu:hover,header>a:not(.brand):hover,nav a[aria-current]{color:var(--blue);background:var(--soft)}
+label{margin:0 auto;display:flex;align-items:center;gap:8px;width:min(440px,38vw);padding:0 11px;background:var(--bg);border:1px solid var(--line);border-radius:9px;height:32px;color:var(--muted)}
+label:focus-within{border-color:var(--blue)}
+input{outline:none!important;flex:1;min-width:0;color:var(--ink);font-size:13px}
+kbd{font:12px system-ui}
+aside{position:fixed;top:48px;bottom:0;background:var(--paper);border-right:1px solid var(--line);width:var(--rail);overflow:auto;padding:18px 12px;z-index:3}
+nav{display:grid;gap:4px}
+nav a{display:flex;align-items:center;gap:11px;border-radius:9px;padding:10px 12px;font-weight:540}
+nav span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+nav svg{color:var(--muted)}
+nav a[aria-current] svg{color:inherit}
+nav a:hover,.site:hover{background:var(--bg);color:var(--blue)}
+main{margin-left:var(--rail);padding:20px clamp(16px,2.5vw,40px) 60px}
+section{scroll-margin-top:64px;margin:0 auto 25px;max-width:1660px}
+h2{font-size:18px;margin:0 0 10px 3px;letter-spacing:-.2px;display:flex;align-items:center;gap:9px}
+small{font:12px system-ui;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,202px),1fr));gap:5px 7px;background:var(--paper);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px #18223804}
+.site{display:flex;align-items:center;gap:11px;min-width:0;border-radius:9px;padding:10px 11px}
+.mark{display:grid;place-items:center;position:relative;width:30px;height:30px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
+img{position:absolute;width:100%;height:100%;padding:2px;object-fit:contain;background:#fff;opacity:0}
+img.ready{opacity:1}
+.copy{min-width:0;display:grid;gap:3px}
+.copy>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+b{font-weight:550}
+#empty{padding:10vh 0;text-align:center;color:var(--muted)}
+#shade{display:none}
+@media(min-width:761px){body.fold{--rail:65px}.fold nav span{display:none}.fold nav a{padding:11px}}
+@media(max-width:760px){
+header{padding:0 8px;gap:4px;height:46px}.brand span,kbd{display:none}label{width:auto;flex:1;min-width:0;margin:0 4px}header>a:not(.brand){padding:0 6px;font-size:13px}
+aside{display:none;top:46px}.fold aside{display:block}.fold #shade{display:block;position:fixed;inset:46px 0 0;background:#18223850;z-index:2}
+main{margin:0;padding:16px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:7px;gap:3px}.site{gap:8px;padding:9px 6px}.mark{width:25px;height:25px}.copy{font-size:13px}.copy small{font-size:11px}h2{font-size:16px}section{margin-bottom:19px}
+}
+</style></head>
+<body>
+<header>
+<button id="menu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="/" aria-label="Tmd.Pet 书签"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg><span>Tmd.Pet 书签</span></a>
+<label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" placeholder="搜索书签、分类或网址" aria-label="搜索书签" autocomplete="off"><kbd>⌘ K</kbd></label>
+{{if .Signed}}<a href="/hub" class="action">HomeHub</a><a href="/hub#settings">设置</a>{{else}}<a href="/login" class="action">登录</a>{{end}}
+</header>
+<div id="shade"></div>
+<aside id="categories"><nav aria-label="分类">{{range $i,$group:=.Groups}}
+<a href="#g{{$i}}" title="{{.Name}}" aria-label="{{.Name}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>{{.Name}}</span></a>{{end}}
+</nav></aside>
+<main>
+{{range $i,$group:=.Groups}}
+<section id="g{{$i}}">
+<h2>{{.Name}} <small>{{len .Items}}</small></h2>
+<div class="grid">{{range .Items}}
+<a class="site" href="{{.URL}}" title="{{.Title}} · {{.URL}}" target="_blank" rel="noopener noreferrer">
+<span class="mark" aria-hidden="true">{{.Initial}}<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://t0.gstatic.cn/faviconV2?client=SOCIAL&amp;type=FAVICON&amp;fallback_opts=TYPE,SIZE,URL&amp;size=32&amp;url={{.Domain}}"></span>
+<span class="copy"><b>{{.Title}}</b><small>{{.Domain}}</small></span></a>{{end}}
+</div></section>{{end}}
+<p id="empty" role="status" {{if .Groups}}hidden{{end}}>{{if .Groups}}没有找到匹配的书签{{else}}暂无书签{{end}}</p>
+</main>
+<script>
+const paths=[
+'M3 5h18v12H3zM8 21h8M12 17v4M10 9l4 2-4 2z',
+'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6',
+'M3 5h7l2 3h9v12H3zM10 11l5 3-5 3z',
+'M10 3l2.5 7L20 13l-7.5 2.5L10 22l-2.5-6.5L1 13l6.5-3zM19 2v5M16.5 4.5h5',
+'M3 20h18M6 16v-4m6 4V8m6 8V4',
+'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
+'M7 6h10q3 0 4 6l1 6q-1 4-6-2H8q-5 6-6 2l1-6q1-6 4-6M6 11h4M8 9v4m7-1h.2m2-2h.2',
+'M3 4h18v6H3zM3 14h18v6H3zM7 7h1M7 17h1',
+'M12 2a10 10 0 1 0 .01 0M2 12h20M12 2q-8 10 0 20 8-10 0-20',
+'M3 4h18v16H3zM3 9h18M7 6.5h.1M10 6.5h.1',
+'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+'M3 6h6l3 3h9v11H3z'];
+const sections=[...document.querySelectorAll('section')], links=[...document.querySelectorAll('nav a')];
+const menu=document.querySelector('#menu'), query=document.querySelector('#search'),mobile=matchMedia('(max-width:760px)');
+links.forEach((a,i)=>{
+ a.querySelector('path').setAttribute('d',paths[i%paths.length]);
+ a.onclick=()=>{if(mobile.matches)toggle(false)};
+});
+function toggle(fold){
+ document.body.classList.toggle('fold',fold);
+ menu.setAttribute('aria-expanded',String(mobile.matches===fold));
+}
+toggle(false);mobile.onchange=()=>toggle(false);
+menu.onclick=()=>toggle(!document.body.classList.contains('fold'));
+document.querySelector('#shade').onclick=()=>toggle(false);
+if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('kbd').textContent='Ctrl K';
+for(const img of document.images){
+ const ready=()=>{if(img.naturalWidth)img.className='ready'};
+ img.onload=ready;ready();
+}
+function sync(){
+ const visible=sections.filter(s=>!s.hidden);
+ const active=visible.filter(s=>s.getBoundingClientRect().top<=80).pop()||visible[0];
+ links.forEach((a,i)=>{if(sections[i]===active)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')});
+}
+window.addEventListener('scroll',sync,{passive:true});sync();
+query.oninput=()=>{
+ const term=query.value.toLowerCase().trim();
+ sections.forEach((s,i)=>{
+  let count=0;
+  for(const a of s.querySelectorAll('.site')){
+   a.hidden=!(links[i].title+' '+a.title).toLowerCase().includes(term);
+   if(!a.hidden)count++;
+  }
+  links[i].hidden=s.hidden=count===0;
+  s.querySelector('h2 small').textContent=count;
+ });
+ document.querySelector('#empty').hidden=sections.some(s=>!s.hidden);
+ scrollTo(0,0);sync();
+};
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();query.focus();query.select()}
+ if(e.key==='Escape'){query.value='';query.oninput();if(mobile.matches)toggle(false)}
+ if(e.key==='Enter'&&document.activeElement===query)document.querySelector('.site:not([hidden])')?.click();
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script></body></html>

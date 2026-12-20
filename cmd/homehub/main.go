@@ -42,6 +42,7 @@ type Service struct {
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
+ bookMu,fillMu sync.Mutex
  mu sync.RWMutex
  services []Service
  monitorMu sync.RWMutex
@@ -134,6 +135,11 @@ func (a *App) saveLocked(ss []Service) error {
   if !hmac.Equal(old,b){if err=a.backupConfig(old);err!=nil{return fmt.Errorf("configuration backup failed: %w",err)}}
  }else if !errors.Is(err,os.ErrNotExist){return err}
  if e=os.Rename(f.Name(),a.file);e!=nil{return e}
+ for _,old:=range a.services{
+  keep:=false
+  for _,next:=range ss{if old.ID==next.ID&&hmac.Equal(fillBinding(old),fillBinding(next)){keep=true;break}}
+  if !keep&&idRE.MatchString(old.ID){if err:=os.Remove(a.fillPath(old.ID));err!=nil&&!os.IsNotExist(err){log.Print("Unable to retire saved device account")}}
+ }
  a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};a.wakeMonitor();return nil
 }
 func (a *App) sign(s string) string {
@@ -256,12 +262,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
- if reason:=a.cookieFailure(r);reason!=""{
-  if reason!="cookie_missing"||r.URL.Path=="/"{a.authDiagnostic("cookie_rejected",reason,401)}
-  if r.URL.Path=="/"&&r.Method=="GET"{
-   location:="/login";if reason!="cookie_missing"{location="/login?reason=session"}
-   http.Redirect(w,r,location,303)
-  }else{http.Error(w,"登录已失效，请重新登录。",401)}
+ reason:=a.cookieFailure(r)
+ if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,reason=="");return}
+ if reason!=""{
+  if reason!="cookie_missing"{a.authDiagnostic("cookie_rejected",reason,401)}
+  if r.URL.Path=="/hub"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"登录已失效，请重新登录。",401)}
   return
  }
  if strings.HasPrefix(r.URL.Path,"/p/"){a.proxy(w,r);return}
@@ -271,7 +276,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
- case "/":
+ case "/api/bookmarks":a.editBookmarks(w,r)
+ case "/api/bookmarks/title":a.bookmarkTitle(w,r)
+ case "/api/device-login":a.deviceLoginSettings(w,r)
+ case "/device-fill":a.deviceFill(w,r)
+ case "/hub":
   if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
@@ -307,7 +316,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
@@ -318,7 +327,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/logout":
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   e:=a.revokeSession(r);a.expireCookie(w,r);if e!=nil{http.Error(w,"会话已在当前进程注销，但磁盘保存失败，请检查数据目录。",500);return};a.event("logout","",200,0,"")
-  http.Redirect(w,r,"/login",303)
+  http.Redirect(w,r,"/",303)
  default:http.NotFound(w,r)
  }
 }

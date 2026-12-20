@@ -50,7 +50,7 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
-		case "/":
+		case "/hub":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Write(home)
 		case "/api/config":
@@ -175,13 +175,13 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 	state := `(()=>{const f=document.querySelector('#workspace iframe');return [location.pathname,document.querySelectorAll('#workspace iframe').length,f?.contentDocument?.getElementById('device')?.textContent??''].join(':')})()`
 	a, b := makeTab(), makeTab()
 	for _, tab := range []*websocket.Conn{a, b} {
-		call(tab, "Page.navigate", map[string]string{"url": srv.URL + "/"})
+		call(tab, "Page.navigate", map[string]string{"url": srv.URL + "/hub"})
 		wait(tab, `String(!!document.querySelector('#tabs button[data-id="nas"]'))`, "true")
 	}
 	click(a, "nas")
-	wait(a, state, "/:1:nas")
+	wait(a, state, "/hub:1:nas")
 	click(b, "nas")
-	wait(b, state, "/:1:nas")
+	wait(b, state, "/hub:1:nas")
 	waitTraffic := func(fn func() bool, message string) {
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(75 * time.Millisecond) {
 			lock.Lock()
@@ -201,14 +201,14 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 		t.Fatal("old request did not reach NAS fixture")
 	}
 	click(a, "openwrt")
-	wait(a, state, "/:1:openwrt")
-	wait(b, state, "/:1:nas")
+	wait(a, state, "/hub:1:openwrt")
+	wait(b, state, "/hub:1:nas")
 	wait(a, `String(!oldFrame.isConnected && oldFrame.contentWindow===null)`, "true")
 	waitTraffic(func() bool {
 		return disconnected["/p/nas/socket"] == 1 && connected["/p/openwrt/socket"] == 1 && requests["/p/openwrt/poll"] > 1
 	}, "switch should close only the old NAS socket and OpenWrt should poll")
 	click(b, "")
-	wait(b, state, "/:0:")
+	wait(b, state, "/hub:0:")
 	waitTraffic(func() bool { return disconnected["/p/nas/socket"] == 2 }, "overview should close the second NAS socket")
 	// After the final NAS frame is removed, its polling stops; OpenWrt continues.
 	time.Sleep(240 * time.Millisecond)
@@ -224,13 +224,13 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 		t.Fatalf("unexpected device traffic: NAS %d→%d, OpenWrt %d→%d, delayed NAS/OpenWrt %d/%d", nas0, nas1, ow0, ow1, old, new)
 	}
 	click(a, "ikuai")
-	wait(a, state, "/:1:ikuai")
-	wait(b, state, "/:0:")
+	wait(a, state, "/hub:1:ikuai")
+	wait(b, state, "/hub:0:")
 	waitTraffic(func() bool {
 		return disconnected["/p/openwrt/socket"] == 1 && connected["/p/ikuai/socket"] == 1 && requests["/p/ikuai/poll"] > 1
 	}, "third inline device should keep homepage, close OpenWrt and start its own socket/poll")
 	click(a, "")
-	wait(a, state, "/:0:")
+	wait(a, state, "/hub:0:")
 	waitTraffic(func() bool { return disconnected["/p/ikuai/socket"] == 1 }, "overview should close the iKuai fixture")
 	t.Log("two browser tabs, three in-page devices, one live frame each, old polling and sockets stop, and overview releases active frame")
 }

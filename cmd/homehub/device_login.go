@@ -1,0 +1,182 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+)
+
+// Credentials are separate from services, exports, session cookies and diagnostics.
+// The data directory (including its key) must remain private to the service.
+type savedDeviceLogin struct{ User, Password string }
+
+//go:embed device_fill.html
+var fillHTML string
+var fillPage = template.Must(template.New("device").Parse(fillHTML))
+
+func fillBinding(s Service) []byte {
+	return []byte(strings.Join([]string{"homehub.device.v1", s.ID, s.URL, s.Mode, s.TLSPin, s.TLSPinTarget, s.IKuaiTLSTarget}, "\x00"))
+}
+
+func (a *App) fillCipher(create bool) (cipher.AEAD, error) {
+	path := a.dataPath("device-login.key")
+	key, e := os.ReadFile(path)
+	if os.IsNotExist(e) && create {
+		key = make([]byte, 32)
+		if _, e = rand.Read(key); e != nil {
+			return nil, e
+		}
+		if e = writePrivate(path, key); e != nil {
+			return nil, e
+		}
+	}
+	if e != nil || len(key) != 32 {
+		return nil, errors.New("device key unavailable")
+	}
+	b, e := aes.NewCipher(key)
+	if e != nil {
+		return nil, e
+	}
+	return cipher.NewGCMWithRandomNonce(b)
+}
+
+func (a *App) fillPath(id string) string { return a.dataPath("login-" + id + ".bin") }
+func (a *App) savedLogin(s Service) (savedDeviceLogin, bool) {
+	var data savedDeviceLogin
+	if !idRE.MatchString(s.ID) || s.Mode == "direct" || s.Mode == "browser" {
+		return data, false
+	}
+	sealed, e := os.ReadFile(a.fillPath(s.ID))
+	if e != nil || len(sealed) > 32768 {
+		return data, false
+	}
+	box, e := a.fillCipher(false)
+	if e != nil {
+		return data, false
+	}
+	raw, e := box.Open(nil, nil, sealed, fillBinding(s))
+	if e != nil || json.Unmarshal(raw, &data) != nil {
+		return savedDeviceLogin{}, false
+	}
+	return data, data.User != "" && data.Password != ""
+}
+
+// Caller holds the service lock. Never expose account names or passwords in config.
+func (a *App) fillAvailability() map[string]bool {
+	a.fillMu.Lock()
+	defer a.fillMu.Unlock()
+	has := map[string]bool{}
+	for _, s := range a.services {
+		if _, ok := a.savedLogin(s); ok {
+			has[s.ID] = true
+		}
+	}
+	return has
+}
+
+func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		http.Error(w, "Invalid request", 400)
+		return
+	}
+	var in struct {
+		ID, URL, User, Password string
+		Remove                  bool
+	}
+	if !decodeSettings(http.MaxBytesReader(w, r.Body, 32768), &in) || !idRE.MatchString(in.ID) {
+		http.Error(w, "Invalid settings", 400)
+		return
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	a.fillMu.Lock()
+	defer a.fillMu.Unlock()
+	for _, s := range a.services {
+		if s.ID != in.ID || s.URL != in.URL {
+			continue
+		}
+		if in.Remove {
+			if e := os.Remove(a.fillPath(s.ID)); e != nil && !os.IsNotExist(e) {
+				http.Error(w, "无法清除", 500)
+				return
+			}
+		} else {
+			if a.disableSharedProxy || s.Mode == "direct" || s.Mode == "browser" || strings.TrimSpace(in.User) == "" || len(in.User) > 1024 || in.Password == "" || len(in.Password) > 4096 {
+				http.Error(w, "无法预填该设备", 400)
+				return
+			}
+			box, e := a.fillCipher(true)
+			if e != nil {
+				http.Error(w, "无法保护设备密码", 500)
+				return
+			}
+			raw, _ := json.Marshal(savedDeviceLogin{in.User, in.Password})
+			if writePrivate(a.fillPath(s.ID), box.Seal(nil, nil, raw, fillBinding(s))) != nil {
+				http.Error(w, "无法保存", 500)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, "{}")
+		return
+	}
+	http.Error(w, "设备已变化", 409)
+}
+
+// Only a deliberate full-page launch from the signed-in dashboard. In particular,
+// this is not a JSON credential endpoint for arbitrary embedded device scripts.
+func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
+	h := r.Header
+	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" || r.Referer() != a.expectedOrigin(r)+"/hub" ||
+		!strings.Contains(h.Get("Accept"), "text/html") || h.Get("Content-Type") != "application/x-www-form-urlencoded" ||
+		(h.Get("Sec-Fetch-Dest") != "" && (h.Get("Sec-Fetch-Dest") != "document" || h.Get("Sec-Fetch-Mode") != "navigate" || h.Get("Sec-Fetch-User") != "?1")) ||
+		(a.requestUsesSecureCookies(r) && h.Get("Sec-Fetch-Dest") == "") {
+		http.Error(w, "请从设备卡片打开预填登录", 403)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 512)
+	if r.ParseForm() != nil || len(r.PostForm) != 1 {
+		http.Error(w, "Invalid request", 400)
+		return
+	}
+	a.mu.RLock()
+	var s Service
+	for _, item := range a.services {
+		if item.ID == r.PostForm.Get("id") {
+			s = item
+			break
+		}
+	}
+	a.fillMu.Lock()
+	data, ok := a.savedLogin(s)
+	a.fillMu.Unlock()
+	a.mu.RUnlock()
+	if !ok {
+		http.Error(w, "该设备未保存可用账号", 404)
+		return
+	}
+	if adaptiveDeviceMode(s.Mode) {
+		status := a.adaptiveProxyStatus(r)
+		if status != "ready" && status != "lan_http_ready" {
+			http.Error(w, "网页代理不可用", 403)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+	w.Header().Set("Referrer-Policy", "same-origin")
+	_ = fillPage.Execute(w, struct {
+		Device Service
+		Path   string
+		Login  savedDeviceLogin
+	}{s, deviceLaunchPath(s), data})
+}

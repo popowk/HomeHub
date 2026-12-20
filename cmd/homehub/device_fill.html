@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Device.Name}} · 登录</title>
+<style>
+body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-ui;color:#24354c;background:#f6f8fc}
+header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
+iframe{border:0;flex:1;background:white}
+</style></head>
+<body><header><a href="/hub">‹ HomeHub</a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span></header>
+<iframe title="{{.Device.Name}}"></iframe>
+<script>
+(()=>{
+ const frame=document.querySelector('iframe'),status=document.querySelector('span');
+ const service={{.Device}}, prefix='/p/'+service.id+'/';
+ let account={{.Login}},busy=false;
+ document.currentScript.remove();
+ const stop=message=>{account=null;clearInterval(timer);status.textContent=message};
+ const timer=setInterval(tryFill,350);
+ const expires=Date.now()+20000;
+ window.addEventListener('pagehide',()=>{stop('已结束预填');frame.remove()});
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.replace('/hub')});
+ frame.src={{.Path}};
+ function scoped(value){
+  const u=new URL(value);
+  return u.origin===location.origin&&u.pathname.startsWith(prefix);
+ }
+ function visible(e){return !e.disabled&&!e.readOnly&&e.getClientRects().length>0}
+ function setField(el,value){
+  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+  setter.call(el,value);
+  for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));
+ }
+ async function tryFill(){
+  if(!account||busy)return;
+  if(Date.now()>expires)return stop('未找到匹配的登录表单，请手动登录。');
+  try{
+   const doc=frame.contentDocument;
+   if(!doc||doc.URL==='about:blank')return;
+   if(!scoped(doc.URL))return stop('页面已离开当前设备，预填已取消。');
+   const passwords=[...doc.querySelectorAll('input[type=password]')].filter(visible);
+   if(passwords.length!==1)return;
+   const pass=passwords[0],form=pass.form;
+   // A native GET form would put the submitted password into URL history.
+   const safeForm=()=>form&&form.method==='post'&&scoped(form.action)&&
+    ![...form.elements].some(b=>b.hasAttribute('formmethod')&&b.formMethod!=='post'||b.hasAttribute('formaction')&&!scoped(b.formAction));
+   if(!safeForm()||pass.autocomplete==='new-password')return;
+   const users=[...form.elements].filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.placeholder));
+   if(users.length!==1)return;
+   const user=users[0];
+   if(pass.value||user.value&&user.value!==account.User)return stop('保留表单中已有的内容。');
+   busy=true;
+   const response=await fetch('/api/config',{cache:'no-store'});
+   if(!response.ok)return stop('登录已失效。');
+   const config=await response.json();
+   const current=config.services.find(s=>s.id===service.id);
+   if(!account||Date.now()>expires||!current||!config.device_prefill?.[service.id]||['url','mode','tls_pin','tls_pin_target','ikuai_tls_target'].some(k=>service[k]!==current[k]))return stop('设备配置已变化，请返回总览。');
+   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm()||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
+   if(!user.value)setField(user,account.User);
+   if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&!pass.value&&safeForm()&&doc===frame.contentDocument&&scoped(doc.URL)){
+    setField(pass,account.Password);stop('已预填，请确认后登录。')
+   }else stop('表单已变化，请手动登录。');
+  }catch{stop('该页面无法预填，请手动登录。')}
+ }
+})();
+</script></body></html>

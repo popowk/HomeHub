@@ -1,3 +1,5 @@
 .env
+# Ignore compiled homehub binaries, not directories such as cmd/homehub.
 homehub
+!homehub/
 /dist/

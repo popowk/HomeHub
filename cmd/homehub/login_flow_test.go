@@ -83,7 +83,7 @@ func TestTopLevelNavigationAndAuthDiagnostics(t *testing.T){
  a:=&App{key:[]byte("test"),password:sha256.Sum256([]byte("1"))}
  base:="http://192.168.2.1:8098"
  for _,x:=range []struct{path,method,dest,origin string;want int}{
-  {"/","GET","document","",303},
+  {"/","GET","document","",200},
   {"/","GET","iframe","",403},
   {"/","GET","document","null",403},
   {"/api/config","GET","document","",403},
