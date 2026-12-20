@@ -22,20 +22,16 @@ while IFS= read -r tag;do
  if [ "$mode" = apply ];then gh release delete "$tag" --repo "$repo" --yes;fi
 done < "$tmp/plan"
 
-# Retire only verified ancestors from the two integrated feature branches.
+# Retire the merged feature branch only after a successful release.
 # Never remove a branch after it has changed or become protected.
 [ "$mode" = apply ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
 [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] || exit 0
-[ "$(git show -s --format=%s HEAD)" = 'Merge pull request #59 from popowk/unified-devices' ] || exit 0
+[ "$(git show -s --format=%s HEAD)" = 'Merge pull request #60 from popowk/history-and-checks' ] || exit 0
 [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || exit 0
 [ "$(gh api "repos/$repo/branches/main" --jq .commit.sha)" = "$GITHUB_SHA" ] || exit 0
 gh api --paginate "repos/$repo/branches?per_page=100" > "$tmp/branches"
 jq -s -r 'flatten[] | select(.protected==false) | .name+" "+.commit.sha' "$tmp/branches" > "$tmp/live"
-cat > "$tmp/retired" <<'BRANCHES'
-feat/batch-append-services fc20fb91ed4ccfecaf79322736121ed3b3eb16fe
-preview/native-status-five-eb21ef7 a60f555159caaf1bd4aee4fc464f55a40dac59e6
-BRANCHES
-git cat-file -p HEAD | awk '/^$/{exit} /^parent / && ++n==2 {print "unified-devices",$2}' >> "$tmp/retired"
+git cat-file -p HEAD | awk '/^$/{exit} /^parent / && ++n==2 {print "history-and-checks",$2}' > "$tmp/retired"
 while read -r branch tip; do
  grep -Fxq "$branch $tip" "$tmp/live" || continue
  kept=$(gh api "repos/$repo/compare/$tip...main" --jq .status)

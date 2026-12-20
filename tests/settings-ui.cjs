@@ -12,7 +12,7 @@ async function checkSettings(browser){
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
- let reads=0,conflict=false;
+ let reads=0,conflict=false,dailyChecks=false,snapshot=null;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
@@ -42,6 +42,23 @@ async function checkSettings(browser){
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
+  if(u.pathname==='/api/history'){
+   assert.equal(u.searchParams.get('kind'),'bookmarks');
+   if(method==='POST'){
+    assert.equal(request.headers()['if-match'],'history1');
+    if(request.postDataJSON().action==='backup')snapshot=structuredClone(catalog);
+    else catalog=structuredClone(snapshot);
+    return route.fulfill({json:{}})
+   }
+   return route.fulfill({json:{revision:'history1',items:snapshot?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one'}]:[]}})
+  }
+  if(u.pathname==='/api/bookmarks/checks'){
+   if(method==='POST'){
+    assert.equal(request.headers()['if-match'],catalog.revision);
+    dailyChecks=request.postDataJSON().action==='enable'
+   }
+   return route.fulfill({json:{revision:catalog.revision,eligible:2,daily:dailyChecks,running:false,checked:12345,results:{1:{state:'missing',code:410},2:{state:'restricted',code:403}}}})
+  }
   if(u.pathname==='/api/bookmarks'&&method==='GET')reads++;
   if(u.pathname==='/api/bookmarks/order'){
    assert.equal(method,'POST');
@@ -164,6 +181,29 @@ async function checkSettings(browser){
   assert.equal(await retained.evaluate(node=>node.isConnected),true);
   assert.equal(reads,prevReads);conflict=false;
   await page.locator('#filterBook').fill('');
+  await page.locator('#menuBackups').click();
+  await page.locator('#snapshotNow').click();
+  await page.locator('#backupRows .versionRow').waitFor();
+  await page.locator('#backupClose').click();
+  await page.locator('#showChecks').click();
+  await page.locator('#checkMessage').filter({hasText:'疑似失效 1 个'}).waitFor();
+  await page.locator('#dailyChecks').check();
+  await page.locator('#dailyChecks:enabled:checked').waitFor();
+  assert.equal(dailyChecks,true);
+  await page.locator('#healthFilter').selectOption('missing');
+  await page.locator('#bulkMode').click();await page.locator('#selectVisible').check();
+  assert.equal(await children.count(),1);
+  assert.equal(await page.locator('#bulkTarget option').filter({hasText:'自用'}).count(),0);
+  page.once('dialog',d=>d.accept());
+  await page.locator('#hideSites').click();
+  await page.locator('#bulkBar').waitFor({state:'hidden'});
+  assert.equal(catalog.items[1].visibility,'hidden');
+  assert.equal(catalog.items[2].visibility,undefined);
+  await page.locator('#menuBackups').click();
+  page.once('dialog',d=>d.accept());
+  await page.locator('#backupRows button').click();
+  await page.locator('#backupMessage').filter({hasText:'已恢复'}).waitFor();
+  assert.deepEqual(catalog,snapshot);await page.locator('#backupClose').click();
   await page.locator('#closeSettings').click();
   assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
   await atSettings();await page.locator('#menuSite').click();

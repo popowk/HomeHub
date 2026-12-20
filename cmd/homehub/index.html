@@ -296,6 +296,29 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  #adminPanels>dialog{padding:12px}
  .catalog-actions{gap:6px}.catalog-actions button{flex:1 0 auto;padding:7px 5px;font-size:12px;white-space:nowrap}
 }
+#backupDialog{width:min(530px,94vw);max-height:85dvh;padding:20px}
+#backupDialog h2{font-size:18px;margin:0}
+#backupRows{max-height:46dvh;overflow:auto}
+.versionRow,.toolRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.versionRow{padding:9px 0;border-bottom:1px solid var(--line)}
+.versionRow time,#historyKind{flex:1}
+#historyNote,#backupMessage,#bulkCount,#checkMessage{color:var(--muted);font-size:12px}
+#backupMessage:empty,#bulkNote:empty{display:none}
+.toolRow select,.toolRow button,.versionRow button{min-width:0;max-width:100%;font:inherit;padding:7px 10px;min-height:32px;border-radius:8px}
+.toolRow select{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.toolRow label{display:inline-flex;align-items:center;gap:5px}
+.toolRow input,.childRow input{accent-color:var(--accent);width:16px;height:16px;margin:0;flex:none}
+.toolRow:not([hidden]){display:flex}
+.toolRow[hidden]{display:none}
+#bulkBar,#healthBar{background:var(--panel);border:1px solid var(--line);padding:10px 12px;border-radius:10px;margin-top:10px}
+#bulkBar{position:sticky;top:0;z-index:2}
+#bulkTarget{width:clamp(120px,20vw,220px)}
+
+#removeSites,.linkState[data-state=missing]{color:var(--bad)}
+.linkState{display:inline-block;margin-right:6px;font-size:11px;color:var(--muted)}
+.linkState[data-state=ok]{color:var(--good)}
+#snapshotNow,#moveSites:not(:disabled),#showChecks[aria-expanded=true]{color:var(--accent)}
+@media(max-width:620px){#catalogPage .admin-tools{flex-wrap:wrap}#catalogPage #filterBook{flex-basis:100%}#undoSort{margin-left:auto}.versionRow time{font-size:12px}#backupDialog{padding:14px}.toolRow{font-size:12px}#bulkBar{position:static}}
 </style></head><body>
 <header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -321,7 +344,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="settings-menu">
 <button id="menuCatalog" aria-current="page">网站与分类</button>
 <button id="menuSite" type="button">站点设置</button>
-<button id="menuServices" type="button">设备管理</button><button id="menuRuntime" type="button">运行与监控</button><button id="ddnsPanel" type="button" hidden>动态域名</button><button id="menuSecurity">账户与安全</button><button id="diagnostics">诊断与更新</button>
+<button id="menuServices" type="button">设备管理</button><button id="menuRuntime" type="button">运行与监控</button><button id="ddnsPanel" type="button" hidden>动态域名</button><button id="menuSecurity">账户与安全</button><button id="menuBackups" type="button">备份与恢复</button><button id="diagnostics">诊断与更新</button>
 </div>
 <form class="settings-foot" method="post" action="/logout"><button>退出登录</button></form>
 </aside>
@@ -330,8 +353,15 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
-<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button></div>
+<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
 <div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
+<div class="toolRow" id="healthBar" hidden>
+<button id="runChecks" title="检查访客可见的标准端口网站" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
+<select id="healthFilter" aria-label="按检测结果筛选"><option value="">全部结果</option><option value="missing">疑似失效</option><option value="uncertain">待复查</option><option value="restricted">访问受限</option><option value="ok">正常</option></select>
+<span id="checkMessage" role="status"></span>
+</div>
+<div class="toolRow" id="bulkBar" hidden><label><input type="checkbox" id="selectVisible">全选当前</label><span id="bulkCount"></span>
+<select id="bulkTarget" aria-label="目标分类"></select><button id="moveSites">移动</button><button id="hideSites">隐藏</button><button id="removeSites">删除</button><span id="bulkNote"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
 </div><dialog id="securityPage">
@@ -445,7 +475,9 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <p id="batchServiceStatus" role="status"></p>
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
-<dialog id="backupDialog"><h2>历史配置备份</h2><p>载入后需保存。备份含内网地址，请勿公开。</p><div id="backupRows"></div><p id="backupMessage" role="status"></p><button id="backupClose">关闭</button></dialog>
+<dialog id="backupDialog" aria-labelledby="historyTitle"><div class="admin-head"><h2 id="historyTitle">备份与恢复</h2><button id="backupClose" type="button">关闭</button></div>
+<div class="toolRow"><select id="historyKind" aria-label="备份内容"><option value="bookmarks">网站与分类</option><option value="site">站点与布局</option><option value="services">设备清单</option><option value="runtime">运行与监控</option></select><button id="snapshotNow" type="button" disabled>立即备份</button></div>
+<p id="historyNote"></p><p id="backupMessage" role="status"></p><div id="backupRows"></div></dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
@@ -1127,8 +1159,67 @@ $('addService').onclick=()=>{
  editRows(s).querySelector('[data-field=name]').focus()
 };
 $('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
-$('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='已载入备份，保存后生效。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
+let backupView=0,backupRev='',savingSnapshot=false;
+const historyKind=$('historyKind'),historyMsg=$('backupMessage');
+function openBackups(kind){
+ if(writing)return;
+ historyKind.value=kind;
+ historyKind.disabled=$('editor').open;
+ $('backupDialog').showModal();refreshBackups()
+}
+$('showBackups').onclick=()=>openBackups('services');
+$('menuBackups').onclick=()=>openBackups($('editor').open?'services':$('sitePanel').open?'site':$('runtimeDialog').open?'runtime':'bookmarks');
 $('backupClose').onclick=()=>$('backupDialog').close();
+$('backupDialog').oncancel=e=>{if(savingSnapshot)e.preventDefault()};
+$('backupDialog').onclose=()=>{backupView++;$('backupRows').replaceChildren();backupRev=''};
+historyKind.onchange=()=>refreshBackups();
+async function refreshBackups(message=''){
+ const view=++backupView,kind=historyKind.value,root=$('backupRows');
+ root.replaceChildren();historyMsg.textContent='读取中…';backupRev='';$('snapshotNow').disabled=true;
+ $('historyNote').textContent='每日 7 份 · 手动 5 份 · 修改前 '+(kind==='services'?5:15)+' 份';
+ try{
+  const out=await fetchJSON('/api/history?kind='+kind);
+  if(view!==backupView)return;
+  backupRev=out.revision;
+  for(const item of out.items){
+   const row=adminNode('div','','versionRow');
+   const when=new Date(item.created).toLocaleString('zh-CN',{hour12:false});
+   const action=kind==='services'?'载入草稿':'恢复';
+   row.append(adminNode('span',({manual:'手动',daily:'每日',change:'修改前'})[item.reason],'badge'),adminNode('time',when),adminAction(action,()=>writeSnapshot(item.id,when)));
+   root.append(row)
+  }
+  historyMsg.textContent=message||(out.items.length?'':'暂无备份');
+  $('snapshotNow').disabled=false
+ }catch{if(view===backupView)historyMsg.textContent='无法读取备份，请重新打开。'}
+}
+async function writeSnapshot(id='',when=''){
+ if(!backupRev||savingSnapshot)return;
+ const kind=historyKind.value,label=historyKind.selectedOptions[0].textContent;
+ if(id&&!confirm(kind==='services'?'将 '+when+' 的设备清单载入草稿？当前未保存的设备编辑会被替换，保存后生效。':'恢复 '+when+' 的「'+label+'」？将先备份现有配置。'+(kind==='bookmarks'?'网站和私密书签的可见范围也会恢复。':kind==='runtime'?'日志保留时间也会恢复。':'')))return;
+ const panel=$('backupDialog');savingSnapshot=true;panel.inert=true;historyMsg.textContent='处理中…';
+ try{
+  const out=await fetchJSON('/api/history?kind='+kind,{method:'POST',headers:{'Content-Type':'application/json','If-Match':backupRev},body:JSON.stringify({action:id?'restore':'backup',id})});
+  if(!id){await refreshBackups('已备份当前配置');return}
+  if(kind==='services'){
+   if(servicesRevision!==out.revision){historyMsg.textContent='设备清单有变化，请刷新页面后重试。';return}
+   panel.close();if(!$('editor').open)$('menuServices').click();
+   draft=out.services;draftRevision=out.revision;editRows();$('config').value=JSON.stringify(draft,null,2);
+   $('message').textContent='已载入备份，核对后保存。';return
+  }
+  if(kind==='bookmarks'){await readBooks();loadDirectLinks()}
+  if(kind==='site'){
+   applySite(await fetchJSON('/api/site-settings'));fitTabs();
+   if($('sitePanel').open){adminPage();$('menuSite').click()}
+  }
+  if(kind==='runtime'&&$('runtimeDialog').open){adminPage();$('menuRuntime').click()}
+  await refreshBackups('已恢复「'+label+'」')
+ }catch(e){
+  if(e.status===409)await refreshBackups('其他页面已更新配置，请重新核对。');
+  else historyMsg.textContent=e.status===422?'备份无效或与当前证书设置不兼容。':'操作未确认，请重新检查配置和备份。'
+ }finally{savingSnapshot=false;panel.inert=false}
+}
+$('snapshotNow').onclick=()=>writeSnapshot();
+
 $('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{
@@ -1903,14 +1994,126 @@ function sortGrip(row,item,group){
  };
  return grip
 }
+const selectedSites=new Set(),healthBySite=new Map();
+let bulkMode=false,healthTimer,healthRequest=0,checking=false;
+const healthNames={missing:'疑似失效',uncertain:'待复查',restricted:'受限',ok:'正常'};
+function clearSiteTools(){
+ bulkMode=false;selectedSites.clear();healthBySite.clear();healthRequest++;clearTimeout(healthTimer);
+ $('bulkBar').hidden=$('healthBar').hidden=true;
+ $('bulkMode').textContent='批量管理';$('showChecks').setAttribute('aria-expanded','false');
+ $('healthFilter').value='';$('checkMessage').textContent='';$('bulkTarget').replaceChildren();
+ $('runChecks').disabled=true;$('dailyChecks').disabled=true
+}
+function syncSelection(){
+ const count=selectedSites.size;
+ $('bulkCount').textContent='已选 '+count;
+ const visible=[...$('bookList').querySelectorAll('.childRow')];
+ const all=$('selectVisible'),n=visible.filter(r=>selectedSites.has(r.sortItem)).length;
+ all.disabled=!visible.length;all.checked=!!visible.length&&n===visible.length;all.indeterminate=n>0&&!all.checked;
+ for(const b of $('bulkBar').querySelectorAll('button'))b.disabled=!count||writing;
+ const destinations=$('bulkTarget'),value=destinations.value;
+ const scope=new Map(categories.map(g=>[g.name,g]));
+ const sources=[...new Set([...selectedSites].map(b=>scope.get(b.group)))];
+ const options=categories.filter(g=>sources.every(s=>!!s.hub===!!g.hub&&(s.visibility||'')===(g.visibility||'')));
+ destinations.replaceChildren(new Option('移至分类…',''),...options.map(g=>new Option(g.name,g.name)));
+ destinations.value=options.some(g=>g.name===value)?value:'';
+ destinations.disabled=!count||!options.length;
+ $('moveSites').disabled=!destinations.value||!count||writing;
+ $('bulkNote').textContent=count&&!options.length?'只能移至相同可见范围的分类。':''
+}
+$('bulkTarget').onchange=syncSelection;
+$('bulkMode').onclick=()=>{
+ if(!revision||writing)return;
+ bulkMode=!bulkMode;selectedSites.clear();$('bulkBar').hidden=!bulkMode;
+ $('bulkMode').textContent=bulkMode?'完成选择':'批量管理';listBooks()
+};
+$('selectVisible').onchange=()=>{
+ const checked=$('selectVisible').checked;
+ for(const row of $('bookList').querySelectorAll('.childRow')){
+  if(checked)selectedSites.add(row.sortItem);else selectedSites.delete(row.sortItem);
+  row.querySelector('input').checked=checked
+ }
+ syncSelection()
+};
+async function changeSelection(action){
+ if(!bulkMode||!selectedSites.size||writing||!revision)return;
+ const dest=$('bulkTarget').value;
+ if(action==='move'&&!dest)return;
+ const desc={move:'移至「'+dest+'」',hide:'设为隐藏',remove:'删除'}[action];
+ if(!confirm('将选中的 '+selectedSites.size+' 个网站'+desc+'？包括筛选前勾选的网站。'))return;
+ const items=books.flatMap(b=>!selectedSites.has(b)?[b]:action==='remove'?[]:[action==='move'?{...b,group:dest}:{...b,visibility:'hidden'}]);
+ const msg=$('catalogMessage'),ticket=catalogRead;
+ writing=true;$('catalogPage').inert=true;msg.textContent='正在保存…';
+ try{
+  await fetchJSON('/api/bookmarks',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({items,groups:categories})});
+  if(ticket===catalogRead){if(action==='move')expandedGroups.add(dest);await readBooks()}
+  loadDirectLinks()
+ }catch(e){if(ticket===catalogRead)msg.textContent=e.status===409?'其他页面已修改网站，请重新打开设置。':'批量操作失败，请重新核对。'}
+ finally{writing=false;$('catalogPage').inert=false}
+}
+$('moveSites').onclick=()=>changeSelection('move');
+$('hideSites').onclick=()=>changeSelection('hide');
+$('removeSites').onclick=()=>changeSelection('remove');
+function decorateSite(row,b,title){
+ if(bulkMode){
+  const check=document.createElement('input');check.type='checkbox';check.checked=selectedSites.has(b);
+  check.setAttribute('aria-label','选择 '+b.title);
+  check.onchange=()=>{if(check.checked)selectedSites.add(b);else selectedSites.delete(b);syncSelection()};
+  row.prepend(check)
+ }
+ const state=healthBySite.get(b);
+ if(state){
+  const marker=adminNode('span',healthNames[state.state]+(state.code?' '+state.code:''),'linkState');
+  marker.dataset.state=state.state;title.prepend(marker)
+ }
+}
+$('showChecks').onclick=()=>{
+ if(!revision||writing)return;
+ const bar=$('healthBar');bar.hidden=!bar.hidden;$('showChecks').setAttribute('aria-expanded',String(!bar.hidden));
+ if(bar.hidden){
+  clearTimeout(healthTimer);healthRequest++;$('healthFilter').value='';healthBySite.clear();listBooks()
+ }else queryChecks()
+};
+$('healthFilter').onchange=listBooks;
+$('runChecks').onclick=()=>queryChecks(checking?'stop':'run');
+$('dailyChecks').onchange=()=>queryChecks($('dailyChecks').checked?'enable':'disable');
+async function queryChecks(action=''){
+ const request=++healthRequest,msg=$('checkMessage'),run=$('runChecks'),daily=$('dailyChecks');
+ clearTimeout(healthTimer);
+ run.disabled=daily.disabled=true
+ try{
+  const state=await fetchJSON('/api/bookmarks/checks',action?{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({action})}:undefined);
+  if(request!==healthRequest)return;
+  if(state.revision!==revision){
+   if(writing){healthTimer=setTimeout(()=>queryChecks(),1500);return}
+   throw Object.assign(Error(),{status:409})
+  }
+  checking=state.running;daily.checked=state.daily;
+  run.textContent=checking?'停止检测':'立即检测';run.disabled=!checking&&!state.eligible;daily.disabled=false;
+  const results=Object.values(state.results),missing=results.filter(x=>x.state==='missing').length;
+  const stamp=state.checked?new Date(state.checked*1000).toLocaleString()+' · 疑似失效 '+missing+' 个':'可检测 '+state.eligible+' 个公开网站';
+  msg.textContent=state.failed?'检测记录读写失败':checking?'检测中 '+state.done+' / '+state.total:stamp;
+  if(checking){healthTimer=setTimeout(()=>queryChecks(),1800);return}
+  healthBySite.clear();
+  for(const [i,result] of Object.entries(state.results))if(books[i])healthBySite.set(books[i],result);
+  listBooks()
+ }catch(e){
+  if(request!==healthRequest)return;
+  if(action==='enable'||action==='disable')daily.checked=!daily.checked;
+  run.disabled=daily.disabled=e.status===409;
+  msg.textContent=e.status===409?'网站有变化，请重新打开设置。':e.status===429?'请间隔 30 秒再检测。':'无法获取检测状态。'
+ }
+}
 function listBooks(){
+ const filter=$('healthFilter').value;
  const q=$('filterBook').value.trim().toLowerCase();
  const root=$('bookList');root.replaceChildren();
  $('bookCount').textContent=categories.length+' 个分类 · '+books.length+' 个网站';
  categories.forEach(g=>{
-  const items=books.filter(b=>b.group===g.name&&[b.group,b.title,b.url,b.keywords,b.description].join(' ').toLowerCase().includes(q));
+  const items=books.filter(b=>(!filter||healthBySite.get(b)?.state===filter)&&b.group===g.name&&[b.group,b.title,b.url,b.keywords,b.description].join(' ').toLowerCase().includes(q));
+  if(filter&&!items.length)return;
   if(q&&!items.length&&!g.name.toLowerCase().includes(q))return;
-  const row=adminNode('div','','catalogRow'),open=!!q||expandedGroups.has(g.name);
+  const row=adminNode('div','','catalogRow'),open=bulkMode||!!filter||!!q||expandedGroups.has(g.name);
   const name=adminAction((open?'▾  ':'▸  ')+g.name+'  ·  '+items.length,()=>{if(open)expandedGroups.delete(g.name);else expandedGroups.add(g.name);listBooks()},'rowName');
   name.setAttribute('aria-expanded',String(open));row.append(sortGrip(row,g,true),name,adminNode('span',(g.hub?'私密 · ':'')+audiences[g.visibility||''],'badge'),adminAction('编辑',()=>editGroup(categories.indexOf(g))),adminAction('＋',()=>editBook(-1,g.name)));
   row.lastChild.setAttribute('aria-label','添加网站到'+g.name);root.append(row);
@@ -1918,16 +2121,19 @@ function listBooks(){
    const child=adminNode('div','','catalogRow childRow');
    const edit=()=>editBook(books.indexOf(b)),title=adminAction(b.title,edit,'rowName');
    title.title=b.url;title.append(adminNode('span',b.url,'rowURL'));
-   child.append(sortGrip(child,b,false),title,adminNode('span',audiences[b.visibility||''],'badge'),adminAction('编辑',edit));root.append(child);
+   child.append(sortGrip(child,b,false),title,adminNode('span',audiences[b.visibility||''],'badge'),adminAction('编辑',edit));decorateSite(child,b,title);root.append(child);
   }
  });
- if(!root.children.length)root.append(adminNode('p',q?'没有匹配的网站':'先添加一个分类，再添加网站。'));
+ if(bulkMode)syncSelection();
+ if(!root.children.length)root.append(adminNode('p',q||filter?'没有匹配的网站':'先添加一个分类，再添加网站。'));
 }
 let catalogRead=0;
 function clearCatalog(){
+ clearSiteTools();
  resetUndo();catalogRead++;revision='';books=[];categories=[];$('bookList').replaceChildren();$('bookForm').reset()
 }
 async function readBooks(){
+ clearSiteTools();
  resetUndo();const ticket=++catalogRead;
  revision='';$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';

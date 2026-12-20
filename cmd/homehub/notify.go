@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ type Notice struct {
 	Time    string `json:"time"`
 }
 type incident struct {
-	target Service
+	target string
 	state  string
 }
 type Notifier struct {
@@ -177,8 +178,42 @@ func (n *Notifier) recordDelivery(v Notice, status int, ok bool, detail string) 
 	n.a.event("webhook_result", v.Service, status, 0, detail)
 }
 
-// Track incidents per destination. An optional 401/403 is inconclusive, not
-// recovery. A newly enabled destination sees existing outages on the next round.
+// Store only a fingerprint of the target. Device labels and layout changes
+// should not reopen an incident. Each webhook has its own queue directory.
+func incidentKey(s Service) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(s.ID+"\x00"+s.URL)))
+}
+func (n *Notifier) restoreIncidents(results map[string]monitorEntry) {
+	n.active = make(map[string]incident)
+	if n.spoolDir == "" {
+		return
+	}
+	var saved map[string]string
+	data, err := os.ReadFile(filepath.Join(n.spoolDir, "incidents.json"))
+	if err != nil || json.Unmarshal(data, &saved) != nil {
+		return
+	}
+	for id, m := range results {
+		key := incidentKey(m.Target)
+		switch state := saved[key]; state {
+		case "restricted", "unreachable", "degraded":
+			n.active[id] = incident{key, state}
+		}
+	}
+}
+func (n *Notifier) persistIncidents() {
+	if n.spoolDir == "" {
+		return
+	}
+	saved := make(map[string]string, len(n.active))
+	for _, v := range n.active {
+		saved[v.target] = v.state
+	}
+	data, _ := json.Marshal(saved)
+	if writePrivate(filepath.Join(n.spoolDir, "incidents.json"), data) != nil {
+		n.a.event("webhook_state_failed", "", 500, 0, "")
+	}
+}
 func (a *App) notifyRound(results map[string]monitorEntry) {
 	a.notifyMu.Lock()
 	defer a.notifyMu.Unlock()
@@ -187,39 +222,42 @@ func (a *App) notifyRound(results map[string]monitorEntry) {
 		return
 	}
 	if n.active == nil {
-		n.active = make(map[string]incident)
+		n.restoreIncidents(results)
 	}
+	changed := false
 	for id, old := range n.active {
-		if next, ok := results[id]; !ok || old.target != next.Target {
+		if next, ok := results[id]; !ok || old.target != incidentKey(next.Target) {
 			delete(n.active, id)
+			changed = true
 		}
 	}
 	for id, next := range results {
 		state := probeState(next.Result)
-		current := n.active[id]
 		switch state {
 		case "restricted":
 			if !n.restricted && next.Result.Status != 404 {
 				continue
 			}
-		case "reachable":
-			if current.state == "" {
-				continue
-			}
-		case "unreachable", "degraded":
+		case "reachable", "unreachable", "degraded":
 		default:
 			continue
 		}
-		if current.state == state {
+		_, open := n.active[id]
+		if (open && state != "reachable") || (!open && state == "reachable") {
 			continue
 		}
-		if n.enqueue(Notice{id, state, next.Result.Status, time.Now().UTC().Format(time.RFC3339)}) {
-			if state == "reachable" {
-				delete(n.active, id)
-			} else {
-				n.active[id] = incident{next.Target, state}
-			}
+		if !n.enqueue(Notice{id, state, next.Result.Status, time.Now().UTC().Format(time.RFC3339)}) {
+			continue
 		}
+		changed = true
+		if open {
+			delete(n.active, id)
+		} else {
+			n.active[id] = incident{incidentKey(next.Target), state}
+		}
+	}
+	if changed {
+		n.persistIncidents()
 	}
 }
 func (a *App) notificationSummary() map[string]any {

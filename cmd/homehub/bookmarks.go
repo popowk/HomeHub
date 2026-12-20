@@ -275,7 +275,7 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, err := json.Marshal(c)
-	if err != nil || len(raw) > 2<<20 || writePrivate(a.dataPath("bookmarks.json"), raw) != nil {
+	if err != nil || len(raw) > 2<<20 || a.saveSection("bookmarks", raw) != nil {
 		w.WriteHeader(500)
 		return
 	}
@@ -329,7 +329,7 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "书签过多", 413)
 			return
 		}
-		if writePrivate(a.dataPath("bookmarks.json"), raw) != nil {
+		if a.saveSection("bookmarks", raw) != nil {
 			http.Error(w, "书签保存失败", 500)
 			return
 		}

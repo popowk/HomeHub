@@ -89,7 +89,7 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 		site.Hub = in.pageLayout
 	}
 	raw, err := json.Marshal(site)
-	if err != nil || writePrivate(a.dataPath("site.json"), raw) != nil {
+	if err != nil || a.saveSection("site", raw) != nil {
 		http.Error(w, "布局保存失败", 500)
 		return
 	}
@@ -164,6 +164,12 @@ func validLogo(data []byte) bool {
 	return err == nil
 }
 
+func (s siteSettings) validText() bool {
+	valid := func(v string, n int) bool {
+		return utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
+	}
+	return !(s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256))
+}
 func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "GET":
@@ -182,10 +188,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		s := in.siteSettings
 		s.Title = strings.TrimSpace(s.Title)
 		s.HubTitle = strings.TrimSpace(s.HubTitle)
-		valid := func(v string, n int) bool {
-			return utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
-		}
-		if s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256) {
+		if !s.validText() {
 			http.Error(w, "请检查标题和文本长度", 400)
 			return
 		}
@@ -213,7 +216,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 			s.Logo = prev.Logo
 		}
 		raw, err := json.Marshal(s)
-		if err != nil || writePrivate(a.dataPath("site.json"), raw) != nil {
+		if err != nil || a.saveSection("site", raw) != nil {
 			http.Error(w, "站点设置保存失败", 500)
 			return
 		}

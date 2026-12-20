@@ -39,6 +39,11 @@ func (a *App) loadRuntime()error{
 func (a *App) saveRuntime(c RuntimeConfig)error{
  if !c.valid(){return errors.New("invalid monitor interval or log retention")}
  a.runtimeMu.Lock();defer a.runtimeMu.Unlock()
+ return a.saveRuntimeLocked(c)
+}
+func (a *App) saveRuntimeLocked(c RuntimeConfig)error{
+ next,err:=json.Marshal(c);if err!=nil{return err}
+ if err=a.beforeChange("runtime",next);err!=nil{return err}
  f,e:=os.CreateTemp(filepath.Dir(a.file),".runtime-");if e!=nil{return e}
  defer os.Remove(f.Name())
  if e=json.NewEncoder(f).Encode(c);e!=nil{f.Close();return e}
