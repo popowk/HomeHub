@@ -1,7 +1,7 @@
 package main
 import("net/http/httptest";"strings";"path/filepath";"testing")
 func TestBrowserDiagnostics(t *testing.T){
- a:=&App{file:filepath.Join(t.TempDir(),"services.json"),runtimeReady:true,runtimeConfig:RuntimeConfig{true,60,true},services:[]Service{{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct"}}}
+ a:=&App{file:filepath.Join(t.TempDir(),"services.json"),runtimeReady:true,runtimeConfig:RuntimeConfig{MonitorEnabled:true,MonitorSeconds:60,VerboseProxy:true,LogDays:7},services:[]Service{{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct"}}}
  send:=func(body string)*httptest.ResponseRecorder{r:=httptest.NewRequest("POST","http://hub/api/diagnostics/browser",strings.NewReader(body));r.Header.Set("Origin","http://hub");w:=httptest.NewRecorder();a.browserDiagnostics(w,r);return w}
  if w:=send(`[{"kind":"frame_load","service":"nas","detail":"direct","status":0}]`);w.Code!=200{t.Fatal(w.Code,w.Body.String())}
  for _,body:=range []string{`[{"kind":"javascript","service":"nas","detail":"password=secret","status":0}]`,`[{"kind":"frame_load","service":"unknown","detail":"direct","status":0}]`,`[{"kind":"frame_load","service":"nas","detail":"direct","status":0,"url":"http://secret"}]`}{if w:=send(body);w.Code!=400{t.Fatal(w.Code)}}

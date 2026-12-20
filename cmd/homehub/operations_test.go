@@ -36,7 +36,7 @@ func TestMonitorWakeCoalescesAndInvalidates(t *testing.T){
  if e:=a.save([]Service{});e!=nil{t.Fatal(e)}
  if len(a.monitorWake)!=1||a.monitorGeneration!=4{t.Fatal("service change did not wake monitor")}
  <-a.monitorWake
- if e:=a.saveRuntime(RuntimeConfig{false,120,false});e!=nil{t.Fatal(e)}
+ if e:=a.saveRuntime(RuntimeConfig{MonitorEnabled:false,MonitorSeconds:120,VerboseProxy:false,LogDays:7});e!=nil{t.Fatal(e)}
  if len(a.monitorWake)!=1||a.monitorGeneration!=5{t.Fatal("runtime change did not wake monitor")}
  a.monitorRound(context.Background())
  if len(a.monitorSnapshot())!=0{t.Fatal("empty config should not probe services")}

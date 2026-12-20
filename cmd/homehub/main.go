@@ -25,7 +25,11 @@ import (
 )
 
 //go:embed index.html
-var index []byte
+var indexSource string
+//go:embed page_switch.css
+var pageSwitchCSS string
+func withPageSwitch(page string)string{return strings.Replace(page,"/* page-switch */",pageSwitchCSS,1)}
+var index = []byte(withPageSwitch(indexSource))
 var version = "dev"
 var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
 const cookieName = "homehub_session"
@@ -407,6 +411,7 @@ func main(){
  if err:=a.loadExternalEntry();err!=nil{log.Print("HomeHub external entry ignored: invalid saved configuration")}
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
+ go a.diagnosticRetentionLoop()
  go a.monitorLoop()
  go a.startNativeHTTPS()
  log.Printf("HomeHub %s listening on %s",version,srv.Addr)

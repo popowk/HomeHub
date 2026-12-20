@@ -18,9 +18,10 @@ type RuntimeConfig struct {
  MonitorEnabled bool `json:"monitor_enabled"`
  MonitorSeconds int `json:"monitor_seconds"`
  VerboseProxy bool `json:"verbose_proxy"`
+ LogDays int `json:"log_days"`
 }
-func defaultRuntime()RuntimeConfig{return RuntimeConfig{true,60,false}}
-func (c RuntimeConfig) valid()bool{return c.MonitorSeconds>=30&&c.MonitorSeconds<=3600}
+func defaultRuntime()RuntimeConfig{return RuntimeConfig{MonitorEnabled:true,MonitorSeconds:60,LogDays:7}}
+func (c RuntimeConfig) valid()bool{return c.MonitorSeconds>=30&&c.MonitorSeconds<=3600&&c.LogDays>=1&&c.LogDays<=30}
 func (a *App) getRuntimeConfig()RuntimeConfig{
  a.runtimeMu.RLock();defer a.runtimeMu.RUnlock()
  if !a.runtimeReady{return defaultRuntime()}
@@ -31,12 +32,12 @@ func (a *App) loadRuntime()error{
  b,e:=os.ReadFile(a.runtimePath())
  if os.IsNotExist(e){return nil}
  if e!=nil{return e}
- var c RuntimeConfig
+ c:=RuntimeConfig{LogDays:defaultRuntime().LogDays}
  if e=json.Unmarshal(b,&c);e!=nil||!c.valid(){return errors.New("invalid runtime settings")}
  a.runtimeMu.Lock();a.runtimeConfig=c;a.runtimeReady=true;a.runtimeMu.Unlock();return nil
 }
 func (a *App) saveRuntime(c RuntimeConfig)error{
- if !c.valid(){return errors.New("monitor interval must be 30–3600 seconds")}
+ if !c.valid(){return errors.New("invalid monitor interval or log retention")}
  a.runtimeMu.Lock();defer a.runtimeMu.Unlock()
  f,e:=os.CreateTemp(filepath.Dir(a.file),".runtime-");if e!=nil{return e}
  defer os.Remove(f.Name())
@@ -53,10 +54,12 @@ func (a *App) runtimeSettings(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
- var c RuntimeConfig
+ previous:=a.getRuntimeConfig().LogDays
+ c:=RuntimeConfig{LogDays:previous}
  if d.Decode(&c)!=nil||!c.valid(){http.Error(w,"Invalid settings",400);return}
  var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Invalid settings",400);return}
  if e:=a.saveRuntime(c);e!=nil{http.Error(w,"Unable to save settings",500);return}
+ if c.LogDays<previous{a.pruneDiagnostics(time.Now())}
  a.event("runtime_settings_saved","",200,0,"")
  _=json.NewEncoder(w).Encode(c)
 }

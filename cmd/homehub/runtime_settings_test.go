@@ -3,8 +3,8 @@ import("net/http/httptest";"path/filepath";"testing";"time")
 func TestRuntimeSettings(t *testing.T){
  a:=&App{file:filepath.Join(t.TempDir(),"services.json")}
  if c:=a.getRuntimeConfig();!c.MonitorEnabled||c.MonitorSeconds!=60||c.VerboseProxy{t.Fatal(c)}
- if a.saveRuntime(RuntimeConfig{true,10,false})==nil{t.Fatal("invalid interval accepted")}
- c:=RuntimeConfig{false,120,true};if e:=a.saveRuntime(c);e!=nil{t.Fatal(e)}
+ if a.saveRuntime(RuntimeConfig{MonitorEnabled:true,MonitorSeconds:10,VerboseProxy:false,LogDays:7})==nil{t.Fatal("invalid interval accepted")}
+ c:=RuntimeConfig{MonitorEnabled:false,MonitorSeconds:120,VerboseProxy:true,LogDays:7};if e:=a.saveRuntime(c);e!=nil{t.Fatal(e)}
  b:=&App{file:a.file};if e:=b.loadRuntime();e!=nil{t.Fatal(e)}
  if b.getRuntimeConfig()!=c{t.Fatal("settings not persisted")}
  b.services=[]Service{{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct"}}
