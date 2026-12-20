@@ -112,6 +112,15 @@ func dsmWidgetAsset() workspaceAsset {
 	}}
 }
 
+// Avoid concurrent long polls and upgrades on separate connections by
+// starting with WebSocket. Preserve the Socket.IO session query and
+// restrict this change to the exact verified DSM desktop release.
+func rootDSMEngineAsset() workspaceAsset {
+	const before = `path:g(t)+"/synoscgi.sock/socket.io"`
+	const after = `path:g(t).replace(/[/]+$/,"")+"/synoscgi.sock/socket.io",transports:["websocket"]`
+	return workspaceAsset{dsmEnginePath, dsmEngineDigest, "js", []workspaceAssetEdit{{before, after, 1}}}
+}
+
 func dsmEngineAsset() workspaceAsset {
 	// Vendor g(t) yields "/" normally or the current pathname in standalone
 	// mode. Preserve standalone subpaths, Origin and native SynoToken query.
