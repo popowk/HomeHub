@@ -1,5 +1,5 @@
 # Include inside the dedicated HTTPS server for ONE hostname only.
-# Register the same https://hostname[:port] and 127.0.0.1 in HomeHub.
+# HomeHub detects HTTPS automatically. Overwrite client forwarding headers.
 # Keep the LAN-only HTTP listener separate. Certificate and ACME settings
 # belong to the site's server block. Exclude query strings from all logs.
 location ^~ / {

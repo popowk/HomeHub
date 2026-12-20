@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestProxyRequestHeadersThroughRegisteredHTTPSIngress(t *testing.T) {
+func TestProxyRequestHeadersThroughAutomaticHTTPSIngress(t *testing.T) {
 	const hub = "https://hub.example:8443"
 	const backend = "http://192.168.50.1:8098"
 	const peer = "192.168.50.5:40000"
@@ -32,9 +32,6 @@ func TestProxyRequestHeadersThroughRegisteredHTTPSIngress(t *testing.T) {
 		key:      []byte("fixture-key"),
 		services: []Service{{ID: "nas", Name: "Fixture NAS", URL: upstream.URL, Mode: adaptiveMode}},
 	}
-	if err := a.putExternalEntry(externalEntry{hub, "192.168.50.5"}, false); err != nil {
-		t.Fatal(err)
-	}
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	a.addSession("fixture", until)
 	token := until.Format(time.RFC3339) + ".fixture"
@@ -51,9 +48,9 @@ func TestProxyRequestHeadersThroughRegisteredHTTPSIngress(t *testing.T) {
 		{"private backend Referer is not rewritten", hub, backend + "/p/nas/webman/index", peer, "", true, false, true, 204},
 		{"foreign Origin cannot be proxied", "https://other.example", here, peer, "", false, false, true, 403},
 		{"foreign Referer alone cannot be proxied", "", "https://other.example/p/nas/webman/index", peer, "", false, false, true, 403},
-		{"unregistered peer cannot claim public host", hub, here, "192.168.50.7:40000", "", false, false, true, 403},
+		{"public client cannot claim proxy transport", hub, here, "203.0.113.7:40000", "", false, false, true, 403},
 		{"duplicate forwarded host cannot be proxied", hub, here, peer, "hub.example:8443", false, false, true, 403},
-		{"registered ingress does not bypass login", hub, here, peer, "", false, false, false, 401},
+		{"HTTPS does not bypass login", hub, here, peer, "", false, false, false, 401},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, backend+"/p/nas/webman/login", nil)

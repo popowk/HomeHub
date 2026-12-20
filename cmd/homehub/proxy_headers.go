@@ -16,10 +16,7 @@ func (a *App) adaptUpstreamHeaders(h http.Header,target *url.URL,base,mode strin
   if isLANRelayHeader(k)||lower=="forwarded"||lower=="proxy-authorization"||lower=="x-real-ip"||lower=="true-client-ip"||lower=="x-original-url"||lower=="x-rewrite-url"||lower=="remote-user"||strings.HasPrefix(lower,"x-forwarded-")||strings.HasPrefix(lower,"cf-access-")||strings.HasPrefix(lower,"cf-connecting-")||strings.HasPrefix(lower,"x-auth-request-")||strings.HasPrefix(lower,"x-authelia-")||strings.HasPrefix(lower,"x-authentik-")||strings.HasPrefix(lower,"tailscale-user-"){h.Del(k)}
  }
  upstreamOrigin:=target.Scheme+"://"+target.Host
- // A verified HTTPS ingress may keep the backend Host and carry the public
- // authority separately. Only use the origin accepted by publicOrigin, never
- // forwarding metadata from an unverified peer. Direct requests keep the
- // existing matching rule, including default-port and case normalization.
+ // Rewrite only the browser origin selected for this request.
  public, reason:=a.publicOrigin(r)
  matchesBrowserOrigin:=func(raw string, referer bool) bool{
   origin:=normalizedOrigin(raw,referer)

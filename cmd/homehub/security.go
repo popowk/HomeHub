@@ -62,7 +62,7 @@ func (a *App) expireCookie(w http.ResponseWriter,req ...*http.Request){
 }
 func (a *App) authSummary()map[string]any{
  a.authMu.Lock();defer a.authMu.Unlock();a.pruneSessions(time.Now())
- return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"external_entry_configured":a.externalEntryConfig().Origin!="","origin_configured":a.origin!="","origin_valid":a.origin==""||normalizedOrigin(a.origin,false)!="","http_secure_cookie_mismatch":a.secure&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")}
+ return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":12,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"origin_configured":a.origin!="","origin_valid":a.origin==""||normalizedOrigin(a.origin,false)!="","http_secure_cookie_mismatch":a.secure&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")}
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}

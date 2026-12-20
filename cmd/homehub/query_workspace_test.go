@@ -23,9 +23,6 @@ func TestRootRouteIsolation(t *testing.T) {
 		{ID: "nas", Name: "Disk", URL: "http://192.168.2.5/", Mode: "adapt"},
 		{ID: "local", Name: "LAN", URL: "http://192.168.2.6/", Mode: "direct"},
 	}}
-	if err := a.putExternalEntry(externalEntry{public, "192.168.2.7"}, false); err != nil {
-		t.Fatal(err)
-	}
 	session := pinTestSession(t, a)
 	defer a.cancelSessionLocked("fixture")
 	// Two in-memory HTTP peers, including the real ReverseProxy header path.

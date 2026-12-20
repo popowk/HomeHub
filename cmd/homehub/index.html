@@ -254,8 +254,8 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #securityPage .settings-section[open]{padding-bottom:16px}
 #securityPage p,#diag p,#updateStage{color:var(--muted);font-size:13px;line-height:1.5}
 #securityPage p,#diag p{margin:10px 0}
-#securityPage :is(#externalEntryMessage,#passwordMessage),#retentionStatus:not(:empty){color:var(--accent)}
-#securityPage :is(#changePassword,#externalEntrySave),#checkUpdate,#saveDays{background:#365fd3;color:#fff;border-color:#365fd3}
+#securityPage #passwordMessage,#retentionStatus:not(:empty){color:var(--accent)}
+#securityPage #changePassword,#checkUpdate,#saveDays{background:#365fd3;color:#fff;border-color:#365fd3}
 .session-row,.access-row,#securitySummary,.retention{display:flex;gap:12px;align-items:center;justify-content:space-between}
 #securitySummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1;font-size:12px;color:var(--muted)}
 #securitySummary strong{display:block;margin-top:5px;font-size:15px;color:var(--ink)}
@@ -429,19 +429,6 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
   <p id="passwordMessage" role="status"></p><a id="passwordSignIn" class="action" href="/login?reason=session" hidden>重新登录</a>
  </details>
  <div class="admin-block access-row"><strong>局域网网页代理</strong><button id="appLANManage" type="button" aria-label="配置局域网网页代理">配置</button></div>
-  <details id="externalEntryDetails" class="settings-section">
-   <summary>HTTPS 外部入口</summary><p id="externalEntryStatus" role="status"></p>
-   <div id="externalEntryFields" hidden>
-    <div class="form-grid">
-     <label>外部入口<input id="externalEntryURL" type="url" placeholder="https://home.example.com"></label>
-     <label>反向代理源 IP<input id="externalEntryPeer" placeholder="反代服务器的内网 IP"></label>
-     <label>登录密码<input id="externalEntryPassword" type="password" autocomplete="current-password"></label>
-     <label id="externalEntryOTPRow" hidden>动态验证码<input id="externalEntryOTP" inputmode="numeric" autocomplete="one-time-code"></label>
-    </div>
-    <p>入口和 IP 都留空可关闭外部访问。保存后需重新登录。</p>
-    <button id="externalEntrySave" type="button">保存外部入口</button><p id="externalEntryMessage" role="status"></p>
-   </div>
-  </details>
 </dialog></div></div></div></dialog>
 <dialog id="devicePinDialog">
  <h2 id="pinHeading">恢复默认验证</h2><p id="pinDevice"></p><p id="pinHelp"></p>
@@ -728,10 +715,10 @@ function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
  if(next===currentPane){$('adminBody').scrollTop=0;return}
  const prev=currentPane;currentPane=next;
- if(prev===$('securityPage')){resetEntry();$('passwordDetails').open=false}
+ if(prev===$('securityPage')){$('passwordDetails').open=false}
  if(prev===$('backupPage'))clearBackups();
  if(prev instanceof HTMLDialogElement)prev.close();else if(prev)prev.hidden=true;
- clearPasswordFields();clearEntrySecrets();
+ clearPasswordFields();
  $('catalogPage').hidden=!!next;
  $('adminTitle').textContent=$(key).textContent;
  for(const b of document.querySelectorAll('.admin-rail .settings-menu button')){
@@ -1780,13 +1767,11 @@ function showProbeAdvice(d,s){
  if(offerIKuai(s,d))root.append(ikuaiButton(s))
 }
 $('probeClose').onclick=()=>$('probeDialog').close();
-let settingsView=0,externalView=0,passwordSaving=false;
+let settingsView=0,passwordSaving=false;
 function clearPasswordFields(){for(const id of ['currentPassword','nextPassword','confirmPassword','passwordOTP'])$(id).value='';$('confirmPassword').setCustomValidity('')}
-function clearEntrySecrets(){$('externalEntryPassword').value='';$('externalEntryOTP').value=''}
-function resetEntry(){externalView++;clearEntrySecrets();$('externalEntryFields').hidden=true;$('externalEntryDetails').open=false;$('externalEntryMessage').textContent='';$('externalEntryStatus').textContent=''}
 function settingsCurrent(view){return view===settingsView&&$('settingsMenu').open}
 async function openSettings(){
- const view=++settingsView;clearPasswordFields();resetEntry();$('passwordDetails').open=false;
+ const view=++settingsView;clearPasswordFields();$('passwordDetails').open=false;
  $('passwordForm').hidden=true;$('passwordSignIn').hidden=true;$('passwordMessage').textContent='';
  $('passwordAvailability').textContent='正在读取登录设置…';$('securitySummary').textContent='正在读取会话状态…';
  $('settingsMenu').showModal();$('filterBook').value='';readBooks();
@@ -1802,30 +1787,8 @@ async function openSettings(){
   $('passwordForm').hidden=!d.web_password_supported;
  }catch(e){if(settingsCurrent(view)){$('passwordAvailability').textContent=e.message;$('securitySummary').textContent=e.message;$('passwordSignIn').hidden=e.status!==401}}
 }
-$('settingsMenu').addEventListener('close',()=>{adminPage();settingsView++;clearPasswordFields();resetEntry();clearCatalog();$('adminBody').scrollTop=0});
+$('settingsMenu').addEventListener('close',()=>{adminPage();settingsView++;clearPasswordFields();clearCatalog();$('adminBody').scrollTop=0});
 $('passwordDetails').ontoggle=()=>{if(!$('passwordDetails').open)clearPasswordFields()};
-$('externalEntryDetails').ontoggle=async()=>{
- const seq=++externalView;clearEntrySecrets();$('externalEntryFields').hidden=true;
- if(!$('externalEntryDetails').open)return;
- const view=settingsView;$('externalEntryStatus').textContent='正在读取外部入口…';
- try{
-  const d=await fetchJSON('/api/external-entry');if(!settingsCurrent(view)||seq!==externalView||!$('externalEntryDetails').open)return;
-  $('externalEntryURL').value=d.settings.origin||'';$('externalEntryPeer').value=d.settings.proxy_ip||'';
-  $('externalEntryOTPRow').hidden=!d.totp_required;$('externalEntryMessage').textContent='';$('externalEntryStatus').textContent='';$('externalEntryFields').hidden=false
- }catch(e){if(settingsCurrent(view)&&seq===externalView)$('externalEntryStatus').textContent=e.message}
-};
-$('externalEntrySave').onclick=async()=>{
- const origin=$('externalEntryURL').value.trim(),proxy_ip=$('externalEntryPeer').value.trim();
- const password=$('externalEntryPassword').value,otp=$('externalEntryOTP').value;
- if(!password||!!origin!==!!proxy_ip){$('externalEntryMessage').textContent='请输入登录密码，并同时填写两个设置，或同时留空。';return}
- $('externalEntrySave').disabled=true;
- try{
-  const result=await fetchJSON('/api/external-entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:{origin,proxy_ip},password,otp})});
-  if(result.login_again){location.assign('/login?reason=session');return}
-  $('externalEntryMessage').textContent='设置没有变化。'
- }catch(e){$('externalEntryMessage').textContent=e.message}
- finally{$('externalEntryPassword').value='';$('externalEntryOTP').value='';$('externalEntrySave').disabled=false}
-};
 $('openSettings').onclick=openSettings;
 $('closeSettings').onclick=()=>$('settingsMenu').close();
 $('settingsMenu').oncancel=e=>{
