@@ -58,7 +58,6 @@ type App struct {
  runtimeMu sync.RWMutex
  runtimeConfig RuntimeConfig
  localLANHTTP lanHTTPSettings
- publicEntry externalEntry
  runtimeReady bool
  compatibilityMu sync.Mutex
  compatibility map[string]compatibilityEntry
@@ -360,7 +359,6 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/status":a.serviceStatus(w,r)
  case "/api/runtime":a.runtimeSettings(w,r)
  case "/api/lan-http":a.appLANHTTPSettings(w,r)
- case "/api/external-entry":a.externalEntrySettings(w,r)
  case "/api/resources":a.resources(w,r)
  case "/api/device-pin":a.devicePinSettings(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
@@ -461,7 +459,10 @@ func main(){
  a.event("app_started","",200,0,"")
  if err:=a.loadRuntime();err!=nil{log.Printf("runtime settings invalid; using defaults");a.event("runtime_config_error","",0,0,"invalid_config")}
  if err:=a.loadAppLAN();err!=nil{log.Print("HomeHub LAN HTTP settings ignored: invalid saved configuration")}
- if err:=a.loadExternalEntry();err!=nil{log.Print("HomeHub external entry ignored: invalid saved configuration")}
+ if os.Getenv("HOMEHUB_BUILTIN_ENTRY")=="1"{
+  entry,err:=a.builtinEntry();if err!=nil{log.Fatal(err)}
+  go func(){log.Printf("HomeHub entry listening on %s",entry.Addr);log.Fatal(entry.ListenAndServe())}()
+ }
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
  go a.diagnosticRetentionLoop()

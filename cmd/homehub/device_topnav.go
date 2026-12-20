@@ -70,7 +70,7 @@ func (a *App) wantsTopNav(s Service) bool {
 }
 
 // Absolute links cannot be redirected by a device document's <base> tag.
-// Use only a deliberately configured origin, never a request-supplied Host.
+// Use the same HTTPS origin as login or the configured LAN origin.
 func (a *App) deviceTopNavOrigin(r *http.Request) string {
 	if origin, reason := a.publicOrigin(r); reason != "" {
 		return ""

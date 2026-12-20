@@ -284,10 +284,10 @@ async function checkSettings(browser){
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
-  await page.locator('#menuSecurity').click();await page.locator('#securitySummary').filter({hasText:'保持登录'}).waitFor();await page.locator('#externalEntryDetails summary').click();
-  await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
-  await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
-  await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
+  await page.locator('#menuSecurity').click();await page.locator('#securitySummary').filter({hasText:'保持登录'}).waitFor();
+  assert.equal(await page.locator('#externalEntryDetails').count(),0);
+  assert.equal(entryReads,0);
+  await page.locator('#closeSettings').click();
   await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();
   await page.locator('#logCapture:not([disabled])').waitFor();
   assert.equal(await page.locator('#logCapture').isChecked(),true);

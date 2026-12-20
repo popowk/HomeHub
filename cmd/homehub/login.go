@@ -126,11 +126,7 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
   a.authRequestDiagnostic(r,reason)
   w.Header().Set("X-HomeHub-Auth-Reason",reason)
   message:="登录页和提交地址不一致。请在当前地址刷新登录页后重试；如果仍失败，请导出诊断日志。"
-  switch reason{
-  case "external_host_mismatch":message="反代传入的主机与已保存的外部入口不一致。请核对外部域名和端口。"
-  case "external_proxy_untrusted":message="请求没有经过已登记的反代。请核对反代连接 HomeHub 时使用的源 IP。"
-  case "external_https_required":message="已登记的反代没有确认 HTTPS。请让反代覆盖并传递 HTTPS 协议头。"
-  }
+  if strings.HasPrefix(reason,"proxy_"){message="反代请求头不一致，请确认转发了当前域名和 HTTPS 协议。"}
   if reason=="origin_null"{message="浏览器未提供有效的登录来源（Origin 为 null）。请直接在浏览器打开 HomeHub，不要在其他网页的嵌入框中登录，并刷新登录页。"}
   if reason=="origin_missing"{message="浏览器未提供可验证的登录来源。请刷新登录页，或使用正常浏览器窗口重新登录。"}
   a.loginPage(w,r,403,message+"（诊断代码："+reason+"）");return

@@ -66,6 +66,9 @@ func (a *App) lanHTTPRelayDecision(r *http.Request) (string, bool) {
 	if r.TLS != nil || a.secure {
 		return "lan_relay_requires_http", true
 	}
+	if r.Context().Value(directLANClient{}) == true {
+		return "allowed_subnet", true
+	}
 	raw, _, err := net.SplitHostPort(r.RemoteAddr)
 	peer, parseErr := netip.ParseAddr(raw)
 	if err != nil || parseErr != nil || peer.Zone() != "" || peer.Unmap() != netip.MustParseAddr("127.0.0.1") {

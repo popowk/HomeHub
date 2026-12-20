@@ -189,10 +189,8 @@ func TestTopNavUsesOnlyVerifiedEntry(t *testing.T) {
 		t.Fatal("changed Host trusted")
 	}
 	a.origin = endpoint
-	if err := a.putExternalEntry(externalEntry{Origin: "https://hub.test", Peer: "192.168.2.10"}, false); err != nil {
-		t.Fatal(err)
-	}
 	r.Host = "hub.test"
+	r.RemoteAddr = "203.0.113.2:1234"
 	r.Header.Set("X-Forwarded-Proto", "https")
 	if a.buildDeviceTopNav(r, s) != nil {
 		t.Fatal("untrusted proxy accepted")
