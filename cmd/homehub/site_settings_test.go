@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"image"
 	"image/png"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -92,7 +94,7 @@ func TestPrivateHubRedirect(t *testing.T) {
 
 func TestNativeDeviceIcon(t *testing.T) {
 	u, _ := url.Parse("https://192.168.2.3/dashboard/")
-	targets := declaredIcons([]byte(`<link rel=icon href="//bad.example.org/icon.png"><link rel="icon" href="http://192.168.2.3/a.ico"><link rel="shortcut icon" href="images/logo.png?v=1"><link rel=icon href="/bad.js">`), u)
+	targets, _ := declaredIcons([]byte(`<link rel=icon href="//bad.example.org/icon.png"><link rel="icon" href="http://192.168.2.3/a.ico"><link rel="shortcut icon" href="images/logo.png?v=1"><link rel=icon href="/bad.js">`), u)
 	if len(targets) != 1 || targets[0] != "https://192.168.2.3/dashboard/images/logo.png?v=1" {
 		t.Fatalf("%v", targets)
 	}
@@ -110,5 +112,55 @@ func TestNativeDeviceIcon(t *testing.T) {
 	w := navRequest(a, c, "/device-icon/box", "", "")
 	if w.Code != http.StatusOK || !bytes.Equal(data, w.Body.Bytes()) {
 		t.Fatal("cache miss")
+	}
+}
+
+func TestNativeDeviceIconLuCI(t *testing.T) {
+	const sample = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 101 101" onload="bad()"><script>bad()</script><image href="http://bad"/><path d="M16.02 0.06C39.01 0.06 62 0.06 84.99 0.06Z" fill="#16181b" stroke="none" fill-rule="evenodd" stroke-width="0.5" stroke-linejoin="round" onclick="bad()"/></svg>`
+	mock := ddnsTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "192.168.1.1" || r.Header.Get("Cookie") != "" {
+			t.Fatal("unexpected request")
+		}
+		status, body := 200, ""
+		switch r.URL.Path {
+		case "/favicon.ico":
+			status = 404
+		case "/":
+			body = `<meta http-equiv="refresh" content="0; URL=cgi-bin/luci/" />`
+		case "/cgi-bin/luci/":
+			status = 403
+			body = `<link rel="icon" href="/luci-static/vantage/logo.svg" type="image/svg+xml">`
+		case "/luci-static/vantage/logo.svg":
+			body = sample
+		default:
+			t.Fatal(r.URL.Path)
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	data := deviceImage(context.Background(), Service{URL: "http://192.168.1.1/"}, mock)
+	if !bytes.Contains(data, []byte("#16181b")) || bytes.Contains(data, []byte("bad")) || !bytes.Equal(data, deviceVector(data)) {
+		t.Fatalf("bad geometry %s", data)
+	}
+	if deviceVector([]byte(strings.Replace(sample, "#16181b", "url(//bad)", 1))) != nil {
+		t.Fatal("unsafe reference")
+	}
+	a, c := navFixture(t)
+	dir := a.dataPath("site-icons")
+	os.MkdirAll(dir, 0700)
+	if err := writePrivate(filepath.Join(dir, a.deviceIconKey(a.services[0])), data); err != nil {
+		t.Fatal(err)
+	}
+	w := navRequest(a, c, "/device-icon/box", "", "")
+	if w.Header().Get("Content-Type") != "image/svg+xml" || !bytes.Equal(w.Body.Bytes(), data) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatal("SVG cache")
+	}
+	os.MkdirAll(a.dataPath("device-icons"), 0700)
+	ico := []byte("\x00\x00\x01\x00\x01\x00")
+	if err := writePrivate(a.dataPath("device-icons/box.ico"), ico); err != nil {
+		t.Fatal(err)
+	}
+	w = navRequest(a, c, "/device-icon/box", "", "")
+	if !bytes.Equal(w.Body.Bytes(), ico) {
+		t.Fatal("protected panel local icon")
 	}
 }

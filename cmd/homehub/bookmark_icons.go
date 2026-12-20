@@ -136,6 +136,12 @@ func (a *App) cachedIcon(w http.ResponseWriter, r *http.Request, key string, fet
 			_ = writePrivate(file, data)
 		}
 	}
+	if strings.HasPrefix(key, "dev-") && imageType(data) == "" && len(data) > 0 {
+		if svg := deviceVector(data); len(svg) > 0 {
+			writeIcon(w, svg, "image/svg+xml")
+			return
+		}
+	}
 	sendIcon(w, data)
 }
 
@@ -145,6 +151,11 @@ func sendIcon(w http.ResponseWriter, data []byte) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	writeIcon(w, data, kind)
+}
+
+func writeIcon(w http.ResponseWriter, data []byte, kind string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
