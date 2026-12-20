@@ -29,7 +29,7 @@ module.exports=async function rootTabs(browser){
      '<head><script src="/?__hh_bridge=1&amp;hh='+tag+'" data-device="'+tag+'" data-cookie="hhp_'+tag+'__" data-origin="'+new URL(device.url).origin+'"></script></head><body><strong>'+device.id+'</strong></body>'});
     errors.push('unexpected path '+u.pathname);return route.abort()
    }
-   if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
+   if(u.pathname==='/'||u.pathname==='/hub')return route.fulfill({contentType:'text/html',body:html});
    if(u.pathname==='/api/config')return route.fulfill({json:{version:'fixture',services,device_routes,adaptive_proxy_status:'ready'}});
    return route.fulfill({json:['/api/status','/api/direct-links'].includes(u.pathname)?[]:{}})
   });
@@ -92,6 +92,10 @@ module.exports=async function rootTabs(browser){
    },id);
    assert.equal(outcome,true,id)
   }
+  await tabs[0].locator('#hubBrand').click();await tabs[0].waitForURL(origin+'/hub');
+  await tabs[0].locator('#cards .service-tile').first().waitFor();
+  assert.equal(await tabs[0].locator('#workspace iframe').count(),0);
+  assert.equal(tabs[1].url(),origin+'/?device=nas');
   assert.deepEqual(errors,[]);
   assert.equal(sockets.length,4);
   assert.ok(sockets.every(([protocol,host])=>protocol==='wss:'&&host==='single.test'));

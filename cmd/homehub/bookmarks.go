@@ -208,7 +208,8 @@ func (a *App) navigation(w http.ResponseWriter, signed bool) {
 	_ = navigationPage.Execute(w, struct {
 		Signed bool
 		Groups []bookmarkSection
-	}{signed, groups})
+		Site   siteSettings
+	}{signed, groups, a.site()})
 }
 
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {

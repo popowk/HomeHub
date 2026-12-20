@@ -53,6 +53,8 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
     }
    };
    await checkSwitch('书签');
+   await page.locator('aside #menu').click();assert.equal(await page.locator('#menu').getAttribute('aria-expanded'),'false');
+   await page.locator('#menu').click();
    await page.locator('a[href="/hub"]').click();
    await page.waitForURL(url+'/hub');
    await checkSwitch('HomeHub');
