@@ -394,7 +394,7 @@ async function checkSettings(browser){
   const panelDevice={...device,id:'dpanel',name:'DPanel'},login='/dpanel/ui/user/login?hh=dpanel.fixture';
   const panelFill=prefillPage.replace(JSON.stringify(device),JSON.stringify(panelDevice)).replace('"/p/box/"',JSON.stringify(login));
   await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:panelFill}));
-  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[panelDevice],device_prefill:{dpanel:true}}}));
+  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[panelDevice],device_prefill:{dpanel:true},device_routes:{dpanel:'dpanel.fixture'}}}));
   let panelReads=0,methodAttr='';
   await page.route(origin+'/dpanel/ui/user/login**',r=>{
    panelReads++;
@@ -406,7 +406,25 @@ async function checkSettings(browser){
   assert.equal(await frame.locator('form').getAttribute('method'),'post');
   assert.equal(await frame.locator('form').evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),false);
   assert.equal(panelReads,1);assert.equal(submits,0);
-  methodAttr='method=get';
+  let panelHTML='<form><input hidden><input id=username value=existing><input id=password type=password value=existing><input id=code><button>登录</button></form>';
+  await page.route(origin+'/dpanel/ui/user/login**',r=>{
+   if(r.request().method()!=='GET')submits++;
+   return r.fulfill({contentType:'text/html',body:panelHTML})
+  });
+  await page.goto(origin+'/device-fill');
+  const useSaved=page.getByRole('button',{name:'使用设备账号'});
+  await useSaved.waitFor();
+  assert.equal(await frame.locator('#password').inputValue(),'existing');
+  await useSaved.click();
+  await page.locator('[role=status]').filter({hasText:'已预填'}).waitFor();
+  assert.equal(await frame.locator('#username').inputValue(),'sample-user');
+  assert.equal(await frame.locator('#password').inputValue(),'fixture-only');
+  assert.equal(await frame.locator('#code').inputValue(),'');
+  assert.equal(submits,0);
+  panelHTML=`<form hidden><input id=username><input type=password oninput="setTimeout(()=>this.value='',40)"></form><script>setTimeout(()=>document.forms[0].hidden=false,420)</script>`;
+  await page.goto(origin+'/device-fill');
+  await page.locator('[role=status]').filter({hasText:'页面已重置'}).waitFor();
+  panelHTML='<form method=get><input id=username><input type=password></form>';
   await page.goto(origin+'/device-fill');await frame.locator('input[type=password]').waitFor();
   await page.waitForTimeout(850);
   assert.equal(await frame.locator('input[type=password]').inputValue(),'');

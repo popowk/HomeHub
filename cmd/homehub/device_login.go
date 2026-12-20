@@ -131,15 +131,15 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "设备已变化", 409)
 }
 
-// Only a deliberate full-page launch from the signed-in dashboard. In particular,
+// Only a deliberate full-page launch from the signed-in dashboard or its active device tab. In particular,
 // this is not a JSON credential endpoint for arbitrary embedded device scripts.
 func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 	h := r.Header
-	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" || r.Referer() != a.expectedOrigin(r)+"/hub" ||
+	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" ||
 		!strings.Contains(h.Get("Accept"), "text/html") || h.Get("Content-Type") != "application/x-www-form-urlencoded" ||
 		(h.Get("Sec-Fetch-Dest") != "" && (h.Get("Sec-Fetch-Dest") != "document" || h.Get("Sec-Fetch-Mode") != "navigate" || h.Get("Sec-Fetch-User") != "?1")) ||
 		(a.requestUsesSecureCookies(r) && h.Get("Sec-Fetch-Dest") == "") {
-		http.Error(w, "请从设备卡片打开预填登录", 403)
+		http.Error(w, "请从书签或设备页打开预填登录", 403)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512)
@@ -147,10 +147,17 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
+	id := r.PostForm.Get("id")
+	origin := a.expectedOrigin(r)
+	if origin == "" || len(r.PostForm["id"]) != 1 || !idRE.MatchString(id) ||
+		(r.Referer() != origin+"/hub" && r.Referer() != origin+"/?device="+id) {
+		http.Error(w, "请从当前设备打开预填登录", 403)
+		return
+	}
 	a.mu.RLock()
 	var s Service
 	for _, item := range a.services {
-		if item.ID == r.PostForm.Get("id") {
+		if item.ID == id {
 			s = item
 			break
 		}

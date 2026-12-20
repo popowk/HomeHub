@@ -158,6 +158,47 @@ func TestBookmarkTitleLimits(t *testing.T) {
 	}
 }
 
+func TestLoginFormStartsEmpty(t *testing.T) {
+	a, _ := navFixture(t)
+	w := navRequest(a, nil, "/login", "", "")
+	body := w.Body.String()
+	if w.Code != 200 || strings.Contains(body, "admin") || !strings.Contains(body, `autocomplete="username"`) || !strings.Contains(body, `autocomplete="current-password"`) || strings.Contains(body, "局域网 HTTP") {
+		t.Fatal("unexpected login form", body)
+	}
+}
+
+func TestDeviceFillFromActiveTab(t *testing.T) {
+	a, c := navFixture(t)
+	if w := navRequest(a, c, "/api/device-login", `{"id":"box","url":"https://192.168.2.88","user":"sample","password":"fixture"}`, ""); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, tc := range []struct {
+		ref, body string
+		want      int
+	}{
+		{"/?device=box", "id=box", 200},
+		{"/?device=other", "id=box", 403},
+		{"/?device=box&extra=1", "id=box", 403},
+		{"/?device=box", "id=box&id=other", 403},
+		{"/p/box/", "id=box", 403},
+	} {
+		r := httptest.NewRequest("POST", a.origin+"/device-fill", strings.NewReader(tc.body))
+		r.AddCookie(c)
+		r.Header.Set("Origin", a.origin)
+		r.Header.Set("Referer", a.origin+tc.ref)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", "text/html")
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		r.Header.Set("Sec-Fetch-Dest", "document")
+		r.Header.Set("Sec-Fetch-User", "?1")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != tc.want || (w.Code != 200 && strings.Contains(w.Body.String(), "fixture")) {
+			t.Errorf("%s got %d", tc.ref, w.Code)
+		}
+	}
+}
+
 func TestDeviceLoginBoundary(t *testing.T) {
 	a, c := navFixture(t)
 	input := `{"id":"box","url":"https://192.168.2.88","user":"fixtureUser","password":"testDeviceSecret"}`

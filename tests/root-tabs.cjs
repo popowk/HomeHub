@@ -30,7 +30,7 @@ module.exports=async function rootTabs(browser){
     errors.push('unexpected path '+u.pathname);return route.abort()
    }
    if(u.pathname==='/'||u.pathname==='/hub')return route.fulfill({contentType:'text/html',body:html});
-   if(u.pathname==='/api/config')return route.fulfill({json:{version:'fixture',services,device_routes,adaptive_proxy_status:'ready'}});
+   if(u.pathname==='/api/config')return route.fulfill({json:{version:'fixture',services,device_routes,device_prefill:{nas:true},adaptive_proxy_status:'ready'}});
    return route.fulfill({json:['/api/status','/api/direct-links'].includes(u.pathname)?[]:{}})
   });
   const tabs=await Promise.all(services.map(async d=>{
@@ -47,6 +47,12 @@ module.exports=async function rootTabs(browser){
     const strong=p.frameLocator('#workspace iframe').locator('strong');
     await strong.waitFor();
     assert.equal(await strong.textContent(),device.id);
+    const fill=p.locator('#activeFill button');
+    assert.equal(await fill.count(),device.id==='nas'?1:0);
+    if(device.id==='nas'){
+     assert.equal(await fill.getAttribute('value'),'nas');
+     assert.equal(await p.locator('#activeFill form').getAttribute('method'),'post');
+    }
     const result=await strong.evaluate(async(el,{id,round})=>{
      if(!round){localStorage.setItem('shared',id);sessionStorage.shared=id;document.cookie='shared='+id+'; Path=/'}
      history.replaceState({},'', '/lovelace?x=1');

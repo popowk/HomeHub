@@ -2,11 +2,20 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Device.Name}} · 登录</title>
 <style>
-body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-ui;color:#24354c;background:#f6f8fc}
-header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}header div{margin-left:auto;display:flex;gap:14px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
-iframe{border:0;flex:1;background:white}
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--ink:#1b283f;--paper:#fff;--line:#e3e9f2;--blue:#315ecc;--muted:#586881}
+@media(prefers-color-scheme:dark){:root{--ink:#edf2fb;--paper:#192231;--line:#303c51;--blue:#98bbff;--muted:#acbbd1}}
+body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-ui;color:var(--ink);background:var(--paper)}
+header{min-height:46px;padding:6px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+a,button{font:inherit;color:var(--blue);text-decoration:none;cursor:pointer}
+a:first-child,strong{max-width:32vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a:last-child{margin-left:auto}
+span{color:var(--muted);font-size:13px}
+button{padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:none}
+iframe{border:0;flex:1;min-height:0;background:white}
+@media(max-width:620px){span{order:1;flex-basis:100%}}
 </style></head>
-<body><header><a href="/hub" aria-label="返回书签页"><b>‹ {{.HubTitle}}</b></a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">导航</a><a href="/hub">书签</a></div></header>
+<body><header><a href="/hub" aria-label="返回书签页"><b>‹ {{.HubTitle}}</b></a><strong>{{.Device.Name}}</strong><span role="status">正在等待登录表单…</span><button type="button" hidden>使用设备账号</button><a href="/">导航</a></header>
 <iframe title="{{.Device.Name}}"></iframe>
 <script>
 (()=>{
@@ -14,9 +23,11 @@ iframe{border:0;flex:1;background:white}
  const service={{.Device}}, prefix='/p/'+service.id+'/';
  let account={{.Login}},busy=false;
  document.currentScript.remove();
- const stop=message=>{account=null;clearInterval(timer);status.textContent=message};
+ const replace=document.querySelector('button');
+ const stop=message=>{account=null;clearInterval(timer);clearTimeout(deadline);replace.hidden=true;replace.onclick=null;status.textContent=message};
+ const deadline=setTimeout(()=>stop('预填已超时，请返回书签重试。'),30000);
  const timer=setInterval(tryFill,350);
- const expires=Date.now()+20000;
+ const expires=Date.now()+30000;
  window.addEventListener('pagehide',()=>{stop('已结束预填');frame.remove()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.replace('/hub')});
  const launch={{.Path}},tag=new URL(launch,location.href).searchParams.get('hh');
@@ -48,8 +59,8 @@ iframe{border:0;flex:1;background:white}
   setter.call(el,value);
   for(const type of ['input','change'])el.dispatchEvent(new view.Event(type,{bubbles:true}));
  }
- async function tryFill(){
-  if(!account||busy)return;
+ async function tryFill(approved){
+  if(!account||busy||!replace.hidden&&!approved)return;
   if(Date.now()>expires)return stop('未找到匹配的登录表单，请手动登录。');
   try{
    const doc=frame.contentDocument;
@@ -60,27 +71,42 @@ iframe{border:0;flex:1;background:white}
    const pass=passwords[0],form=pass.form;
    if(!safeForm(doc,form)||pass.autocomplete==='new-password')return;
    const fields=form?[...form.elements]:[...doc.querySelectorAll('input')].filter(i=>!i.form);
-   const users=fields.filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.placeholder));
+   const users=fields.filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.id+' '+i.placeholder));
    if(users.length!==1)return;
    const user=users[0];
    if(dpanelLogin(doc)&&!/user|account|用户名|账号|帳號|登录名/i.test([user.name,user.id,user.placeholder,user.autocomplete].join(' ')))return;
-   if(pass.value||user.value&&user.value!==account.User)return stop('保留表单中已有的内容。');
+   if(approved&&(approved.pass!==pass||approved.user!==user))return stop('表单已变化，请重新打开。');
+   if(!approved&&(pass.value||user.value&&user.value!==account.User)){
+    status.textContent='表单已有内容，是否替换？';
+    replace.hidden=false;
+    replace.onclick=e=>{if(e.isTrusted)tryFill({user,pass})};
+    return
+   }
+   replace.hidden=true;replace.onclick=null;
+   const unchanged=()=>user.value===initialUser&&pass.value===initialPass;
+   const initialUser=user.value,initialPass=pass.value;
    busy=true;
    const response=await fetch('/api/config',{cache:'no-store'});
    if(!response.ok)return stop('登录已失效。');
    const config=await response.json();
    const current=config.services.find(s=>s.id===service.id);
-   if(!account||Date.now()>expires||!current||!config.device_prefill?.[service.id]||['url','mode','tls_pin','tls_pin_target','ikuai_tls_target'].some(k=>service[k]!==current[k]))return stop('设备配置已变化，请返回总览。');
-   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm(doc,form)||!user.isConnected||!pass.isConnected||pass.form!==form||user.form!==form||!visible(user)||!visible(pass)||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
+   if(!account||Date.now()>expires||!current||tag&&config.device_routes?.[service.id]!==tag||!config.device_prefill?.[service.id]||['url','mode','tls_pin','tls_pin_target','ikuai_tls_target'].some(k=>service[k]!==current[k]))return stop('设备配置已变化，请返回书签。');
+   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm(doc,form)||!user.isConnected||!pass.isConnected||pass.form!==form||user.form!==form||!visible(user)||!visible(pass)||pass.type!=='password'||pass.autocomplete==='new-password'||!unchanged())return stop('表单已变化，请手动登录。');
    if(form&&form.method!=='post'){
     // Let React handle the event but prevent native navigation, even on Enter.
     form.addEventListener('submit',e=>e.preventDefault(),true);
     form.method='post';
     if(form.method!=='post')return stop('表单无法安全预填。')
    }
-   if(!user.value)setField(user,account.User);
+   if(approved&&pass.value)setField(pass,'');
+   setField(user,account.User);
    if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&user.value===account.User&&!pass.value&&doc===frame.contentDocument&&scoped(doc.URL)&&safeForm(doc,form)&&visible(pass)){
-    setField(pass,account.Password);stop(pass.value?'已预填，请确认后登录。':'表单未接受预填，请手动登录。')
+    setField(pass,account.Password);
+    // Controlled inputs can be cleared on the next render.
+    await new Promise(resolve=>setTimeout(resolve,300));
+    if(!account)return;
+    const kept=doc===frame.contentDocument&&scoped(doc.URL)&&user.isConnected&&pass.isConnected&&user.value===account.User&&pass.value===account.Password;
+    stop(kept?'已预填，请确认后登录。':'页面已重置表单，请手动登录。')
    }else stop('表单已变化，请手动登录。');
   }catch{stop('该页面无法预填，请手动登录。')}
  }

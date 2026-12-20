@@ -28,7 +28,13 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert.equal(response.headers()['referrer-policy'],'same-origin');
    const username=page.locator('input[name=username]');
    assert.equal(await username.isVisible(),true);
-   assert.equal(await username.inputValue(),'admin');
+   assert.equal(await username.inputValue(),'');
+   assert.equal(await username.getAttribute('autocomplete'),'username');
+   assert.equal(await page.locator('input[name=password]').getAttribute('autocomplete'),'current-password');
+   for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:660});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   }
    await username.fill('other');
    await page.locator('input[name=password]').fill('1');
    await Promise.all([page.waitForResponse(r=>r.url()===url+'/login'&&r.status()===401),page.locator('form button').click()]);
@@ -37,6 +43,8 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    await page.locator('input[name=password]').fill('wrong');
    await Promise.all([page.waitForResponse(r=>r.url()===url+'/login'&&r.request().method()==='POST'&&r.status()===401),page.locator('form button').click()]);
    await page.locator('[role=alert]').filter({hasText:'管理密码错误'}).waitFor();
+   assert.equal(await username.inputValue(),'');
+   await username.fill('admin');
    await page.locator('input[name=password]').fill('1');
    await Promise.all([page.waitForURL(url+'/'),page.locator('form button').click()]);
    assert.notEqual(formOrigin,'null','Native login form sent opaque Origin');
