@@ -990,7 +990,7 @@ function initHubLayout(){
 }
 initHubLayout();
 let statusFilter='all';
-function filterDevices(){
+function filterHubCards(){
  for(const b of $('statusFilters').children)b.setAttribute('aria-pressed',String(b.dataset.filter===statusFilter));
  $('directLinks').hidden=statusFilter!=='all';
  let group,count;
@@ -1003,7 +1003,7 @@ function filterDevices(){
 }
 $('statusFilters').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
- statusFilter=b.dataset.filter;filterDevices()
+ statusFilter=b.dataset.filter;filterHubCards()
 };
 function paintStatus(){
  const labels={reachable:'可连接',restricted:'访问受限',degraded:'服务异常',unreachable:'连接失败',unknown:'未检测',disabled:'监控关闭'};
@@ -1025,7 +1025,7 @@ function paintStatus(){
   b.hidden=key!=='all'&&!n
  }
  if(!counts[statusFilter])statusFilter='all';
- filterDevices();
+ filterHubCards();
  for(const b of document.querySelectorAll('[data-ikuai-id]')){
   const s=services.find(row=>row.id===b.dataset.ikuaiId);b.hidden=!offerIKuai(s,statusMap.get(b.dataset.ikuaiId)?.probe)
  }
