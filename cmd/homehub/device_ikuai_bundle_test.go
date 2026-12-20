@@ -11,7 +11,7 @@ import (
 )
 
 func TestIKuaiKnownLoginBundleScoped(t *testing.T) {
-	body := `transport.post("/Action/login", request);post("/Action/call");use("/Action/upload");go("/login");use("/Action/callback")`
+	body := `get("/json/menu.json");get("/static/js/first.json");transport.post("/Action/login", request);post("/Action/call");use("/Action/upload");go("/login");use("/Action/callback")`
 	sum := sha256.Sum256([]byte(body))
 	for _, tc := range []struct {
 		path, mime, cache, expected string
@@ -33,6 +33,9 @@ func TestIKuaiKnownLoginBundleScoped(t *testing.T) {
 		}
 		got, _ := io.ReadAll(resp.Body)
 		if tc.rewrite {
+			if !strings.Contains(string(got), `get("/p/ikuai/json/menu.json");get("/p/ikuai/static/js/first.json")`) {
+				t.Fatal("unmounted menu")
+			}
 			for _, p := range []string{"login", "call", "upload"} {
 				if !strings.Contains(string(got), `"/p/ikuai/Action/`+p+`"`) {
 					t.Errorf("missing %s", p)
@@ -90,7 +93,11 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 		if !ok {
 			t.Fatal(path)
 		}
-		src := strings.Repeat(`post("/Action/call");`, asset.edits[0].count) + `other("/Action/callback");` + strings.Repeat("x", maxWorkspaceAsset)
+		src := ""
+		for _, edit := range asset.edits {
+			src += strings.Repeat("use("+edit.before+");", edit.count)
+		}
+		src += `other("/Action/callback");` + strings.Repeat("x", maxWorkspaceAsset)
 		d := sha256.Sum256([]byte(src))
 		for _, verified := range []bool{false, true} {
 			a := asset
@@ -105,6 +112,11 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 			b, _ := io.ReadAll(resp.Body)
 			out := string(b)
 			if verified {
+				for _, edit := range asset.edits {
+					if strings.Count(out, edit.after) != edit.count || strings.Contains(out, edit.before) {
+						t.Fatalf("unmounted %s", edit.before)
+					}
+				}
 				if strings.Count(out, `"/p/ikuai/Action/call"`) != asset.edits[0].count || !strings.Contains(out, `other("/Action/callback")`) {
 					t.Fatalf("wrong rewrite for %s", path)
 				}
