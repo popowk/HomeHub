@@ -182,6 +182,17 @@ func tcpFailureResult(e error) string {
  }
 }
 
+// The panel serves its login page only to HTML clients. Keep the probe
+// identifiable and report the actual status, including genuine 404 responses.
+func setProbeHeaders(req *http.Request, s Service) {
+ if s.ID=="baota" || strings.EqualFold(s.Name,"BaoTa") || s.Name=="宝塔" || s.Name=="宝塔面板" {
+  req.Header.Set("User-Agent","Mozilla/5.0 (compatible; HomeHub-Diagnostic/1.0)")
+  req.Header.Set("Accept","text/html,application/xhtml+xml,*/*;q=0.8")
+  return
+ }
+ req.Header.Set("User-Agent","HomeHub-Diagnostic")
+}
+
 func runProbeTrusted(parent context.Context,s Service,deep bool,trust *tls.Config) Probe {
  return runProbeObserved(parent,s,deep,trust,nil)
 }
@@ -191,7 +202,7 @@ func runProbeObserved(parent context.Context,s Service,deep bool,trust *tls.Conf
  request,e:=http.NewRequestWithContext(ctx,http.MethodGet,s.URL,nil);if e!=nil{return Probe{Service:s.ID,Error:"invalid_target",FrameOptions:"unknown"}}
  trace:=&probeTrace{}
  request=request.WithContext(httptrace.WithClientTrace(ctx,trace.trace()))
- request.Header.Set("User-Agent","HomeHub-Diagnostic")
+ setProbeHeaders(request,s)
  dialer:=net.Dialer{Timeout:4*time.Second}
  dial:=dialer.DialContext
  if observed==nil{observed=&probeSource{}}

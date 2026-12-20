@@ -87,3 +87,38 @@ func TestTopLevelProbeDoesNotFlagFrameOnlyPolicies(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelProbeHeaders(t *testing.T) {
+	for _, s := range []Service{{ID: "baota"}, {ID: "panel", Name: "宝塔"}, {ID: "nas"}} {
+		req := httptest.NewRequest("GET", "http://example.test/entry/", nil)
+		setProbeHeaders(req, s)
+		panel := s.ID != "nas"
+		if !strings.Contains(req.UserAgent(), "HomeHub-Diagnostic") || strings.Contains(req.Header.Get("Accept"), "text/html") != panel || strings.HasPrefix(req.UserAgent(), "Mozilla/") != panel {
+			t.Fatalf("wrong probe headers for %s", s.ID)
+		}
+	}
+}
+func TestPanelProbeRetainsErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/entry/" {
+			w.WriteHeader(200)
+			return
+		}
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/entry/", 302)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	for path, expected := range map[string]int{"/entry/": 200, "/redirect": 302, "/gone": 404} {
+		p := runProbeTrusted(context.Background(), Service{ID: "baota", URL: server.URL + path}, false, nil)
+		if p.Status != expected {
+			t.Fatalf("%s: %d", path, p.Status)
+		}
+	}
+}
