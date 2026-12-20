@@ -28,6 +28,7 @@ body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}#vers
 .layout-heading{display:flex;align-items:center;gap:10px}
 .layout-heading strong{color:var(--ink);font-size:14px}
 #layoutReset{margin-left:auto;color:var(--accent)}
+#layoutHint:empty{display:none}
 .layout-controls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 #hubLayout label{display:flex;gap:8px;align-items:center;white-space:nowrap;min-width:0}
 #hubLayout input{width:0;flex:1;min-width:0;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
@@ -360,7 +361,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
   <label for="hubWidth">页面宽度<input id="hubWidth" type="range" min="60" max="100" step="5" value="100"><output id="widthValue" for="hubWidth"></output></label>
   <label for="cardWidth">卡片大小<input id="cardWidth" type="range" min="200" max="380" step="10" value="240"><output id="cardValue" for="cardWidth"></output></label>
  </div>
- <small id="layoutHint" role="status">自动保存到当前浏览器</small>
+ <span id="layoutHint" role="status"></span>
 </section>
 <form id="siteForm">
  <div class="logo-line">
