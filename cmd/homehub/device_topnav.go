@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -10,9 +9,7 @@ import (
 	"strings"
 )
 
-const maxDeviceTopNav = 8
-
-var errTopNavLimit = errors.New("最多为 8 台设备开启顶部导航（含默认开启的设备）")
+const maxServices = 64
 
 const deviceTopNavEnv = "HOMEHUB_DEVICE_TOP_NAV"
 const deviceTopNavCSSPath = "/.homehub/device-top-nav.css"
@@ -30,7 +27,7 @@ const deviceTopNavJS = `(() => {
   script.remove();
 })();`
 
-const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2147483000;isolation:isolate;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.55rem .75rem;background:#182334;color:#fff;font:14px system-ui,sans-serif}
+const deviceTopNavCSS = `#homehub-device-top-nav{position:sticky;top:0;z-index:2147483000;isolation:isolate;display:flex;align-items:center;gap:.4rem;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;padding:.28rem .55rem;background:#182334;color:#fff;font:14px system-ui,sans-serif}
 #homehub-device-top-nav a{display:inline-block;padding:.3rem .55rem;color:#fff;text-decoration:underline}
 #homehub-device-top-nav a[aria-current=page]{background:#31517d;border-radius:.35rem;font-weight:bold}
 #homehub-device-top-nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -49,7 +46,7 @@ func parseDeviceTopNav(raw string) (map[string]bool, bool) {
 		return nil, true
 	}
 	ids := strings.Split(raw, ",")
-	if len(ids) > maxDeviceTopNav {
+	if len(ids) > maxServices {
 		return nil, false
 	}
 	enabled := make(map[string]bool, len(ids))
@@ -67,16 +64,6 @@ func parseDeviceTopNav(raw string) (map[string]bool, bool) {
 // choice keeps earlier deployments' read-only environment defaults.
 func (a *App) wantsTopNav(s Service) bool {
 	return (s.Mode == adaptiveMode || s.Mode == "auto") && (s.TopNav == "on" || (s.TopNav == "" && a.deviceTopNav[s.ID]))
-}
-
-func (a *App) withinTopNavLimit(services []Service) bool {
-	count := 0
-	for _, s := range services {
-		if a.wantsTopNav(s) {
-			count++
-		}
-	}
-	return count <= maxDeviceTopNav
 }
 
 // Absolute links cannot be redirected by a device document's <base> tag.
@@ -109,7 +96,6 @@ func (a *App) deviceTopNavSettingsLocked(r *http.Request) map[string]any {
 	status := a.adaptiveProxyStatus(r)
 	return map[string]any{
 		"defaults": defaults, "workspaces": workspaces, "origin_ready": originReady,
-		"over_limit":       !a.withinTopNavLimit(a.services),
 		"inline_workspace": a.inlineWorkspace && originReady && (status == "ready" || status == "lan_http_ready"),
 	}
 }
@@ -123,9 +109,6 @@ func (a *App) deviceTopNavStyleAvailable(r *http.Request) bool {
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if !a.withinTopNavLimit(a.services) {
-		return false
-	}
 	for _, s := range a.services {
 		if a.wantsTopNav(s) {
 			return true
@@ -191,10 +174,6 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 	defer a.mu.RUnlock()
 	// A save can finish while the upstream is loading. Never inject into
 	// a stale target or expose a different device after a mid-flight edit.
-	// If a later environment change exceeds the bound, fail closed.
-	if !a.withinTopNavLimit(a.services) {
-		return nil
-	}
 	var b strings.Builder
 	found := false
 	if guarded {

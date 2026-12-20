@@ -118,7 +118,7 @@ func TestParseDeviceTopNav(t *testing.T) {
 	if enabled, ok := parseDeviceTopNav("openwrt, nas"); !ok || !enabled["openwrt"] || !enabled["nas"] {
 		t.Fatal("valid allowlist rejected")
 	}
-	for _, in := range []string{"*", "openwrt,", "openwrt,openwrt", "../../p", "<script>", "a,b,c,d,e,f,g,h,i"} {
+	for _, in := range []string{"*", "openwrt,", "openwrt,openwrt", "../../p", "<script>", strings.Repeat("a,",64)+"z"} {
 		if enabled, ok := parseDeviceTopNav(in); ok || len(enabled) != 0 {
 			t.Errorf("invalid list accepted: %s", in)
 		}
