@@ -77,6 +77,7 @@ func (a *App) monitorRound(ctx context.Context){
  a.monitorMu.Lock();if gen!=a.monitorGeneration{a.monitorMu.Unlock();return};old:=a.monitor
  summarizeTCPPaths(next,old,sources)
  a.monitor=next;a.monitorMu.Unlock()
+ a.notifyRound(next)
  for id,m:=range next{
   before,ok:=old[id]
   if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error||before.Result.Status!=m.Result.Status{
@@ -84,7 +85,6 @@ func (a *App) monitorRound(ctx context.Context){
    if m.Result.ErrorStage!=""{detail+=";stage="+m.Result.ErrorStage}
    if m.Result.TCPResult!=""{detail+=";tcp="+m.Result.TCPResult}
    a.event("monitor_state",id,m.Result.Status,time.Duration(m.Result.DurationMS)*time.Millisecond,detail+m.Result.TCPConnect.logDetail())
-   a.notifyTransition(id,before,ok,m)
   }else if detail:=m.Result.TCPConnect.logDetail();detail!=""&&detail!=before.Result.TCPConnect.logDetail(){
    a.event("monitor_tcp_evidence",id,0,time.Duration(m.Result.DurationMS)*time.Millisecond,"timeout"+detail)
   }

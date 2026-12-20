@@ -10,9 +10,9 @@ func TestNoticeFormats(t *testing.T){
  <-n.queue
  s:=Service{ID: "nas", Name: "NAS", URL: "http://192.168.2.5", Mode: "direct", Group: "Network"}
  m:=monitorEntry{s,Probe{Error:"timeout"},time.Now().Format(time.RFC3339)}
- a.notifyTransition("nas",monitorEntry{},false,m)
+ a.notifyRound(map[string]monitorEntry{"nas":m})
  if len(n.queue)!=1{t.Fatal("missing outage")}
  <-n.queue
- a.notifyTransition("nas",m,true,m)
+ a.notifyRound(map[string]monitorEntry{"nas":m})
  if len(n.queue)!=0{t.Fatal("duplicate outage")}
 }

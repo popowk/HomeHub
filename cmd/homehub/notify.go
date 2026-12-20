@@ -21,7 +21,12 @@ type Notice struct {
 	Status  int    `json:"status"`
 	Time    string `json:"time"`
 }
+type incident struct {
+	target Service
+	state  string
+}
 type Notifier struct {
+	active                 map[string]incident
 	a                      *App
 	secret                 string
 	restricted, publicOnly bool
@@ -171,26 +176,51 @@ func (n *Notifier) recordDelivery(v Notice, status int, ok bool, detail string) 
 	n.mu.Unlock()
 	n.a.event("webhook_result", v.Service, status, 0, detail)
 }
-func (a *App) notifyTransition(id string, before monitorEntry, exists bool, next monitorEntry) {
-	a.notifyMu.RLock()
-	defer a.notifyMu.RUnlock()
-	if a.notifier == nil {
+
+// Track incidents per destination. An optional 401/403 is inconclusive, not
+// recovery. A newly enabled destination sees existing outages on the next round.
+func (a *App) notifyRound(results map[string]monitorEntry) {
+	a.notifyMu.Lock()
+	defer a.notifyMu.Unlock()
+	n := a.notifier
+	if n == nil {
 		return
 	}
-	state := probeState(next.Result)
-	old := probeState(before.Result)
-	bad := func(s string, code int) bool {
-		return s == "degraded" || s == "unreachable" || s == "restricted" && (a.notifier.restricted || code == 404)
+	if n.active == nil {
+		n.active = make(map[string]incident)
 	}
-	if exists && before.Target == next.Target && old == state && bad(old, before.Result.Status) == bad(state, next.Result.Status) {
-		return
-	}
-	if !bad(state, next.Result.Status) {
-		if !exists || before.Target != next.Target || !bad(old, before.Result.Status) || state != "reachable" {
-			return
+	for id, old := range n.active {
+		if next, ok := results[id]; !ok || old.target != next.Target {
+			delete(n.active, id)
 		}
 	}
-	a.notifier.enqueue(Notice{id, state, next.Result.Status, time.Now().UTC().Format(time.RFC3339)})
+	for id, next := range results {
+		state := probeState(next.Result)
+		current := n.active[id]
+		switch state {
+		case "restricted":
+			if !n.restricted && next.Result.Status != 404 {
+				continue
+			}
+		case "reachable":
+			if current.state == "" {
+				continue
+			}
+		case "unreachable", "degraded":
+		default:
+			continue
+		}
+		if current.state == state {
+			continue
+		}
+		if n.enqueue(Notice{id, state, next.Result.Status, time.Now().UTC().Format(time.RFC3339)}) {
+			if state == "reachable" {
+				delete(n.active, id)
+			} else {
+				n.active[id] = incident{next.Target, state}
+			}
+		}
+	}
 }
 func (a *App) notificationSummary() map[string]any {
 	a.notifyMu.RLock()

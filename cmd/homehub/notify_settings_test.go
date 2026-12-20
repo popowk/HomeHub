@@ -78,10 +78,14 @@ func TestFeishuStateTransitions(t *testing.T) {
 	q := make(chan Notice, 10)
 	a := &App{notifier: &Notifier{queue: q}}
 	entry := func(code int) monitorEntry { return monitorEntry{Result: Probe{Status: code}} }
-	for _, pair := range [][2]int{{200, 401}, {401, 404}, {404, 404}, {404, 200}, {200, 503}, {503, 403}} {
-		a.notifyTransition("box", entry(pair[0]), true, entry(pair[1]))
+	for _, code := range []int{200, 401, 404, 404, 200, 503, 403} {
+		a.notifyRound(map[string]monitorEntry{"box": entry(code)})
 	}
 	if len(q) != 3 || (<-q).State != "restricted" || (<-q).State != "reachable" || (<-q).State != "degraded" {
 		t.Fatal("duplicate, missing or premature recovery")
+	}
+	a.notifyRound(map[string]monitorEntry{"box": entry(200)})
+	if len(q) != 1 || (<-q).State != "reachable" {
+		t.Fatal("recovery following a restricted response")
 	}
 }
