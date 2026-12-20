@@ -43,14 +43,17 @@ async function checkSettings(browser){
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
   if(u.pathname==='/api/history'){
-   assert.equal(u.searchParams.get('kind'),'bookmarks');
+   const kind=u.searchParams.get('kind'),devices=kind==='services';
    if(method==='POST'){
     assert.equal(request.headers()['if-match'],'history1');
-    if(request.postDataJSON().action==='backup')snapshot=structuredClone(catalog);
-    else catalog=structuredClone(snapshot);
+    const {action}=request.postDataJSON();
+    if(action==='preview')return route.fulfill({json:{changes:devices?['设备 移除 1']:JSON.stringify(snapshot)===JSON.stringify(catalog)?[]:['网站 修改 1']}});
+    if(devices){assert.equal(action,'restore');return route.fulfill({json:{services:[box],revision:'a'.repeat(64)}})}
+    if(action==='backup')snapshot=structuredClone(catalog);
+    else{assert.equal(action,'restore');catalog=structuredClone(snapshot)}
     return route.fulfill({json:{}})
    }
-   return route.fulfill({json:{revision:'history1',items:snapshot?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one'}]:[]}})
+   return route.fulfill({json:{revision:'history1',items:devices||snapshot&&kind==='bookmarks'?[{reason:devices?'daily':'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}})
   }
   if(u.pathname==='/api/bookmarks/checks'){
    if(method==='POST'){
@@ -182,9 +185,23 @@ async function checkSettings(browser){
   assert.equal(reads,prevReads);conflict=false;
   await page.locator('#filterBook').fill('');
   await page.locator('#menuBackups').click();
+  const backupPage=page.locator('#adminPanels > section#backupPage');
+  await backupPage.waitFor();
+  assert.equal(await page.locator('#menuBackups').getAttribute('aria-current'),'page');
+  assert.equal(await page.locator('#adminTitle').innerText(),'备份与恢复');
+  assert.equal(await page.locator('dialog:modal').count(),1);
+  assert.equal(await page.locator('#backupDialog,#backupClose,#showBackups').count(),0);
   await page.locator('#snapshotNow').click();
   await page.locator('#backupRows .versionRow').waitFor();
-  await page.locator('#backupClose').click();
+  assert.equal(await page.locator('#adminBody').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await page.locator('#backupRows .versionRow button').click();
+  await page.locator('.versionReview').filter({hasText:'与当前配置一致'}).waitFor();
+  assert.equal(await page.locator('#confirmRestore').count(),0);
+  await page.locator('#versionFilter').selectOption('daily');
+  assert.equal(await page.locator('#backupRows .versionRow').count(),0);
+  await page.locator('#historyKinds [data-kind=site]').click();
+  await page.locator('#backupMessage').filter({hasText:'暂无备份'}).waitFor();
+  await page.locator('#menuCatalog').click();
   await page.locator('#showChecks').click();
   await page.locator('#checkMessage').filter({hasText:'疑似失效 1 个'}).waitFor();
   await page.locator('#dailyChecks').check();
@@ -200,10 +217,13 @@ async function checkSettings(browser){
   assert.equal(catalog.items[1].visibility,'hidden');
   assert.equal(catalog.items[2].visibility,undefined);
   await page.locator('#menuBackups').click();
-  page.once('dialog',d=>d.accept());
-  await page.locator('#backupRows button').click();
+  const previewButton=page.locator('#backupRows .versionRow button');
+  await previewButton.click();await page.locator('.versionReview').filter({hasText:'网站 修改 1'}).waitFor();
+  await page.locator('.reviewActions:visible').getByText('取消').click();
+  assert.equal(catalog.items[1].visibility,'hidden');
+  await previewButton.click();await page.locator('#confirmRestore').click();
   await page.locator('#backupMessage').filter({hasText:'已恢复'}).waitFor();
-  assert.deepEqual(catalog,snapshot);await page.locator('#backupClose').click();
+  assert.deepEqual(catalog,snapshot);await page.locator('#menuCatalog').click();
   await page.locator('#closeSettings').click();
   assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
   await atSettings();await page.locator('#menuSite').click();
@@ -307,6 +327,14 @@ async function checkSettings(browser){
   await page.locator('#batchServiceStatus').filter({hasText:'新增 1 台 · 跳过重复 1 台'}).waitFor();
   await page.locator('#appendServices').click();
   assert.equal(await list.count(),3);assert.equal(config.length,2);
+  await page.locator('#menuBackups').click();
+  await page.locator('#keepDraft').click();assert.equal(await list.count(),3);
+  await page.locator('#menuBackups').click();await page.locator('#leaveDraft').click();
+  await backupPage.waitFor();
+  assert.equal(await page.locator('#historyKinds [aria-pressed=true]').getAttribute('data-kind'),'services');
+  await previewButton.click();await page.locator('#confirmRestore').click();
+  await page.locator('#message').filter({hasText:'已载入备份'}).waitFor();
+  assert.equal(await list.count(),1);assert.equal(config.length,2);
   await page.locator('#cancel').click();
   await page.locator('#catalogPage').waitFor();
   await page.locator('#menuServices').click();await page.locator('#editor').waitFor();

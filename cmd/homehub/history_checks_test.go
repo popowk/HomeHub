@@ -76,6 +76,18 @@ func TestHistorySections(t *testing.T) {
 		if len(rows) != 13 || changed == rev || navRequest(a, c, path, data, rev).Code != 409 {
 			t.Fatal(kind, "stale version", len(rows))
 		}
+		preview := strings.Replace(data, "restore", "preview", 1)
+		if navRequest(a, c, path, preview, rev).Code != 409 || navRequest(a, nil, path, preview, changed).Code != 401 {
+			t.Fatal("unguarded preview")
+		}
+		reply := navRequest(a, c, path, preview, changed)
+		var diff struct{ Changes []string }
+		if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &diff) != nil || len(diff.Changes) == 0 || strings.Contains(reply.Body.String(), "https://") || strings.Contains(reply.Body.String(), "PrivateBox") {
+			t.Fatal("invalid preview", kind, reply.Code)
+		}
+		if check, items := list(); check != changed || len(items) != len(rows) {
+			t.Fatal("preview wrote data", kind)
+		}
 		w := navRequest(a, c, path, data, changed)
 		if w.Code != 200 {
 			t.Fatal(kind, w.Code)
@@ -204,5 +216,24 @@ func TestIncidentRestartAndDeliveryOrdering(t *testing.T) {
 	outage(500)
 	if a.notifier.pendingCount() != 3 {
 		t.Fatal("new outage missing")
+	}
+}
+
+func TestBackupDifferencesAndVisibility(t *testing.T) {
+	a, _ := navFixture(t)
+	before := []byte(`{"groups":[{"name":"A","visibility":"signed"}],"items":[{"group":"A","title":"Secret","url":"https://secret.example.org"}]}`)
+	after := []byte(strings.Replace(string(before), `,"visibility":"signed"`, "", 1))
+	diff, e := a.previewSnapshot("bookmarks", before, after)
+	if e != nil || len(diff) != 2 || !strings.Contains(diff[1], "访客") || strings.Contains(strings.Join(diff, " "), "secret") {
+		t.Fatal(diff, e)
+	}
+	if diff, e = a.previewSnapshot("bookmarks", before, before); e != nil || len(diff) != 0 {
+		t.Fatal("identical backup")
+	}
+	if _, e = a.previewSnapshot("runtime", nil, []byte("{}")); e == nil {
+		t.Fatal("invalid configuration")
+	}
+	if v := itemChanges([]int{1, 2}, []int{2, 1}, func(i int) string { return fmt.Sprint(i) }); v != "顺序变更" {
+		t.Fatal(v)
 	}
 }

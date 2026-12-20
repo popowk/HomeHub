@@ -296,13 +296,56 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  #adminPanels>dialog{padding:12px}
  .catalog-actions{gap:6px}.catalog-actions button{flex:1 0 auto;padding:7px 5px;font-size:12px;white-space:nowrap}
 }
-#backupDialog{width:min(530px,94vw);max-height:85dvh;padding:20px}
-#backupDialog h2{font-size:18px;margin:0}
-#backupRows{max-height:46dvh;overflow:auto}
-.versionRow,.toolRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
-.versionRow{padding:9px 0;border-bottom:1px solid var(--line)}
-.versionRow time,#historyKind{flex:1}
-#historyNote,#backupMessage,#bulkCount,#checkMessage{color:var(--muted);font-size:12px}
+#backupPage{font-size:14px}
+.versionToolbar,.versionTools,.reviewActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.versionToolbar{justify-content:space-between;margin-bottom:16px}
+#historyKinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+#historyKinds button{background:transparent;border-color:transparent;color:var(--muted);font-size:13px;padding:7px 11px;min-height:34px}
+#historyKinds button:is(:hover,[aria-pressed=true]){color:var(--accent)}
+#historyKinds button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 4px #12284c15;font-weight:600}
+#settingsMenu :is(#snapshotNow,#confirmRestore){background:#365fd3;color:white;border-color:#365fd3}
+#backupPage button:disabled{opacity:.55;cursor:wait}
+#backupPage .versionList{padding:0 18px}
+.versionTools{padding:14px 0}
+#historyNote,#backupMessage,.versionSize{font-size:12px;color:var(--muted)}
+#versionFilter{margin-left:auto;font-size:13px;padding:6px 8px;width:auto}
+#backupMessage:not(:empty){padding:0 0 13px}
+#backupMessage[data-tone=success]{color:var(--good)}
+#backupMessage[data-tone=error]{color:var(--bad)}
+#backupMessage button{margin-left:8px;padding:3px 9px;min-height:28px}
+.versionRow{display:grid;grid-template-columns:minmax(152px,1.4fr) minmax(76px,1fr) minmax(60px,1fr) 82px;gap:10px;align-items:center;border-top:1px solid var(--line);padding:11px 0;font-size:13px;font-variant-numeric:tabular-nums}
+.versionRow .badge{justify-self:start}
+.versionRow .badge[data-reason=manual]{background:var(--soft);color:var(--accent)}
+.versionRow .badge[data-reason=daily]{color:var(--good)}
+.versionRow button{color:var(--accent);justify-self:end}
+.versionRow time{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.versionRow time span{color:var(--muted);font-size:12px}
+.versionReview,.deviceGuard{background:var(--soft);border-radius:9px;padding:14px;margin-bottom:12px;line-height:1.7;font-size:13px;overflow-wrap:anywhere}
+.versionReview p{margin:4px 0 10px;color:var(--muted)}
+.versionReview strong{display:block;margin-bottom:4px}
+.reviewActions{justify-content:flex-end;gap:8px}
+.reviewActions button,.deviceGuard button{padding:6px 11px;font-size:13px}
+@media(max-width:930px){
+ #historyKinds{flex:1 1 440px}
+ #historyKinds button{padding-inline:4px}
+ .versionToolbar{margin-bottom:10px}
+ #snapshotNow{margin-left:auto}
+ #historyNote{order:3;flex-basis:100%}
+}
+@media(max-width:610px){
+ #backupPage .versionList{padding:0 12px}
+ #historyKinds{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #historyKinds button{font-size:12px}
+ .versionRow{grid-template-columns:minmax(0,1fr) auto auto;gap:5px 9px}
+ .versionRow time{flex-direction:column;gap:2px;font-size:12px}
+ .versionSize{display:none}
+ .versionRow button{font-size:12px;padding-inline:8px}
+ #versionFilter{font-size:12px}
+ .versionTools{gap:6px;padding:10px 0}
+ .versionReview{padding:10px}
+}
+
+#bulkCount,#checkMessage{color:var(--muted);font-size:12px}
 #backupMessage:empty,#bulkNote:empty{display:none}
 .toolRow select,.toolRow button,.versionRow button{min-width:0;max-width:100%;font:inherit;padding:7px 10px;min-height:32px;border-radius:8px}
 .toolRow select{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
@@ -317,8 +360,8 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #removeSites,.linkState[data-state=missing]{color:var(--bad)}
 .linkState{display:inline-block;margin-right:6px;font-size:11px;color:var(--muted)}
 .linkState[data-state=ok]{color:var(--good)}
-#snapshotNow,#moveSites:not(:disabled),#showChecks[aria-expanded=true]{color:var(--accent)}
-@media(max-width:620px){#catalogPage .admin-tools{flex-wrap:wrap}#catalogPage #filterBook{flex-basis:100%}#undoSort{margin-left:auto}.versionRow time{font-size:12px}#backupDialog{padding:14px}.toolRow{font-size:12px}#bulkBar{position:static}}
+#moveSites:not(:disabled),#showChecks[aria-expanded=true]{color:var(--accent)}
+@media(max-width:620px){#catalogPage .admin-tools{flex-wrap:wrap}#catalogPage #filterBook{flex-basis:100%}#undoSort{margin-left:auto}.toolRow{font-size:12px}#bulkBar{position:static}}
 </style></head><body>
 <header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
@@ -465,8 +508,9 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
 <button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button id="save">保存</button>
 </div><p id="message" role="status"></p></div>
+<div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
-<details id="deviceBackup"><summary>导入、导出与备份</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="showBackups">历史备份</button><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<details id="deviceBackup"><summary>导入与导出</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="batchPanel" aria-labelledby="batchHeading">
 <div class="admin-head"><h2 id="batchHeading">批量添加设备</h2><button id="batchCancel" aria-label="关闭批量添加" type="button">×</button></div>
 <label>每行一个内网地址，可在前面加名称和空格<textarea id="batchServices" rows="5" maxlength="24576" spellcheck="false" autocomplete="off" placeholder="媒体服务 http://192.168.1.20:8096/&#10;https://192.168.1.1/" aria-describedby="batchServiceStatus"></textarea></label>
@@ -475,9 +519,28 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <p id="batchServiceStatus" role="status"></p>
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
-<dialog id="backupDialog" aria-labelledby="historyTitle"><div class="admin-head"><h2 id="historyTitle">备份与恢复</h2><button id="backupClose" type="button">关闭</button></div>
-<div class="toolRow"><select id="historyKind" aria-label="备份内容"><option value="bookmarks">网站与分类</option><option value="site">站点与布局</option><option value="services">设备清单</option><option value="runtime">运行与监控</option></select><button id="snapshotNow" type="button" disabled>立即备份</button></div>
-<p id="historyNote"></p><p id="backupMessage" role="status"></p><div id="backupRows"></div></dialog>
+<section id="backupPage" hidden>
+ <div class="versionToolbar">
+  <div id="historyKinds" role="group" aria-label="备份内容">
+   <button type="button" data-kind="bookmarks">网站与分类</button>
+   <button type="button" data-kind="site">站点与布局</button>
+   <button type="button" data-kind="services">设备清单</button>
+   <button type="button" data-kind="runtime">运行与监控</button>
+  </div>
+  <button id="snapshotNow" type="button" disabled>立即备份</button>
+ </div>
+ <div class="admin-block versionList">
+  <div class="versionTools">
+   <strong id="versionCount">历史版本</strong>
+   <span id="historyNote"></span>
+   <select id="versionFilter" aria-label="备份来源">
+    <option value="">全部来源</option><option value="daily">每日自动</option><option value="manual">手动备份</option><option value="change">修改前</option>
+   </select>
+  </div>
+  <div id="backupMessage" role="status"></div>
+  <div id="backupRows"></div>
+ </div>
+</section>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
@@ -659,21 +722,22 @@ function ensureFrame(s){
  const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
 }
-const adminViews={menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
+const adminViews={menuBackups:'backupPage',menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
 let currentPane=null;
 function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
  if(next===currentPane){$('adminBody').scrollTop=0;return}
  const prev=currentPane;currentPane=next;
  if(prev===$('securityPage')){resetEntry();$('passwordDetails').open=false}
- prev?.close();
+ if(prev===$('backupPage'))clearBackups();
+ if(prev instanceof HTMLDialogElement)prev.close();else if(prev)prev.hidden=true;
  clearPasswordFields();clearEntrySecrets();
  $('catalogPage').hidden=!!next;
  $('adminTitle').textContent=$(key).textContent;
  for(const b of document.querySelectorAll('.admin-rail .settings-menu button')){
   if(b.id===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
  }
- if(next){next.show();$(key).scrollIntoView({block:'nearest',inline:'nearest'})}
+ if(next){if(next instanceof HTMLDialogElement)next.show();else next.hidden=false;$(key).scrollIntoView({block:'nearest',inline:'nearest'})}
  $('adminBody').scrollTop=0
 }
 for(const [key,id] of Object.entries(adminViews)){
@@ -1146,81 +1210,148 @@ function editRows(expand=null){
  if(expand)return revealDevice(draft.indexOf(expand));
  $('filterDevices').value='';filterDevices()
 }
-$('menuServices').onclick=()=>{
+function openDeviceEditor(){
  if(currentPane===$('editor'))return;
+ $('deviceGuard').hidden=true;delete $('config').dataset.edited;
  draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]));
  draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
  $('message').textContent='';$('deviceBackup').open=false;editRows();adminPage('menuServices')
-};
+}
+$('menuServices').onclick=openDeviceEditor;
 $('addService').onclick=()=>{
  if(draft.length>=64)return;
  let i=1;while(draft.some(s=>s.id==='service-'+i))i++;
  const s={id:'service-'+i,name:'',url:'',mode:'auto'};draft.push(s);
  editRows(s).querySelector('[data-field=name]').focus()
 };
-$('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
-let backupView=0,backupRev='',savingSnapshot=false;
-const historyKind=$('historyKind'),historyMsg=$('backupMessage');
-function openBackups(kind){
- if(writing)return;
- historyKind.value=kind;
- historyKind.disabled=$('editor').open;
- $('backupDialog').showModal();refreshBackups()
+$('exportJson').onclick=()=>{delete $('config').dataset.edited;$('config').value=JSON.stringify(draft,null,2)};
+const historyMsg=$('backupMessage'),historyKinds=[...$('historyKinds').querySelectorAll('button')];
+const reasonLabels={daily:'每日自动',manual:'手动备份',change:'修改前'};
+let backupView=0,backupRev='',backupKind='bookmarks',backupItems=[],savingSnapshot=false;
+function clearBackups(){
+ backupView++;backupRev='';backupItems=[];$('backupRows').replaceChildren();historyMsg.replaceChildren()
 }
-$('showBackups').onclick=()=>openBackups('services');
-$('menuBackups').onclick=()=>openBackups($('editor').open?'services':$('sitePanel').open?'site':$('runtimeDialog').open?'runtime':'bookmarks');
-$('backupClose').onclick=()=>$('backupDialog').close();
-$('backupDialog').oncancel=e=>{if(savingSnapshot)e.preventDefault()};
-$('backupDialog').onclose=()=>{backupView++;$('backupRows').replaceChildren();backupRev=''};
-historyKind.onchange=()=>refreshBackups();
-async function refreshBackups(message=''){
- const view=++backupView,kind=historyKind.value,root=$('backupRows');
- root.replaceChildren();historyMsg.textContent='读取中…';backupRev='';$('snapshotNow').disabled=true;
- $('historyNote').textContent='每日 7 份 · 手动 5 份 · 修改前 '+(kind==='services'?5:15)+' 份';
- try{
-  const out=await fetchJSON('/api/history?kind='+kind);
-  if(view!==backupView)return;
-  backupRev=out.revision;
-  for(const item of out.items){
-   const row=adminNode('div','','versionRow');
-   const when=new Date(item.created).toLocaleString('zh-CN',{hour12:false});
-   const action=kind==='services'?'载入草稿':'恢复';
-   row.append(adminNode('span',({manual:'手动',daily:'每日',change:'修改前'})[item.reason],'badge'),adminNode('time',when),adminAction(action,()=>writeSnapshot(item.id,when)));
-   root.append(row)
+function backupStatus(text='',tone=''){
+ historyMsg.textContent=text;historyMsg.dataset.tone=tone
+}
+function selectHistory(kind){
+ backupKind=kind;
+ for(const btn of historyKinds)btn.setAttribute('aria-pressed',String(btn.dataset.kind===kind));
+ $('versionFilter').value='';$('adminBody').scrollTop=0;refreshBackups()
+}
+$('menuBackups').onclick=()=>{
+ if(writing||savingSnapshot||currentPane===$('backupPage'))return;
+ if($('editor').open){
+  if($('editor').inert)return;
+  const dirty=draft.some(s=>accountEdits.has(s))||JSON.stringify(draft)!==JSON.stringify([...draftBase.values()])||$('config').dataset.edited;
+  if(dirty){
+   $('deviceGuard').hidden=false;$('keepDraft').focus();$('deviceGuard').scrollIntoView({block:'nearest'});return
   }
-  historyMsg.textContent=message||(out.items.length?'':'暂无备份');
-  $('snapshotNow').disabled=false
- }catch{if(view===backupView)historyMsg.textContent='无法读取备份，请重新打开。'}
+ }
+ openBackupPage()
+};
+function openBackupPage(){
+ const kind=$('editor').open?'services':$('sitePanel').open?'site':$('runtimeDialog').open?'runtime':'bookmarks';
+ adminPage('menuBackups');selectHistory(kind)
 }
-async function writeSnapshot(id='',when=''){
- if(!backupRev||savingSnapshot)return;
- const kind=historyKind.value,label=historyKind.selectedOptions[0].textContent;
- if(id&&!confirm(kind==='services'?'将 '+when+' 的设备清单载入草稿？当前未保存的设备编辑会被替换，保存后生效。':'恢复 '+when+' 的「'+label+'」？将先备份现有配置。'+(kind==='bookmarks'?'网站和私密书签的可见范围也会恢复。':kind==='runtime'?'日志保留时间也会恢复。':'')))return;
- const panel=$('backupDialog');savingSnapshot=true;panel.inert=true;historyMsg.textContent='处理中…';
+$('config').oninput=()=>{$('config').dataset.edited='true'};
+$('keepDraft').onclick=()=>{$('deviceGuard').hidden=true;$('save').focus()};
+$('leaveDraft').onclick=()=>{if(!$('editor').inert)openBackupPage()};
+for(const btn of historyKinds)btn.onclick=()=>{if(!savingSnapshot&&backupKind!==btn.dataset.kind)selectHistory(btn.dataset.kind)};
+$('versionFilter').onchange=()=>{backupView++;backupStatus();renderVersions()};
+function versionTime(iso){
+ const date=new Date(iso);
+ return [date.toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}),date.toLocaleTimeString('zh-CN',{hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'})]
+}
+function renderVersions(){
+ const root=$('backupRows'),filter=$('versionFilter').value;
+ const rows=backupItems.filter(item=>!filter||item.reason===filter);
+ root.replaceChildren();$('versionCount').textContent='历史版本 · '+rows.length;
+ if(!rows.length){if(!historyMsg.textContent)backupStatus(filter?'暂无此类备份':'暂无备份');return}
+ for(const item of rows){
+  const row=adminNode('div','','versionRow'),[day,clock]=versionTime(item.created);
+  const time=adminNode('time',day);time.dateTime=item.created;time.append(adminNode('span',clock));
+  const reason=adminNode('span',reasonLabels[item.reason],'badge');reason.dataset.reason=item.reason;
+  const size=item.size<1024?item.size+' B':(item.size/1024).toFixed(1)+' KB';
+  const action=adminAction('查看差异',()=>previewVersion(item,row,action));
+  action.setAttribute('aria-expanded','false');action.setAttribute('aria-label','查看差异 '+day+' '+clock);
+  row.append(time,reason,adminNode('span',size,'versionSize'),action);root.append(row)
+ }
+}
+async function refreshBackups(message='',tone='success'){
+ clearBackups();
+ const view=backupView;
+ backupStatus('正在读取…');$('snapshotNow').disabled=$('versionFilter').disabled=true;
+ $('versionCount').textContent='历史版本';
+ $('historyNote').textContent='保留上限 · 每日 7 份 · 手动 5 份 · 修改前 '+(backupKind==='services'?5:15)+' 份';
  try{
-  const out=await fetchJSON('/api/history?kind='+kind,{method:'POST',headers:{'Content-Type':'application/json','If-Match':backupRev},body:JSON.stringify({action:id?'restore':'backup',id})});
-  if(!id){await refreshBackups('已备份当前配置');return}
-  if(kind==='services'){
-   if(servicesRevision!==out.revision){historyMsg.textContent='设备清单有变化，请刷新页面后重试。';return}
-   panel.close();if(!$('editor').open)$('menuServices').click();
+  const out=await fetchJSON('/api/history?kind='+backupKind);
+  if(view!==backupView)return;
+  backupItems=out.items;backupRev=out.revision;
+  backupStatus(message,tone);renderVersions();$('snapshotNow').disabled=$('versionFilter').disabled=false
+ }catch{
+  if(view!==backupView)return;
+  backupStatus('备份读取失败','error');historyMsg.append(adminAction('重试',()=>refreshBackups()))
+ }
+}
+function historyRequest(action,id=''){
+ return fetchJSON('/api/history?kind='+backupKind,{method:'POST',headers:{'Content-Type':'application/json','If-Match':backupRev},body:JSON.stringify({action,id})})
+}
+function closeReview(){
+ backupView++;
+ $('backupRows').querySelector('.versionReview')?.remove();
+ $('backupRows').querySelector('[aria-expanded=true]')?.setAttribute('aria-expanded','false')
+}
+async function previewVersion(item,row,button){
+ if(savingSnapshot||!backupRev)return;
+ const open=button.getAttribute('aria-expanded')==='true';
+ closeReview();backupStatus();
+ if(open)return;
+ const view=backupView,box=adminNode('div','正在比较…','versionReview');
+ button.setAttribute('aria-expanded','true');box.setAttribute('role','status');row.after(box);
+ try{
+  const {changes}=await historyRequest('preview',item.id);
+  if(view!==backupView)return;
+  const device=backupKind==='services';
+  const label=historyKinds.find(b=>b.dataset.kind===backupKind).textContent;
+  box.replaceChildren(adminNode('strong',label+' · '+versionTime(item.created).join(' ')));
+  if(!changes.length){box.append(adminNode('span','与当前配置一致，无需恢复。'));return}
+  for(const change of changes)box.append(adminNode('div',change));
+  box.append(adminNode('p',device?'载入设备管理，核对后保存才生效。':'确认后将先备份当前配置，再恢复所选版本。'));
+  const actions=adminNode('div','','reviewActions');
+  const apply=adminAction(device?'载入草稿':'确认恢复',()=>writeSnapshot(item.id));
+  apply.id='confirmRestore';
+  actions.append(adminAction('取消',()=>{closeReview();button.focus()}),apply);box.append(actions)
+ }catch(e){
+  if(view!==backupView)return;
+  if(e.status===409||e.status===404){await refreshBackups('备份或配置已变化，请重新核对。','error');return}
+  box.textContent=e.status===422?'备份无效或与当前证书设置不兼容。':'读取失败，请稍后重试。'
+ }finally{if(view===backupView)box.scrollIntoView({block:'nearest'})}
+}
+async function writeSnapshot(id=''){
+ if(!backupRev||savingSnapshot)return;
+ const kind=backupKind,label=historyKinds.find(b=>b.dataset.kind===kind).textContent;
+ savingSnapshot=true;$('settingsMenu').inert=true;closeReview();backupStatus('处理中…');
+ try{
+  const out=await historyRequest(id?'restore':'backup',id);
+  if(id&&kind==='services'){
+   if(servicesRevision!==out.revision){await load();if(servicesRevision!==out.revision){backupStatus('设备清单有变化，请重新打开设置。','error');return}}
+   openDeviceEditor();
    draft=out.services;draftRevision=out.revision;editRows();$('config').value=JSON.stringify(draft,null,2);
    $('message').textContent='已载入备份，核对后保存。';return
   }
-  if(kind==='bookmarks'){await readBooks();loadDirectLinks()}
-  if(kind==='site'){
-   applySite(await fetchJSON('/api/site-settings'));fitTabs();
-   if($('sitePanel').open){adminPage();$('menuSite').click()}
-  }
-  if(kind==='runtime'&&$('runtimeDialog').open){adminPage();$('menuRuntime').click()}
-  await refreshBackups('已恢复「'+label+'」')
+  if(id&&kind==='bookmarks'){await readBooks();loadDirectLinks()}
+  if(id&&kind==='site'){applySite(await fetchJSON('/api/site-settings'));fitTabs()}
+  $('versionFilter').value='';$('adminBody').scrollTop=0;
+  await refreshBackups(id?'已恢复「'+label+'」':'已备份「'+label+'」')
  }catch(e){
-  if(e.status===409)await refreshBackups('其他页面已更新配置，请重新核对。');
-  else historyMsg.textContent=e.status===422?'备份无效或与当前证书设置不兼容。':'操作未确认，请重新检查配置和备份。'
- }finally{savingSnapshot=false;panel.inert=false}
+  $('adminBody').scrollTop=0;
+  if(e.status===409||e.status===404)await refreshBackups('配置或备份已更新，请重新核对。','error');
+  else backupStatus(e.status===422?'备份无效或与当前证书设置不兼容。':'操作未确认，请重新检查配置和备份。','error')
+ }finally{savingSnapshot=false;$('settingsMenu').inert=false}
 }
 $('snapshotNow').onclick=()=>writeSnapshot();
-
-$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
+$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));delete $('config').dataset.edited;editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{
  const b=$('save'),msg=$('message');
@@ -1697,7 +1828,11 @@ $('externalEntrySave').onclick=async()=>{
 };
 $('openSettings').onclick=openSettings;
 $('closeSettings').onclick=()=>$('settingsMenu').close();
-$('settingsMenu').oncancel=e=>{if(passwordSaving)e.preventDefault()};
+$('settingsMenu').oncancel=e=>{
+ if(passwordSaving||savingSnapshot){e.preventDefault();return}
+ const review=$('backupRows').querySelector('[aria-expanded=true]');
+ if(review){e.preventDefault();closeReview();review.focus()}
+};
 for(const id of ['nextPassword','confirmPassword'])$(id).oninput=()=>{$('confirmPassword').setCustomValidity('');$('passwordMessage').textContent=''};
 $('passwordForm').onsubmit=async e=>{
  e.preventDefault();const form=$('passwordForm'),button=$('changePassword'),msg=$('passwordMessage');
