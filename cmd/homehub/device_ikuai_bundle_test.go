@@ -117,6 +117,9 @@ func TestIKuaiDashboardPreloadsAndCallsStayMounted(t *testing.T) {
 						t.Fatalf("unmounted %s", edit.before)
 					}
 				}
+				if path == ikuaiWorkspacePath && !strings.Contains(out, "${window.location.host}/p/ikuai/Action/rtcollect/websocket") {
+					t.Fatal("missing realtime socket")
+				}
 				if strings.Count(out, `"/p/ikuai/Action/call"`) != asset.edits[0].count || !strings.Contains(out, `other("/Action/callback")`) {
 					t.Fatalf("wrong rewrite for %s", path)
 				}

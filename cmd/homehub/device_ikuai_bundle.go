@@ -38,7 +38,11 @@ func ikuaiDashboardAsset(path string) (workspaceAsset, bool) {
 	default:
 		return workspaceAsset{}, false
 	}
-	return workspaceAsset{path, digest, "js", mountedPathEdits("/p/ikuai", paths...)}, true
+	edits := mountedPathEdits("/p/ikuai", paths...)
+	if path == ikuaiWorkspacePath {
+		edits = append(edits, workspaceAssetEdit{"${window.location.host}/Action/rtcollect/websocket", "${window.location.host}/p/ikuai/Action/rtcollect/websocket", 1})
+	}
+	return workspaceAsset{path, digest, "js", edits}, true
 }
 
 func (a *App) adaptVerifiedIKuaiBundle(resp *http.Response, r *http.Request, s Service, base string) error {
