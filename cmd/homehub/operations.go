@@ -74,6 +74,7 @@ func (a *App) monitorRound(ctx context.Context){
  }
  func(){defer close(jobs);for _,s:=range ss{select{case jobs<-s:case <-ctx.Done():return}}}()
  wg.Wait()
+ if ctx.Err()!=nil{return}
  a.monitorMu.Lock();if gen!=a.monitorGeneration{a.monitorMu.Unlock();return};old:=a.monitor
  summarizeTCPPaths(next,old,sources)
  a.monitor=next;a.monitorMu.Unlock()

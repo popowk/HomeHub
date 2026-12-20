@@ -78,6 +78,7 @@ func (n *Notifier) enqueueDurable(v Notice)bool{
 }
 func (n *Notifier) drain(client *http.Client){
  n.spoolMu.Lock();paths:=n.spoolFiles();n.spoolMu.Unlock()
+ blocked:=map[string]bool{}
  for _,p:=range paths{
   select{case <-n.stop:return;default:}
   v,e:=readNotice(p);now:=time.Now()
@@ -85,7 +86,8 @@ func (n *Notifier) drain(client *http.Client){
    n.spoolMu.Lock();_=os.Remove(p);n.spoolMu.Unlock()
    n.mu.Lock();n.dropped++;n.mu.Unlock();continue
   }
-  if v.Next>now.Unix(){continue}
+  if blocked[v.Notice.Service]{continue}
+  if v.Next>now.Unix(){blocked[v.Notice.Service]=true;continue}
   ok,status,retry:=n.deliver(client,v.Notice)
   v.Attempts++
   detail:="failed"
@@ -93,6 +95,7 @@ func (n *Notifier) drain(client *http.Client){
   if ok||!retry||v.Attempts>=8{
    if e=os.Remove(p);e!=nil&&!os.IsNotExist(e){detail="spool_remove_failed"}
   }else{
+   blocked[v.Notice.Service]=true
    delay:=time.Duration(15*(1<<uint(v.Attempts-1)))*time.Second
    if delay>30*time.Minute{delay=30*time.Minute}
    v.Next=time.Now().Add(delay).Unix()

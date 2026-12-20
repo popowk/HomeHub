@@ -46,6 +46,7 @@ type Service struct {
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
+ checks bookmarkChecks
  bookMu,fillMu sync.Mutex
  ddns ddnsSession
  mu sync.RWMutex
@@ -329,6 +330,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/layout":a.layoutAPI(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)
+ case "/api/history":a.historyAPI(w,r)
+ case "/api/bookmarks/checks":a.checksAPI(w,r)
  case "/api/bookmarks/order":a.orderBookmarks(w,r)
  case "/api/bookmarks":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
@@ -462,6 +465,8 @@ func main(){
  a.notifier=newNotifier(a)
  a.metrics=newDeviceMetrics(a)
  go a.diagnosticRetentionLoop()
+ go a.historyLoop()
+ go a.checksLoop()
  go a.monitorLoop()
  go a.startNativeHTTPS()
  log.Printf("HomeHub %s listening on %s",version,srv.Addr)
