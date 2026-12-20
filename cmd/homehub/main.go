@@ -43,6 +43,7 @@ type Service struct {
 }
 type App struct {
  bookMu,fillMu sync.Mutex
+ ddns ddnsSession
  mu sync.RWMutex
  services []Service
  monitorMu sync.RWMutex
@@ -340,7 +341,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

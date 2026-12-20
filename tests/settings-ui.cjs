@@ -9,6 +9,8 @@ async function checkSettings(browser){
  const page=await ctx.newPage();page.setDefaultTimeout(5000);
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
+ const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
+ let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
   const request=route.request(),u=new URL(request.url()),method=request.method();
@@ -33,7 +35,9 @@ async function checkSettings(browser){
    return route.fulfill({json:runtime});
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
-  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
+  if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
+  if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
+  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
    '/api/resources':{},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});
@@ -124,7 +128,27 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#catalogPage').isVisible(),false);
   await page.locator('#menuServices').click();await page.locator('#editor').waitFor();
   await page.locator('#dnsView iframe').waitFor({state:'detached'});
-  await page.locator('#manageLogins').click();await page.locator('#loginEditor').waitFor();
+  assert.equal(await page.locator('#manageLogins,#loginEditor').count(),0);
+  const panel=page.locator('.account:visible');
+  assert.equal(await panel.count(),1);
+  await panel.locator('summary').click();
+  assert.equal(await panel.locator('small').innerText(),'已保存');
+  await panel.getByLabel('设备账号').fill('sample-user');
+  await page.locator('#save').click();
+  assert.equal(accounts.length,0);
+  await panel.getByLabel('设备密码').fill('only-for-fixture');
+  await page.locator('#serviceRows').getByText('↓ 下移').first().click();
+  assert.equal(await panel.getByLabel('设备密码').inputValue(),'only-for-fixture');
+  await page.locator('#editor details').last().locator('summary').click();
+  await page.locator('#exportJson').click();
+  assert.doesNotMatch(await page.locator('#config').inputValue(),/only-for-fixture|sample-user/);
+  await page.locator('#save').click();await page.locator('#editor').waitFor({state:'hidden'});
+  assert.doesNotMatch(JSON.stringify(config),/only-for-fixture|sample-user/);
+  assert.deepEqual(accounts,[{id:box.id,url:box.url,mode:'adapt',user:'sample-user',password:'only-for-fixture',remove:false}]);
+  await page.locator('#menuServices').click();await panel.locator('summary').click();
+  assert.equal(await panel.getByLabel('设备密码').inputValue(),'');
+  await panel.getByRole('button',{name:'清除已保存的账号'}).click();
+  await page.locator('#cancel').click();assert.equal(accounts.length,1);
   await page.locator('#menuCatalog').click();await page.locator('#catalogPage').waitFor();
   await page.locator('#closeSettings').click();
   // Success returns to a clean login URL, never to an upstream device.
