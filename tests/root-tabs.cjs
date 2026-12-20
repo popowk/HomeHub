@@ -22,6 +22,7 @@ module.exports=async function rootTabs(browser){
     const device=services.find(d=>device_routes[d.id]===tag);
     if(!device){errors.push('unknown device');return route.abort()}
     if(u.searchParams.has('__hh_bridge'))return route.fulfill({contentType:'application/javascript',body:bridge});
+    if(u.pathname==='/synoscgi.sock/socket.io/')return route.fulfill({json:{tag,transport:u.searchParams.get('transport')}});
     if(u.pathname==='/api/config')return route.fulfill({json:{tag,method:req.method(),auth:req.headers()['x-homehub-application-auth']}});
     if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:
      '<head><script src="/?__hh_bridge=1&amp;hh='+tag+'" data-device="'+tag+'" data-cookie="hhp_'+tag+'__" data-origin="'+new URL(device.url).origin+'"></script></head><body><strong>'+device.id+'</strong></body>'});
@@ -57,8 +58,32 @@ module.exports=async function rootTabs(browser){
      });
      return [location.pathname,new URL(location.href).searchParams.get('hh'),localStorage.shared,sessionStorage.shared,document.cookie,await resp.json(),wsTag]
     },{id:device.id,round});
+    if(device.id==='nas'){
+     const probe=await strong.evaluate(async el=>{
+      const r=await fetch(location.origin+'//synoscgi.sock/socket.io/?transport=polling');
+      return r.json()
+     });
+     assert.deepEqual(probe,{tag,transport:'polling'})
+    }
     assert.deepEqual(result,['/lovelace',tag,device.id,device.id,'shared='+device.id,{tag,method:'POST',auth:tag+' Bearer fake'},tag]);
    }))
+  }
+  // Exercise desktop and preview assumptions within actual nested frames.
+  for(const id of ['qbit','peerbanhelper']){
+   const tag=id+'.'+'C'.repeat(22);
+   device_routes[id]=tag;
+   services.push({id,name:id,url:'http://192.168.2.5/',mode:'auto'});
+   const p=await ctx.newPage();p.setDefaultTimeout(6500);
+   await p.goto(origin+'/?device='+id);
+   const strong=p.frameLocator('#workspace iframe').locator('strong');
+   const outcome=await strong.evaluate((el,id)=>{
+    if(id==='qbit')return parent===window&&top!==window;
+    const f=document.createElement('iframe');
+    f.setAttribute('sandbox','');
+    f.srcdoc='<link rel="stylesheet" href="/style/github-markdown-css.css">';
+    return f.hasAttribute('sandbox')&&!f.sandbox.length&&f.srcdoc.includes('github-markdown-css.css?hh=peerbanhelper.')
+   },id);
+   assert.equal(outcome,true,id)
   }
   assert.deepEqual(errors,[]);
   assert.equal(sockets.length,4);
