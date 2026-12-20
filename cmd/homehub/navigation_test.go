@@ -65,7 +65,8 @@ func TestPublicBookmarks(t *testing.T) {
 			t.Errorf("unexpected guest markup: %s", bad)
 		}
 	}
-	items, rev, e := a.bookmarks()
+	catalog, rev, e := a.bookmarks()
+	items := catalog.Items
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -200,5 +201,68 @@ func TestDeviceLoginBoundary(t *testing.T) {
 	}
 	if w := navRequest(a, c, "/device-fill", "id=box", ""); w.Code != 404 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestCatalogAudienceCacheAndDirectLinks(t *testing.T) {
+	a, c := navFixture(t)
+	_, rev, _ := a.bookmarks()
+	payload := `{"groups":[{"name":"首页"},{"name":"登录区","visibility":"signed"},{"name":"隐藏区","visibility":"hidden"},{"name":"局域网","hub":true,"visibility":"signed"}],"items":[
+ {"title":"访客链接","group":"首页","url":"https://guest.example.org/","visibility":"guest"},
+ {"title":"私密链接","group":"登录区","url":"https://signed.example.org/"},
+ {"title":"不可见链接","group":"隐藏区","url":"https://secret.example.org/"},
+ {"title":"仅后台","group":"首页","url":"https://off.example.org/","visibility":"hidden"},
+ {"title":"直连内容","group":"局域网","url":"http://192.168.2.4:8123/dashboard?a=1#room"}]}`
+	if w := navRequest(a, c, "/api/bookmarks", payload, rev); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	guest := navRequest(a, nil, "/", "", "").Body.String()
+	signed := navRequest(a, c, "/", "", "").Body.String()
+	if !strings.Contains(guest, "访客链接") || strings.Contains(guest, "登录区") || strings.Contains(guest, "signed.example") || strings.Contains(signed, "访客链接") || !strings.Contains(signed, "私密链接") {
+		t.Fatal("audience filter")
+	}
+	for _, term := range []string{"隐藏区", "不可见链接", "仅后台", "直连内容", "192.168.2.4", "secret.example.org"} {
+		if strings.Contains(guest+signed, term) {
+			t.Fatalf("unexpected term %s", term)
+		}
+	}
+	if navRequest(a, nil, "/api/direct-links", "", "").Code != 401 || !strings.Contains(navRequest(a, c, "/api/direct-links", "", "").Body.String(), "直连内容") {
+		t.Fatal("direct links")
+	}
+	catalog, rev, err := a.bookmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon := catalog.Items[1].IconKey()
+	dir := a.dataPath("site-icons")
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	data := []byte("\x89PNG\r\n\x1a\nfixture")
+	if e := writePrivate(filepath.Join(dir, icon), data); e != nil {
+		t.Fatal(e)
+	}
+	if w := navRequest(a, nil, "/site-icon/"+icon, "", ""); w.Code != 404 {
+		t.Fatal("private icon leaked")
+	}
+	if w := navRequest(a, c, "/site-icon/"+icon, "", ""); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
+		t.Fatal("no cache hit", w.Code)
+	}
+	if imageType([]byte("<svg onload='alert(1)'/>")) != "" {
+		t.Fatal("active image accepted")
+	}
+	for _, bad := range []string{strings.Replace(payload, `"hub":true`, `"hub":false`, 1), strings.Replace(payload, `"hub":true,"visibility":"signed"`, `"hub":true`, 1), strings.Replace(payload, "https://guest.example.org/", "javascript:alert(1)", 1), strings.Replace(payload, "signed", "unknown", 1)} {
+		if w := navRequest(a, c, "/api/bookmarks", bad, rev); w.Code != 400 {
+			t.Fatal("unexpected save", w.Code)
+		}
+	}
+	if w := navRequest(a, c, "/api/bookmarks", "[]", rev); w.Code != 409 {
+		t.Fatal("legacy editor erased protected settings")
+	}
+	if w := navRequest(a, c, "/api/bookmarks", `{"groups":[],"items":[]}`, rev); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if _, e := os.Stat(filepath.Join(dir, icon)); !os.IsNotExist(e) {
+		t.Fatal("stale icon retained")
 	}
 }

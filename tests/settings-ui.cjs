@@ -29,7 +29,7 @@ async function checkSettings(browser){
    return route.fulfill({json:runtime});
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
-  const responses={'/api/config':{version:'fixture',services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
+  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',services:[],adaptive_proxy_status:'unknown'},'/api/status':[],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
    '/api/resources':{},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({json:responses[u.pathname]});

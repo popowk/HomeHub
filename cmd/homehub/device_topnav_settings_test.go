@@ -129,7 +129,7 @@ func TestTopNavConfigAppliesToAuthenticatedPagesAndPersists(t *testing.T) {
 	}
 }
 
-func TestTopNavBoundIncludesInheritedDevicesAndRejectsStaleResponse(t *testing.T) {
+func TestTopNavIncludesNinthInheritedDeviceAndRejectsStaleResponse(t *testing.T) {
 	a := &App{file: filepath.Join(t.TempDir(), "services.json"), origin: "https://hub.test", secure: true}
 	r := httptest.NewRequest("GET", "https://hub.test/p/d0/", nil)
 	r.Header.Set("Sec-Fetch-Dest", "document")
@@ -138,7 +138,7 @@ func TestTopNavBoundIncludesInheritedDevicesAndRejectsStaleResponse(t *testing.T
 	for i := 0; i < 9; i++ {
 		services = append(services, Service{ID: fmt.Sprintf("d%d", i), Name: "Fixture", URL: "http://192.168.1.1", Mode: adaptiveMode, TopNav: "on"})
 	}
-	if err := a.save(services); err != errTopNavLimit {
+	if err := a.save(services); err != nil {
 		t.Fatal(err)
 	}
 	services[8].TopNav = ""
@@ -154,10 +154,10 @@ func TestTopNavBoundIncludesInheritedDevicesAndRejectsStaleResponse(t *testing.T
 		t.Fatal("stale navigation shown")
 	}
 	a.deviceTopNav = map[string]bool{"d8": true}
-	if a.buildDeviceTopNav(r, services[0]) != nil || a.deviceTopNavStyleAvailable(r) {
-		t.Fatal("combined overflow allowed")
+	if n := a.buildDeviceTopNav(r, services[0]); n == nil || strings.Count(n.markup, "/p/d") != 9 || !a.deviceTopNavStyleAvailable(r) {
+		t.Fatal("missing ninth link")
 	}
-	if err := a.save(services); err != errTopNavLimit {
+	if err := a.save(services); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -97,15 +97,13 @@ type App struct {
  reset time.Time
 }
 func validate(ss []Service) error {
- if len(ss)>64 {return errors.New("too many services")}
+ if len(ss)>maxServices {return errors.New("too many services")}
  seen:=map[string]bool{}
- navCount:=0
  for _,s:=range ss {
   if !idRE.MatchString(s.ID)||seen[s.ID]||len(s.Name)==0||len(s.Name)>120||len(s.Group)>60 {return errors.New("invalid or duplicate service ID/name")}
   seen[s.ID]=true
   if !validDevicePin(s){return errors.New("设备证书指纹或绑定目标无效")}
   if s.TopNav!=""&&((s.Mode!=adaptiveMode&&s.Mode!="auto")||(s.TopNav!="on"&&s.TopNav!="off")){return errors.New("顶部导航仅支持网页代理或自动模式的开启或关闭选项")}
-  if s.TopNav=="on"{navCount++;if navCount>maxDeviceTopNav{return errTopNavLimit}}
   u,e:=url.Parse(s.URL)
   if e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||(u.Scheme!="http"&&u.Scheme!="https"){return errors.New("use an http/https private IP URL without credentials/query/fragment")}
   ip,e:=netip.ParseAddr(u.Hostname())
@@ -125,7 +123,6 @@ func (a *App) save(ss []Service) error {
 }
 func (a *App) saveLocked(ss []Service) error {
  if err:=validate(ss);err!=nil{return err}
- if !a.withinTopNavLimit(ss){return errTopNavLimit}
  b,e:=json.MarshalIndent(ss,"","  ");if e!=nil{return e}
  f,e:=os.CreateTemp(filepath.Dir(a.file),".config-");if e!=nil{return e}
  defer os.Remove(f.Name())
@@ -264,6 +261,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  reason:=a.cookieFailure(r)
  if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,reason=="");return}
+ if strings.HasPrefix(r.URL.Path,"/site-icon/"){a.serveBookmarkIcon(w,r,reason=="");return}
  if reason!=""{
   if reason!="cookie_missing"{a.authDiagnostic("cookie_rejected",reason,401)}
   if r.URL.Path=="/hub"&&r.Method=="GET"{http.Redirect(w,r,"/login",303)}else{http.Error(w,"登录已失效，请重新登录。",401)}
@@ -276,6 +274,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  switch r.URL.Path {
+ case "/api/direct-links":
+  c,_,err:=a.bookmarks();if err!=nil{http.Error(w,"书签读取失败",500);return}
+  w.Header().Set("Content-Type","application/json");json.NewEncoder(w).Encode(c.sections(true,true))
  case "/api/bookmarks":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
  case "/api/device-login":a.deviceLoginSettings(w,r)

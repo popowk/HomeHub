@@ -32,9 +32,12 @@ var navigationHTML string
 var navigationPage = template.Must(template.New("navigation").Parse(navigationHTML))
 
 type bookmark struct {
-	Group string `json:"group"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	Visibility  string `json:"visibility,omitempty"`
+	Keywords    string `json:"keywords,omitempty"`
+	Description string `json:"description,omitempty"`
+	Group       string `json:"group"`
+	Title       string `json:"title"`
+	URL         string `json:"url"`
 }
 
 type bookmarkSection struct {
@@ -92,56 +95,114 @@ func publicLink(raw string) bool {
 	return strings.IndexFunc(last, unicode.IsLetter) >= 0 && !strings.HasPrefix(last, "0x")
 }
 
-func parseBookmarks(r io.Reader) ([]bookmark, error) {
-	var items []bookmark
+type bookmarkGroup struct {
+	Name       string `json:"name"`
+	Visibility string `json:"visibility,omitempty"`
+	Hub        bool   `json:"hub,omitempty"`
+}
+type bookmarkCatalog struct {
+	Items  []bookmark      `json:"items"`
+	Groups []bookmarkGroup `json:"groups"`
+}
+
+func validAudience(s string) bool { return s == "" || s == "signed" || s == "guest" || s == "hidden" }
+func visibleTo(s string, signed bool) bool {
+	return s == "" || s == "signed" && signed || s == "guest" && !signed
+}
+
+func validDirect(raw string) bool {
+	u, e := url.Parse(raw)
+	if e != nil || u.User != nil || len(raw) > 4096 || strings.ContainsAny(raw, "\\ \t\r\n") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.Scheme != "https" && u.Scheme != "http" {
+		return false
+	}
+	return true
+}
+func parseCatalog(raw []byte) (bookmarkCatalog, error) {
+	var c bookmarkCatalog
 	bad := errors.New("invalid bookmarks")
-	if !decodeSettings(r, &items) || items == nil || len(items) > 1500 {
-		return nil, bad
+	if len(raw) > 2<<20 {
+		return c, bad
+	}
+	raw = bytes.TrimSpace(raw)
+	// Read the original flat array without modifying the user's file.
+	if bytes.HasPrefix(raw, []byte("[")) {
+		if !decodeSettings(bytes.NewReader(raw), &c.Items) {
+			return c, bad
+		}
+		c.Groups = []bookmarkGroup{}
+		found := map[string]bool{}
+		for i := range c.Items {
+			b := &c.Items[i]
+			b.Group = strings.TrimSpace(b.Group)
+			if !found[b.Group] {
+				found[b.Group] = true
+				c.Groups = append(c.Groups, bookmarkGroup{Name: b.Group})
+			}
+		}
+	} else if !decodeSettings(bytes.NewReader(raw), &c) {
+		return c, bad
+	}
+	if c.Items == nil || c.Groups == nil || len(c.Items) > 1500 || len(c.Groups) > 256 {
+		return c, bad
+	}
+	groups := map[string]bookmarkGroup{}
+	for i := range c.Groups {
+		g := &c.Groups[i]
+		g.Name = strings.TrimSpace(g.Name)
+		if _, ok := groups[g.Name]; ok || g.Name == "" || len(g.Name) > 128 || !validAudience(g.Visibility) || strings.IndexFunc(g.Name, unicode.IsControl) >= 0 || g.Hub && g.Visibility != "signed" && g.Visibility != "hidden" {
+			return c, bad
+		}
+		groups[g.Name] = *g
 	}
 	seen := map[string]bool{}
-	for i := range items {
-		b := &items[i]
+	for i := range c.Items {
+		b := &c.Items[i]
 		b.Title = strings.TrimSpace(b.Title)
 		b.Group = strings.TrimSpace(b.Group)
-		if b.Group == "" || b.Title == "" || len(b.Title) > 1024 || len(b.Group) > 128 || strings.IndexFunc(b.Title+b.Group, unicode.IsControl) >= 0 || !publicLink(b.URL) || seen[b.URL] {
-			return nil, bad
+		g, ok := groups[b.Group]
+		if !ok || b.Title == "" || len(b.Title) > 1024 || len(b.Description) > 1024 || len(b.Keywords) > 512 || strings.IndexFunc(b.Title+b.Description+b.Keywords, unicode.IsControl) >= 0 || !validAudience(b.Visibility) || !validDirect(b.URL) || !g.Hub && !publicLink(b.URL) || seen[b.URL] {
+			return c, bad
 		}
 		seen[b.URL] = true
 	}
-	return items, nil
+	return c, nil
 }
-
-func (a *App) bookmarks() ([]bookmark, string, error) {
+func (a *App) bookmarks() (bookmarkCatalog, string, error) {
 	raw, e := os.ReadFile(a.dataPath("bookmarks.json"))
 	if os.IsNotExist(e) {
 		raw = initialBookmarks
 	} else if e != nil {
-		return nil, "", e
+		return bookmarkCatalog{}, "", e
 	}
 	digest := sha256.Sum256(raw)
-	items, e := parseBookmarks(bytes.NewReader(raw))
-	return items, hex.EncodeToString(digest[:]), e
+	c, e := parseCatalog(raw)
+	return c, hex.EncodeToString(digest[:]), e
+}
+func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
+	var result []bookmarkSection
+	items := map[string][]bookmark{}
+	for _, b := range c.Items {
+		if visibleTo(b.Visibility, signed) {
+			items[b.Group] = append(items[b.Group], b)
+		}
+	}
+	for _, g := range c.Groups {
+		if g.Hub == hub && (!hub || signed) && visibleTo(g.Visibility, signed) && len(items[g.Name]) > 0 {
+			result = append(result, bookmarkSection{Name: g.Name, Items: items[g.Name]})
+		}
+	}
+	return result
 }
 
 func (a *App) navigation(w http.ResponseWriter, signed bool) {
-	items, _, err := a.bookmarks()
+	c, _, err := a.bookmarks()
 	if err != nil {
 		http.Error(w, "书签配置读取失败，请检查 bookmarks.json", 500)
 		return
 	}
-	var groups []bookmarkSection
-	byName := map[string]int{}
-	for _, b := range items {
-		i, ok := byName[b.Group]
-		if !ok {
-			i = len(groups)
-			byName[b.Group] = i
-			groups = append(groups, bookmarkSection{Name: b.Group})
-		}
-		groups[i].Items = append(groups[i].Items, b)
-	}
+	groups := c.sections(signed, false)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://t0.gstatic.cn; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	_ = navigationPage.Execute(w, struct {
@@ -161,13 +222,32 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method {
 	case "GET":
-		json.NewEncoder(w).Encode(map[string]any{"items": items, "revision": rev})
+		json.NewEncoder(w).Encode(map[string]any{"items": items.Items, "groups": items.Groups, "revision": rev})
 	case "POST":
 		if r.Header.Get("If-Match") != rev {
 			http.Error(w, "书签已更新，请重新打开设置", 409)
 			return
 		}
-		updated, e := parseBookmarks(http.MaxBytesReader(w, r.Body, 2<<20))
+		input, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+		if e != nil {
+			http.Error(w, "书签过多", 413)
+			return
+		}
+		if bytes.HasPrefix(bytes.TrimSpace(input), []byte("[")) {
+			for _, g := range items.Groups {
+				if g.Visibility != "" || g.Hub {
+					http.Error(w, "请刷新管理页", 409)
+					return
+				}
+			}
+			for _, b := range items.Items {
+				if b.Visibility != "" {
+					http.Error(w, "请刷新管理页", 409)
+					return
+				}
+			}
+		}
+		updated, e := parseCatalog(input)
 		if e != nil {
 			http.Error(w, "请检查分类、标题和网址，避免重复或内网地址", 400)
 			return
@@ -181,6 +261,7 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "书签保存失败", 500)
 			return
 		}
+		a.pruneBookmarkIcons(updated)
 		io.WriteString(w, "{}")
 	default:
 		http.Error(w, "Method not allowed", 405)
