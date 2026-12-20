@@ -135,7 +135,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="admin-tools"><input type="search" aria-label="筛选书签" id="filterBook" placeholder="查找网站、域名或分类"><span id="bookCount"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
-<h3 id="securityTitle">账户与安全</h3>
+</div><dialog id="securityPage">
  <details id="passwordDetails" class="settings-section">
   <summary>修改登录密码</summary>
   <p id="passwordAvailability" role="status"></p>
@@ -167,7 +167,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
   </details>
   <div class="settings-actions"><button id="logoutAll" type="button">注销所有会话</button></div>
  </details>
-</div></div></div></div></dialog>
+</dialog></div></div></div></dialog>
 <dialog id="devicePinDialog">
  <h2 id="pinHeading">恢复默认验证</h2><p id="pinDevice"></p><p id="pinHelp"></p>
  <p><label>HomeHub 管理密码<input id="pinPassword" type="password" autocomplete="off"></label>
@@ -359,12 +359,13 @@ function ensureFrame(s){
  const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
 }
-const adminViews={menuServices:'editor',manageLogins:'loginEditor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',openLogs:'logsDialog',diagnostics:'diag'};
+const adminViews={menuSecurity:'securityPage',menuServices:'editor',manageLogins:'loginEditor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',openLogs:'logsDialog',diagnostics:'diag'};
 let currentPane=null;
 function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
- if(next===currentPane)return;
+ if(next===currentPane){$('adminBody').scrollTop=0;return}
  const prev=currentPane;currentPane=next;
+ if(prev===$('securityPage')){resetEntry();$('advancedSettings').open=false;$('passwordDetails').open=false}
  prev?.close();
  clearPasswordFields();clearEntrySecrets();
  $('catalogPage').hidden=!!next;
@@ -381,9 +382,7 @@ for(const [key,id] of Object.entries(adminViews)){
  view.addEventListener('close',()=>{if(view===currentPane&&!view.open)adminPage()})
 }
 $('menuCatalog').onclick=()=>adminPage();
-$('menuSecurity').onclick=()=>{
- adminPage();$('securityTitle').scrollIntoView({block:'start'});$('passwordDetails').querySelector('summary').focus({preventScroll:true})
-};
+$('menuSecurity').onclick=()=>adminPage('menuSecurity');
 $('dnsView').addEventListener('close',()=>{if(!$('dnsView').open)$('dnsView').replaceChildren()});
 $('ddnsPanel').onclick=()=>{
  if($('ddnsPanel').hidden||currentPane===$('dnsView'))return;
@@ -398,7 +397,7 @@ $('ddnsPanel').onclick=()=>{
   }
   status.hidden=true;
   const style=doc.createElement('style');
-  style.textContent='body{margin:0;background:#fff;color:#25344c;font:14px/1.55 system-ui,sans-serif}body .container{max-width:100%;padding-inline:18px}body :is(.card,.form-control,.btn,.form-select){border-radius:8px}body .btn-primary{background:#365fd3;border-color:#365fd3}body .card{border:1px solid #dde5ef;box-shadow:none}@media(prefers-color-scheme:dark){html{color-scheme:dark}body{background:#192231;color:#e9eff8}body :is(.card,.form-control,.form-select,.modal-content,.list-group-item){background:#202d41;color:#e9eff8;border-color:#354156}}';
+  style.textContent='body{margin:0;background:#fff;color:#25344c;font:14px/1.55 system-ui,sans-serif}body .container{max-width:100%;padding-inline:18px;box-sizing:border-box}body :is(.card,.form-control,.btn,.form-select){border-radius:8px}body .btn-primary{background:#365fd3;border-color:#365fd3}body .card{border:1px solid #dde5ef;box-shadow:none}@media(prefers-color-scheme:dark){html{color-scheme:dark}body{background:#192231;color:#e9eff8}body :is(.card,.form-control,.form-select,.modal-content,.list-group-item){background:#202d41;color:#e9eff8;border-color:#354156}}';
   doc.head.append(style)
  };
  frame.src='/ddns/';$('dnsView').replaceChildren(status,frame)
@@ -623,7 +622,7 @@ function editRows(){
  $('addService').disabled=draft.length>=64
 }
 $('menuServices').onclick=()=>{openDeviceEditor()};
-const openDeviceEditor=()=>{draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);$('message').textContent='';editRows();adminPage('menuServices')};
+const openDeviceEditor=()=>{if(currentPane===$('editor'))return;draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);$('message').textContent='';editRows();adminPage('menuServices')};
 $('addService').onclick=()=>{if(draft.length>=64)return;let i=1;while(draft.some(s=>s.id==='service-'+i))i++;draft.push({id:'service-'+i,name:'新服务',url:'',mode:'auto'});editRows()};
 $('exportJson').onclick=()=>{$('config').value=JSON.stringify(draft,null,2)};
 $('showBackups').onclick=async()=>{const root=$('backupRows');root.replaceChildren();$('backupMessage').textContent='读取中…';$('backupDialog').showModal();try{const items=await fetchJSON('/api/config/backups');$('backupMessage').textContent=items.length?'':'暂无历史备份';for(const item of items){const row=document.createElement('div');row.className='diagactions';row.style.margin='8px 0';const label=document.createElement('span');label.textContent=new Date(item.created_at).toLocaleString()+' · '+item.size+' 字节';const b=document.createElement('button');b.textContent='载入配置';b.onclick=async()=>{if(!confirm('用此备份替换当前尚未保存的编辑内容？'))return;b.disabled=true;try{const data=await fetchJSON('/api/config/backup?id='+encodeURIComponent(item.id));if(!Array.isArray(data))throw Error('无效备份');draft=data.map(s=>({...s}));editRows();$('config').value=JSON.stringify(draft,null,2);$('backupDialog').close();$('message').textContent='历史配置已载入，请检查后保存。'}catch(e){$('backupMessage').textContent=e.message}finally{b.disabled=false}};row.append(label,b);root.append(row)}}catch(e){$('backupMessage').textContent=e.message}};
@@ -674,7 +673,7 @@ async function refreshDeviceMetrics(){try{deviceMetricsMap=await fetchJSON('/api
 function mib(n){return typeof n==='number'?(n/1048576).toFixed(1)+' MiB':'—'}
 async function refreshResources(){try{const d=await fetchJSON('/api/resources');$('resourceSummary').textContent='进程内存 '+mib(d.process_rss_bytes)+' · 容器内存 '+mib(d.container_memory_bytes)+' · 数据盘剩余 '+(typeof d.data_filesystem_free_bytes==='number'?(d.data_filesystem_free_bytes/1073741824).toFixed(1)+' GiB':'—')}catch(e){$('resourceSummary').textContent='资源状态暂不可用'}}
 $('menuRuntime').onclick=async()=>{
- const dialog=$('runtimeDialog');adminPage('menuRuntime');$('notifyDetails').open=false;
+ const dialog=$('runtimeDialog');if(currentPane===dialog)return;adminPage('menuRuntime');$('notifyDetails').open=false;
  $('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;
  try{const d=await fetchJSON('/api/runtime');if(!dialog.open)return;$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('monitorSeconds').disabled=!d.monitor_enabled;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}
 };
@@ -1227,6 +1226,7 @@ function clearDeviceLogin(){
  $('fillStatus').textContent=!s?'请先在设备管理中配置代理设备。':s.prefill?'已保存。再次保存将替换原账号。':'尚未保存';
 }
 $('manageLogins').onclick=()=>{
+ if(currentPane===$('loginEditor'))return;
  $('fillDevice').replaceChildren(...services.filter(s=>s.mode!=='direct'&&s.mode!=='browser').map(s=>new Option(s.name+' · '+s.url,s.id)));
  clearDeviceLogin();adminPage('manageLogins');
 };

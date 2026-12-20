@@ -17,7 +17,7 @@
 
 - 使用「自动」或「代理」时，在设备卡片选择「打开设备」或「新标签页」。地址为 `/?device=设备ID`。设备仍使用原始根路径，资源、表单和 WebSocket 使用会话及目标绑定的 `hh` 参数。只收藏外层地址。旧的 `/p/` 地址保留兼容。
 - 标签页不共享“当前设备”。同源引用缺少标识时只对 GET、HEAD 恢复完整地址，写入和升级连接必须有标识。更改设备或重新登录后请刷新。应用的 Cookie 与常用浏览器存储按设备分开，同域脚本仍须完全可信。要求独占 Service Worker、拒绝嵌入、禁止脚本或自行构造特殊地址的设备可能不兼容。
-- 外网仅用一个 HTTPS 域名和端口。将根路径、完整查询、Host、X-Forwarded-Proto 和 WebSocket Upgrade 转发至 HomeHub，在「设置 → 账户与安全 → 高级设置」登记实际入口和反代源 IP。关闭代理缓存和 URL 日志中的查询参数。不要把公网流量接入局域网专用监听。
+- 外网仅用一个 HTTPS 域名和端口。将根路径、完整查询、Host、X-Forwarded-Proto 和 WebSocket Upgrade 转发至 HomeHub，在「设置 → 账户与安全 → 高级设置」登记实际入口和反代源 IP。关闭代理缓存和 URL 日志中的查询参数。不要把公网流量接入局域网专用监听。参见[同机宝塔 Nginx 示例](deploy/homehub-location.nginx.example)。
 - 设备名称使用 Home Assistant，填入真实内网地址。根路径代理以 HomeHub 自身作为客户端，保留授权回调和 WebSocket，不向设备声明浏览器 IP。HA 中会看到 HomeHub 地址，需留意基于 IP 的限流。内网可选择「本页直连」。
 - 「设置 → 动态域名 · DDNS」在后台内嵌官方 [ddns-go](https://github.com/jeessy2/ddns-go) 多服务商面板。默认不启用。使用独立非特权用户运行官方 v6.18.3，例如 `ddns-go -l 127.0.0.1:9876 -c /var/lib/homehub-ddns/config.yaml`。确保数据目录仅该用户可读写。HomeHub 与该服务须共享网络命名空间，容器可用 `network_mode: service:homehub`，不要发布 9876。
 - 设置 HomeHub 环境变量 `HOMEHUB_DDNS_GO=1` 后重启。入口仅向已登录且已通过局域网代理策略或本地 TLS 检查的用户开放。保留原生登录，首次启动 30 分钟内设置 ddns-go 管理员，超时请重启 ddns-go。只有配置相应域名与服务商凭据并保存后才会同步。独立备份配置文件。

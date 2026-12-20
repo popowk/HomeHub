@@ -176,3 +176,84 @@ func TestRootLinks(t *testing.T) {
 		t.Error(css)
 	}
 }
+
+// Exercise the real 101 tunnel, not only the browser-side URL constructor.
+// A pipe replaces both listeners so nothing reaches an external device.
+type rootSocketRecorder struct {
+	*httptest.ResponseRecorder
+	conn net.Conn
+}
+
+func (w rootSocketRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
+}
+func TestRootSocketUpgrade(t *testing.T) {
+	a, _ := workspaceFixture(t)
+	session := pinTestSession(t, a)
+	defer a.cancelSessionLocked("fixture")
+	tr := a.upstreamTransport()
+	tr.DialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
+		up, down := net.Pipe()
+		down.SetDeadline(time.Now().Add(5 * time.Second))
+		go func() {
+			defer down.Close()
+			br := bufio.NewReader(down)
+			req, e := http.ReadRequest(br)
+			if e != nil || req.RequestURI != "/api/websocket" || req.Header.Get("Upgrade") != "websocket" || req.Header.Get("Origin") != "http://"+req.Host || req.Header.Get("Cookie") != "" {
+				return
+			}
+			fmt.Fprint(down, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+			io.Copy(down, io.MultiReader(strings.NewReader(addr+"\n"), br))
+		}()
+		return up, nil
+	}
+	var clients []net.Conn
+	var readers []*bufio.Reader
+	for _, s := range a.services[:2] {
+		r := httptest.NewRequest("GET", a.origin+"/api/websocket", nil)
+		r.AddCookie(session)
+		r.URL.RawQuery = "hh=" + a.routeLabel(r, s)
+		r.Header.Set("Origin", a.origin)
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		c, d := net.Pipe()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		defer c.Close()
+		rec := rootSocketRecorder{httptest.NewRecorder(), d}
+		go func() { defer d.Close(); a.ServeHTTP(rec, r) }()
+		reader := bufio.NewReader(c)
+		resp, err := http.ReadResponse(reader, r)
+		if err != nil || resp.StatusCode != 101 {
+			t.Fatalf("upgrade failed %v", err)
+		}
+		line, _ := reader.ReadString('\n')
+		u, _ := url.Parse(s.URL)
+		want := u.Host
+		if u.Port() == "" {
+			want += ":80"
+		}
+		if strings.TrimSpace(line) != want {
+			t.Fatalf("socket reached %q, expected %q", line, want)
+		}
+		clients = append(clients, c)
+		readers = append(readers, reader)
+	}
+	for i, c := range clients {
+		if _, err := fmt.Fprintf(c, "message-%d\n", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, reader := range readers {
+		if line, e := reader.ReadString('\n'); e != nil || line != fmt.Sprintf("message-%d\n", i) {
+			t.Fatal("mixed device streams", line, e)
+		}
+	}
+	a.authMu.Lock()
+	a.cancelSessionLocked("fixture")
+	a.authMu.Unlock()
+	for _, reader := range readers {
+		if _, err := reader.ReadByte(); err != io.EOF {
+			t.Fatal("session cancellation did not close device stream", err)
+		}
+	}
+}

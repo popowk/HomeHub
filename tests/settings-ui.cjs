@@ -37,7 +37,7 @@ async function checkSettings(browser){
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
  const atSettings=async()=>{await page.getByRole('button',{name:'设置',exact:true}).click();await page.locator('#settingsMenu').waitFor()};
- const showPass=async()=>{await page.getByText('修改登录密码',{exact:true}).click()};
+ const showPass=async()=>{if(!await page.locator('#securityPage').isVisible())await page.locator('#menuSecurity').click();await page.getByText('修改登录密码',{exact:true}).click()};
  const fill=async (repeat='fixture-new',otp='123456')=>{
   await page.getByLabel('当前密码',{exact:true}).fill('fixture-old');
   await page.getByLabel('新密码',{exact:true}).fill('fixture-new');
@@ -97,7 +97,7 @@ async function checkSettings(browser){
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
-  await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
+  await page.locator('#menuSecurity').click();await page.locator('#advancedSettings summary').first().click();await page.locator('#externalEntryDetails summary').click();
   await page.locator('#externalEntryFields').waitFor();assert.equal(entryReads,1);
   await page.locator('#externalEntryPassword').fill('fixture-not-sent');await page.locator('#closeSettings').click();
   await page.waitForFunction(()=>!document.querySelector('#externalEntryPassword').value);
