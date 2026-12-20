@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>我的导航</title>
+<title>{{.Site.Title}}{{if .Site.Subtitle}} · {{.Site.Subtitle}}{{end}}</title>
+{{if .Site.Logo}}<link rel="icon" href="/site-logo">{{end}}
+{{if .Site.Description}}<meta name="description" content="{{.Site.Description}}">{{end}}
+{{if .Site.Keywords}}<meta name="keywords" content="{{.Site.Keywords}}">{{end}}
 <style>
 :root{color-scheme:light dark;--bg:#f3f5f9;--paper:#fff;--ink:#182238;--muted:#687790;--line:#e3e8f0;--blue:#285fd4;--soft:#eaf1ff;--rail:195px}
 @media(prefers-color-scheme:dark){:root{--bg:#111723;--paper:#1b2435;--ink:#edf2fc;--muted:#a6b4cc;--line:#303d56;--blue:#9fbfff;--soft:#253957}}
@@ -35,7 +38,7 @@ small{font:12px system-ui;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,202px),1fr));gap:5px 7px;background:var(--paper);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px #18223804}
 .site{display:flex;align-items:center;gap:11px;min-width:0;border-radius:9px;padding:10px 11px}
 .mark{display:grid;place-items:center;position:relative;width:30px;height:30px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
-img{position:absolute;width:100%;height:100%;padding:2px;object-fit:contain;background:#fff;opacity:0}
+.mark img{position:absolute;width:100%;height:100%;padding:2px;object-fit:contain;background:#fff;opacity:0}
 img.ready{opacity:1}
 .copy{min-width:0;display:grid;gap:3px}
 .copy>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -77,18 +80,25 @@ h2 small{border:1px solid var(--line);padding:1px 7px;font-size:11px;border-radi
  section{margin-bottom:21px}h2{font-size:16px;margin-bottom:9px}
 }
 @media(prefers-reduced-motion:reduce){.site{transition:none}.site:hover{transform:none}}
+footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.brand img{width:26px;height:26px;border-radius:7px;object-fit:contain}
+.brand span,.brand small{max-width:clamp(90px,16vw,260px);overflow:hidden;text-overflow:ellipsis}
+.brand small{display:block;font-size:10px;font-weight:400}
+#menu{display:flex;gap:11px;color:var(--muted);padding-inline:13px;margin-bottom:10px;font-size:12px}
+#mobileMenu,.fold #menu span{display:none}
+@media(max-width:760px){#menu{display:none}#mobileMenu{display:grid;place-items:center;padding:5px}}
 /* page-switch */
 @media(max-width:480px){header:has(.page-switch) #engine{max-width:52px}}
 </style></head>
 <body>
 <header>
-<button id="menu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-<a class="brand" href="/" aria-label="我的导航"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg><span>我的导航</span></a>
+<button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="/" aria-label="{{.Site.Title}}">{{if .Site.Logo}}<img src="/site-logo" alt="">{{else}}<svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>{{end}}<span>{{.Site.Title}}{{if .Site.Subtitle}}<small>{{.Site.Subtitle}}</small>{{end}}</span></a>
 <div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索书签、分类或网址" aria-label="搜索书签" autocomplete="off"><kbd>⌘ K</kbd><button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
 {{if .Signed}}<div class="page-switch" role="group" aria-label="切换页面"><a href="/" aria-current="page">书签</a><a href="/hub">HomeHub</a></div><a id="openSettings" href="/hub#settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></a>{{else}}<a href="/login" class="action">登录</a>{{end}}
 </header>
 <div id="shade"></div>
-<aside id="categories"><nav aria-label="分类">{{range $i,$group:=.Groups}}
+<aside id="categories"><button id="menu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>分类</span></button><nav aria-label="分类">{{range $i,$group:=.Groups}}
 <a href="#g{{$i}}" title="{{.Name}}" aria-label="{{.Name}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>{{.Name}}</span></a>{{end}}
 </nav></aside>
 <main>
@@ -101,6 +111,7 @@ h2 small{border:1px solid var(--line);padding:1px 7px;font-size:11px;border-radi
 <span class="copy"><b>{{.Title}}</b><small>{{if .Description}}{{.Description}}{{else}}{{.Domain}}{{end}}</small></span></a>{{end}}
 </div></section>{{end}}
 <p id="empty" role="status" {{if .Groups}}hidden{{end}}>{{if .Groups}}没有找到匹配的书签{{else}}暂无书签{{end}}</p>
+{{if .Site.Footer}}<footer>{{.Site.Footer}}</footer>{{end}}
 </main>
 <script>
 const paths=[
@@ -124,13 +135,14 @@ links.forEach((a,i)=>{
 });
 function toggle(fold){
  document.body.classList.toggle('fold',fold);
- menu.setAttribute('aria-expanded',String(mobile.matches===fold));
+ menu.setAttribute('aria-expanded',String(!fold));
+ document.querySelector('#mobileMenu').setAttribute('aria-expanded',String(fold));
 }
 toggle(false);mobile.onchange=()=>toggle(false);
-menu.onclick=()=>toggle(!document.body.classList.contains('fold'));
+document.querySelector('#mobileMenu').onclick=menu.onclick=()=>toggle(!document.body.classList.contains('fold'));
 document.querySelector('#shade').onclick=()=>toggle(false);
 if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('kbd').textContent='Ctrl K';
-for(const img of document.images){
+for(const img of document.querySelectorAll('.mark img')){
  const ready=()=>{if(img.naturalWidth)img.className='ready'};
  img.onload=ready;ready();
 }

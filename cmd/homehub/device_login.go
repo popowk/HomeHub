@@ -179,8 +179,9 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 		launch = queryReference(strings.TrimPrefix(launch, "/p/"+s.ID), tag)
 	}
 	_ = fillPage.Execute(w, struct {
-		Device Service
-		Path   string
-		Login  savedDeviceLogin
-	}{s, launch, data})
+		Device   Service
+		Path     string
+		Login    savedDeviceLogin
+		HubTitle string
+	}{s, launch, data, a.site().HubTitle})
 }

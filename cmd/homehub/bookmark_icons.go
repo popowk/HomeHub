@@ -103,9 +103,13 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 			public = false
 		}
 	}
+	a.cachedIcon(w, r, key, func(ctx context.Context) []byte { return fetchIcon(ctx, site, public) })
+}
+
+func (a *App) cachedIcon(w http.ResponseWriter, r *http.Request, key string, fetch func(context.Context) []byte) {
 	dir := a.dataPath("site-icons")
 	file := filepath.Join(dir, key)
-	lock := &iconLocks[(int(key[0])*13+int(key[1]))%len(iconLocks)]
+	lock := &iconLocks[(int(key[len(key)-2])*13+int(key[len(key)-1]))%len(iconLocks)]
 	lock.Lock()
 	defer lock.Unlock()
 	info, _ := os.Stat(file)
@@ -123,7 +127,7 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 		case <-r.Context().Done():
 			return
 		}
-		fresh := fetchIcon(r.Context(), site, public)
+		fresh := fetch(r.Context())
 		<-iconSlots
 		if len(fresh) > 0 {
 			data = fresh
@@ -132,6 +136,10 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 			_ = writePrivate(file, data)
 		}
 	}
+	sendIcon(w, data)
+}
+
+func sendIcon(w http.ResponseWriter, data []byte) {
 	kind := imageType(data)
 	if kind == "" {
 		w.WriteHeader(http.StatusNoContent)

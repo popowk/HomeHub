@@ -12,6 +12,7 @@ async function checkSettings(browser){
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
+ let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
   const request=route.request(),u=new URL(request.url()),method=request.method();
@@ -40,7 +41,13 @@ async function checkSettings(browser){
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
-  const responses={'/api/bookmarks':{revision:'fixture',groups:[],items:[]},'/api/direct-links':[],'/api/config':{version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[
+  if(u.pathname==='/api/bookmarks'&&method==='POST'){
+   catalog={...catalog,...request.postDataJSON()};return route.fulfill({json:{}})
+  }
+  if(u.pathname==='/api/site-settings'&&method==='POST'){
+   site=request.postDataJSON();return route.fulfill({json:site})
+  }
+  const responses={'/api/bookmarks':catalog,'/api/direct-links':catalog.items.length?[{Name:'私密书签',Items:[{title:'My bookmark',key:'opaque-key'}]}]:[],'/api/config':{site,version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[
     {id:'nas',state:'reachable',probe:{status:200,duration_ms:8}},
     {id:'direct',state:'restricted',probe:{status:404,duration_ms:12}}
    ],
@@ -89,7 +96,22 @@ async function checkSettings(browser){
   assert.equal(await bodyWidth(),full);
   assert.ok((await tiles.first().boundingBox()).width<large);
   await page.setViewportSize({width:390,height:780});
-  await atSettings();await showPass();await page.locator('#passwordForm').waitFor();
+  await page.locator('#quickLink').click();await page.locator('#bookEditor').waitFor();
+  assert.equal(await page.locator('#bookAudience').inputValue(),'signed');
+  assert.equal(await page.locator('#bookAudience option[value=guest]').count(),0);
+  await page.locator('#bookURL').fill('https://personal.example.org/?private=1');
+  await page.locator('#bookTitle').fill('My bookmark');await page.locator('#saveBook').click();
+  const privateCard=page.locator('#directLinks .direct-site');
+  await privateCard.waitFor();assert.equal(await privateCard.getAttribute('href'),'/go/opaque-key');
+  assert.equal(await privateCard.getAttribute('rel'),'noopener noreferrer');
+  assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
+  await atSettings();await page.locator('#menuSite').click();
+  await page.locator('#siteForm input[name=title]').fill('Bookmarks');
+  await page.locator('#siteForm input[name=hubTitle]').fill('Devices');
+  await page.locator('#siteSave').click();await page.locator('#siteMessage').filter({hasText:'已保存'}).waitFor();
+  assert.equal(await page.locator('#hubBrand').textContent(),'Devices');
+  assert.equal(await page.locator('#hubBrand').getAttribute('href'),'/hub');
+  await showPass();await page.locator('#passwordForm').waitFor();
   assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');
   assert.equal(await page.locator('#passwordOTP').isVisible(),true);
   assert.equal(await page.getByText('保存后，所有设备都需用新密码重新登录 HomeHub。').isVisible(),true);
@@ -231,6 +253,25 @@ async function checkSettings(browser){
   assert.equal(await frame.locator('input[name=user]').inputValue(),'sample-user');
   assert.equal(await frame.locator('input[type=password]').inputValue(),'fixture-only');
   assert.equal(submits,0);
+  const panelDevice={...device,id:'dpanel',name:'DPanel'},login='/dpanel/ui/user/login?hh=dpanel.fixture';
+  const panelFill=prefillPage.replace(JSON.stringify(device),JSON.stringify(panelDevice)).replace('"/p/box/"',JSON.stringify(login));
+  await page.route(origin+'/device-fill',r=>r.fulfill({contentType:'text/html',body:panelFill}));
+  await page.route(origin+'/api/config',r=>r.fulfill({json:{services:[panelDevice],device_prefill:{dpanel:true}}}));
+  let panelReads=0,methodAttr='';
+  await page.route(origin+'/dpanel/ui/user/login**',r=>{
+   panelReads++;
+   return r.fulfill({contentType:'text/html',body:'<form '+methodAttr+'><input placeholder="请输入用户名"><input type=password name=password><button>Login</button></form>'})
+  });
+  await page.goto(origin+'/device-fill');await page.locator('[role=status]').filter({hasText:'已预填'}).waitFor();
+  assert.equal(await frame.locator('input[type=password]').inputValue(),'fixture-only');
+  assert.equal(await frame.locator('input[placeholder]').inputValue(),'sample-user');
+  assert.equal(await frame.locator('form').getAttribute('method'),'post');
+  assert.equal(await frame.locator('form').evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),false);
+  assert.equal(panelReads,1);assert.equal(submits,0);
+  methodAttr='method=get';
+  await page.goto(origin+'/device-fill');await frame.locator('input[type=password]').waitFor();
+  await page.waitForTimeout(850);
+  assert.equal(await frame.locator('input[type=password]').inputValue(),'');
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }

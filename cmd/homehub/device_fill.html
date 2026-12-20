@@ -6,7 +6,7 @@ body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-
 header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}header div{margin-left:auto;display:flex;gap:14px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
 iframe{border:0;flex:1;background:white}
 </style></head>
-<body><header><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">书签</a><a href="/hub">HomeHub</a></div></header>
+<body><header><a href="/hub" aria-label="返回设备主页"><b>‹ {{.HubTitle}}</b></a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">书签</a></div></header>
 <iframe title="{{.Device.Name}}"></iframe>
 <script>
 (()=>{
@@ -25,11 +25,28 @@ iframe{border:0;flex:1;background:white}
   const u=new URL(value);
   return u.origin===location.origin&&(tag?u.searchParams.getAll('hh').length===1&&u.searchParams.get('hh')===tag:u.pathname.startsWith(prefix));
  }
- function visible(e){return !e.disabled&&!e.readOnly&&e.getClientRects().length>0}
+ function visible(e){
+  const style=e.ownerDocument.defaultView.getComputedStyle(e);
+  return !e.disabled&&!e.readOnly&&e.getClientRects().length>0&&style.visibility!=='hidden'&&style.display!=='none'
+ }
+ function dpanelLogin(doc){
+  if(service.id!=='dpanel'||!scoped(doc.URL))return false;
+  const path=new URL(doc.URL).pathname;
+  return path===(tag?'/':prefix)+'dpanel/ui/user/login'||path===(tag?'/':prefix)+'dpanel/ui/user/login/'
+ }
+ function safeForm(doc,form){
+  if(!form)return dpanelLogin(doc);
+  if(!scoped(form.action)||form.target&&!['_self','_top'].includes(form.target))return false;
+  if([...form.elements].some(b=>b.hasAttribute('formmethod')&&b.formMethod!=='post'||b.hasAttribute('formaction')&&!scoped(b.formAction)))return false;
+  if(form.method==='post')return true;
+  // Only DPanel's JS login has no transport attributes. Never fill an explicit GET.
+  return dpanelLogin(doc)&&!form.hasAttribute('method')&&!form.getAttribute('action')
+ }
  function setField(el,value){
-  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+  const view=el.ownerDocument.defaultView;
+  const setter=Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype,'value').set;
   setter.call(el,value);
-  for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));
+  for(const type of ['input','change'])el.dispatchEvent(new view.Event(type,{bubbles:true}));
  }
  async function tryFill(){
   if(!account||busy)return;
@@ -41,13 +58,12 @@ iframe{border:0;flex:1;background:white}
    const passwords=[...doc.querySelectorAll('input[type=password]')].filter(visible);
    if(passwords.length!==1)return;
    const pass=passwords[0],form=pass.form;
-   // A native GET form would put the submitted password into URL history.
-   const safeForm=()=>form&&form.method==='post'&&scoped(form.action)&&
-    ![...form.elements].some(b=>b.hasAttribute('formmethod')&&b.formMethod!=='post'||b.hasAttribute('formaction')&&!scoped(b.formAction));
-   if(!safeForm()||pass.autocomplete==='new-password')return;
-   const users=[...form.elements].filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.placeholder));
+   if(!safeForm(doc,form)||pass.autocomplete==='new-password')return;
+   const fields=form?[...form.elements]:[...doc.querySelectorAll('input')].filter(i=>!i.form);
+   const users=fields.filter(i=>['text','email','tel'].includes(i.type)&&visible(i)&&i.autocomplete!=='one-time-code'&&!/captcha|otp|code|验证码/i.test(i.name+' '+i.placeholder));
    if(users.length!==1)return;
    const user=users[0];
+   if(dpanelLogin(doc)&&!/user|account|用户名|账号|帳號|登录名/i.test([user.name,user.id,user.placeholder,user.autocomplete].join(' ')))return;
    if(pass.value||user.value&&user.value!==account.User)return stop('保留表单中已有的内容。');
    busy=true;
    const response=await fetch('/api/config',{cache:'no-store'});
@@ -55,10 +71,16 @@ iframe{border:0;flex:1;background:white}
    const config=await response.json();
    const current=config.services.find(s=>s.id===service.id);
    if(!account||Date.now()>expires||!current||!config.device_prefill?.[service.id]||['url','mode','tls_pin','tls_pin_target','ikuai_tls_target'].some(k=>service[k]!==current[k]))return stop('设备配置已变化，请返回总览。');
-   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm()||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
+   if(doc!==frame.contentDocument||!scoped(doc.URL)||!safeForm(doc,form)||!user.isConnected||!pass.isConnected||pass.form!==form||user.form!==form||!visible(user)||!visible(pass)||pass.value||user.value&&user.value!==account.User)return stop('表单已变化，请手动登录。');
+   if(form&&form.method!=='post'){
+    // Let React handle the event but prevent native navigation, even on Enter.
+    form.addEventListener('submit',e=>e.preventDefault(),true);
+    form.method='post';
+    if(form.method!=='post')return stop('表单无法安全预填。')
+   }
    if(!user.value)setField(user,account.User);
-   if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&!pass.value&&safeForm()&&doc===frame.contentDocument&&scoped(doc.URL)){
-    setField(pass,account.Password);stop('已预填，请确认后登录。')
+   if(account&&pass.isConnected&&pass.form===form&&pass.type==='password'&&user.value===account.User&&!pass.value&&doc===frame.contentDocument&&scoped(doc.URL)&&safeForm(doc,form)&&visible(pass)){
+    setField(pass,account.Password);stop(pass.value?'已预填，请确认后登录。':'表单未接受预填，请手动登录。')
    }else stop('表单已变化，请手动登录。');
   }catch{stop('该页面无法预填，请手动登录。')}
  }

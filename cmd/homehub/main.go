@@ -140,7 +140,7 @@ func (a *App) saveLocked(ss []Service) error {
  for _,old:=range a.services{
   keep:=false
   for _,next:=range ss{if old.ID==next.ID&&hmac.Equal(fillBinding(old),fillBinding(next)){keep=true;break}}
-  if !keep&&idRE.MatchString(old.ID){if err:=os.Remove(a.fillPath(old.ID));err!=nil&&!os.IsNotExist(err){log.Print("Unable to retire saved device account")}}
+  if !keep&&idRE.MatchString(old.ID){_ = os.Remove(a.dataPath("site-icons/"+a.deviceIconKey(old)));if err:=os.Remove(a.fillPath(old.ID));err!=nil&&!os.IsNotExist(err){log.Print("Unable to retire saved device account")}}
  }
  a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};a.wakeMonitor();return nil
 }
@@ -288,6 +288,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  reason:=a.cookieFailure(r)
  if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,reason=="");return}
+ if r.URL.Path=="/site-logo"{a.siteLogo(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/site-icon/"){a.serveBookmarkIcon(w,r,reason=="");return}
  if reason!=""{
   if reason!="cookie_missing"{a.authDiagnostic("cookie_rejected",reason,401)}
@@ -301,10 +302,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if a.dsmFileIconRedirect(w,r){return}
  if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
+ if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
+ if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  switch r.URL.Path {
- case "/api/direct-links":
-  c,_,err:=a.bookmarks();if err!=nil{http.Error(w,"书签读取失败",500);return}
-  w.Header().Set("Content-Type","application/json");json.NewEncoder(w).Encode(c.sections(true,true))
+ case "/api/direct-links":a.hubLinks(w,r)
+ case "/api/site-settings":a.siteSettingsAPI(w,r)
  case "/api/bookmarks":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
  case "/api/device-login":a.deviceLoginSettings(w,r)
@@ -313,7 +315,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   w.Write(index)
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
@@ -345,7 +347,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
-  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
+  if r.Method=="GET"{a.mu.RLock();defer a.mu.RUnlock();json.NewEncoder(w).Encode(map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0});return}
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
   d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
