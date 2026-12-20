@@ -161,6 +161,9 @@ func TestBookmarkTitleLimits(t *testing.T) {
 func TestDeviceLoginBoundary(t *testing.T) {
 	a, c := navFixture(t)
 	input := `{"id":"box","url":"https://192.168.2.88","user":"fixtureUser","password":"testDeviceSecret"}`
+	if w := navRequest(a, c, "/api/device-login", strings.Replace(input, "{", `{"mode":"auto",`, 1), ""); w.Code != 409 {
+		t.Fatal("stale mode", w.Code)
+	}
 	if w := navRequest(a, c, "/api/device-login", input, ""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -12,11 +13,11 @@ import (
 )
 
 // Only a separately installed ddns-go in the same network namespace.
-// Its native login, provider editor and scheduler remain independent.
+// The provider editor and scheduler remain independent.
 const ddnsOrigin = "http://127.0.0.1:9876"
 
 func (a *App) ddnsEnabled(r *http.Request) bool {
-	return os.Getenv("HOMEHUB_DDNS_GO") == "1" && a.localDeviceEntry(r) && (a.allowLANHTTPAdapt(r) || r.TLS != nil)
+	return (os.Getenv("HOMEHUB_DDNS_GO") == "1" || managedDDNS()) && a.localDeviceEntry(r) && (a.allowLANHTTPAdapt(r) || r.TLS != nil)
 }
 
 func (a *App) ddnsRoute(r *http.Request) string {
@@ -25,6 +26,9 @@ func (a *App) ddnsRoute(r *http.Request) string {
 	}
 	path, ok := strings.CutPrefix(r.URL.Path, "/ddns")
 	if !ok {
+		return ""
+	}
+	if managedDDNS() && (path == "/login" || path == "/loginFunc" || path == "/logout") {
 		return ""
 	}
 	ref, e := url.Parse(r.Referer())
@@ -98,7 +102,19 @@ func (a *App) serveDDNS(w http.ResponseWriter, r *http.Request, path string, tra
 	defer cancel()
 	var body io.Reader
 	if r.Method == "POST" {
-		body = http.MaxBytesReader(w, r.Body, 1<<20)
+		data, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if e != nil {
+			http.Error(w, "无法读取配置或配置过大", 413)
+			return
+		}
+		if managedDDNS() && path == "/save" {
+			data, e = managedSave(data)
+			if e != nil {
+				http.Error(w, "配置无效", 400)
+				return
+			}
+		}
+		body = bytes.NewReader(data)
 	}
 	out, err := http.NewRequestWithContext(ctx, r.Method, ddnsOrigin+path, body)
 	if err != nil {
@@ -111,16 +127,21 @@ func (a *App) serveDDNS(w http.ResponseWriter, r *http.Request, path string, tra
 	if body != nil {
 		out.Header.Set("Content-Type", "application/json")
 	}
-	hub, _ := r.Cookie(requestSessionCookie(r))
-	name := "hh_ddns_" + a.sign("ddns-session:" + hub.Value)[:20]
-	if c, e := r.Cookie(name); e == nil {
-		out.AddCookie(&http.Cookie{Name: "token", Value: c.Value})
+	var name string
+	var resp *http.Response
+	if managedDDNS() {
+		resp, err = a.managedRequest(out, transport)
+	} else {
+		hub, _ := r.Cookie(requestSessionCookie(r))
+		name = "hh_ddns_" + a.sign("ddns-session:" + hub.Value)[:20]
+		if c, e := r.Cookie(name); e == nil {
+			out.AddCookie(&http.Cookie{Name: "token", Value: c.Value})
+		}
+		resp, err = transport.RoundTrip(out)
 	}
-	resp, err := transport.RoundTrip(out)
 	if err != nil {
-		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
-			http.Error(w, "配置过大", 413)
+		if errors.Is(err, errDDNSLogin) {
+			http.Error(w, "DDNS 托管登录失败，请检查本机服务、初始化时限和配套的凭据备份。", 503)
 			return
 		}
 		http.Error(w, "ddns-go 未就绪，请检查本机服务。", 502)
@@ -133,11 +154,15 @@ func (a *App) serveDDNS(w http.ResponseWriter, r *http.Request, path string, tra
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
 	for _, c := range resp.Cookies() {
-		if c.Name == "token" && (path == "/loginFunc" || path == "/logout") {
+		if name != "" && c.Name == "token" && (path == "/loginFunc" || path == "/logout") {
 			http.SetCookie(w, &http.Cookie{Name: name, Value: c.Value, Path: "/ddns/", HttpOnly: true, Secure: a.requestUsesSecureCookies(r) || r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: min(0, c.MaxAge)})
 		}
 	}
 	if resp.StatusCode/100 == 3 {
+		if managedDDNS() {
+			http.Error(w, "面板重定向无效", 502)
+			return
+		}
 		switch resp.Header.Get("Location") {
 		case "/login", "./login":
 			http.Redirect(w, r, "/ddns/login", http.StatusSeeOther)

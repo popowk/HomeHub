@@ -88,8 +88,8 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		ID, URL, User, Password string
-		Remove                  bool
+		ID, URL, Mode, User, Password string
+		Remove                        bool
 	}
 	if !decodeSettings(http.MaxBytesReader(w, r.Body, 32768), &in) || !idRE.MatchString(in.ID) {
 		http.Error(w, "Invalid settings", 400)
@@ -100,7 +100,7 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 	a.fillMu.Lock()
 	defer a.fillMu.Unlock()
 	for _, s := range a.services {
-		if s.ID != in.ID || s.URL != in.URL {
+		if s.ID != in.ID || s.URL != in.URL || (in.Mode != "" && in.Mode != s.Mode) {
 			continue
 		}
 		if in.Remove {

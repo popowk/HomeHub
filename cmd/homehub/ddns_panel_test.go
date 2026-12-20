@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -96,5 +100,117 @@ func TestDDNSPanelBoundary(t *testing.T) {
 	r.Header.Del(lanRelayKeyHeader)
 	if a.assistantLaunch(r, s) {
 		t.Fatal("HA external redirect")
+	}
+}
+
+func TestManagedDDNS(t *testing.T) {
+	t.Setenv("HOMEHUB_DDNS_GO", "managed")
+	a, c := navFixture(t)
+	req := func(method, path, data string) *http.Request {
+		r := httptest.NewRequest(method, a.origin+"/ddns"+path, strings.NewReader(data))
+		r.AddCookie(c)
+		r.Header.Set("Origin", a.origin)
+		r.Header.Set("Referer", a.origin+"/ddns/")
+		r.Header.Set("Accept", "text/html")
+		return r
+	}
+	for _, path := range []string{"/login", "/loginFunc", "/logout"} {
+		r := req("GET", path, "")
+		if path == "/loginFunc" {
+			r.Method = "POST"
+			r.Header.Set("Referer", a.origin+"/ddns/login")
+		}
+		if a.ddnsRoute(r) != "" {
+			t.Fatal("unwanted route", path)
+		}
+	}
+	var logins, saves int
+	var secret, token string
+	var mu sync.Mutex
+	tr := ddnsTransport(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		w := httptest.NewRecorder()
+		if r.URL.Host != "127.0.0.1:9876" || r.Header.Get("Authorization") != "" || strings.Contains(r.Header.Get("Cookie"), c.Value) {
+			t.Error("unexpected upstream")
+		}
+		switch r.URL.Path {
+		case "/login":
+			if logins != 0 {
+				t.Error("duplicate setup")
+			}
+			io.WriteString(w, `<button data-i18n="LoginInit">`)
+		case "/loginFunc":
+			var in struct{ Username, Password string }
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Username != "homehub" || len(in.Password) < 32 || logins > 0 && in.Password != secret {
+				t.Error("invalid login")
+			}
+			secret = in.Password
+			logins++
+			token = fmt.Sprintf("test-token-%d", logins)
+			http.SetCookie(w, &http.Cookie{Name: "token", Value: token})
+			io.WriteString(w, token)
+		default:
+			if r.Header.Get("Cookie") != "token="+token {
+				http.Redirect(w, r, "./login", 307)
+				return w.Result(), nil
+			}
+			if r.URL.Path == "/save" {
+				var in struct {
+					Username, Password, Lang string
+					NotAllowWanAccess        bool
+				}
+				if json.NewDecoder(r.Body).Decode(&in) != nil || in.Username != "homehub" || in.Password != "" || !in.NotAllowWanAccess || in.Lang != "zh-cn" {
+					t.Error("unsafe save")
+				}
+				saves++
+			}
+			http.SetCookie(w, &http.Cookie{Name: "token", Value: token})
+			io.WriteString(w, "providers")
+		}
+		return w.Result(), nil
+	})
+	run := func(app *App, method, path, data string) {
+		w := httptest.NewRecorder()
+		app.serveDDNS(w, req(method, path, data), path, tr)
+		if w.Code != 200 || w.Body.String() != "providers" || len(w.Result().Cookies()) != 0 {
+			t.Error("panel not isolated", w.Code)
+		}
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { run(a, "GET", "/", "") })
+	}
+	wg.Wait()
+	if logins != 1 {
+		t.Fatal("concurrent login", logins)
+	}
+	token = "expired"
+	run(a, "POST", "/save", `{"USERNAME":"x","pAssWord":"changed","NotAllowWanAccess":false,"Lang":"zh-cn","DnsConf":[]}`)
+	if logins != 2 || saves != 1 {
+		t.Fatal(logins, saves)
+	}
+	run(&App{file: a.file}, "GET", "/", "")
+	if logins != 3 {
+		t.Fatal("restart")
+	}
+	sealed, e := os.ReadFile(a.dataPath("ddns-account.bin"))
+	if e != nil || strings.Contains(string(sealed), secret) {
+		t.Fatal("invalid stored account")
+	}
+}
+func TestManagedDDNSPreservesExistingAccount(t *testing.T) {
+	a, _ := navFixture(t)
+	_, e := a.ddnsPassword(t.Context(), ddnsTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" {
+			t.Fatal("unexpected login")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<button data-i18n="Login">`))}, nil
+	}))
+	if e == nil {
+		t.Fatal("configured account")
+	}
+	if _, e = os.Stat(a.dataPath("ddns-account.bin")); !os.IsNotExist(e) {
+		t.Fatal("credential created")
 	}
 }
