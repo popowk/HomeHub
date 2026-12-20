@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"html"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -18,26 +20,96 @@ import (
 	"unicode/utf8"
 )
 
+type pageLayout struct {
+	Width int `json:"width"`
+	Card  int `json:"card"`
+}
+
+func (v pageLayout) valid(nav bool) bool {
+	if v.Width < 60 || v.Width > 100 || v.Width%5 != 0 {
+		return false
+	}
+	if nav {
+		return v.Card >= 144 && v.Card <= 320 && v.Card%8 == 0
+	}
+	return v.Card >= 200 && v.Card <= 380 && v.Card%10 == 0
+}
+
 type siteSettings struct {
-	Title       string `json:"title"`
-	HubTitle    string `json:"hubTitle"`
-	Subtitle    string `json:"subtitle"`
-	Keywords    string `json:"keywords"`
-	Description string `json:"description"`
-	Footer      string `json:"footer"`
-	Logo        []byte `json:"logo,omitempty"`
+	Nav         pageLayout `json:"nav"`
+	Hub         pageLayout `json:"hub"`
+	Title       string     `json:"title"`
+	HubTitle    string     `json:"hubTitle"`
+	Subtitle    string     `json:"subtitle"`
+	Keywords    string     `json:"keywords"`
+	Description string     `json:"description"`
+	Footer      string     `json:"footer"`
+	Logo        []byte     `json:"logo,omitempty"`
 }
 
 func (a *App) site() siteSettings {
 	var s siteSettings
 	raw, err := os.ReadFile(a.dataPath("site.json"))
 	if err != nil || json.Unmarshal(raw, &s) != nil {
-		return siteSettings{Title: "我的导航", HubTitle: "HomeHub"}
+		s = siteSettings{Title: "我的导航", HubTitle: "我的书签"}
+	}
+	if !s.Nav.valid(true) {
+		s.Nav = pageLayout{100, 208}
+	}
+	if !s.Hub.valid(false) {
+		s.Hub = pageLayout{100, 240}
 	}
 	return s
 }
+
+// Save only the page being edited. A stale tab cannot reset the other page or replace the logo.
+func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		w.WriteHeader(403)
+		return
+	}
+	var in struct {
+		Page string `json:"page"`
+		pageLayout
+	}
+	if !decodeSettings(http.MaxBytesReader(w, r.Body, 1024), &in) || (in.Page != "nav" && in.Page != "hub") || !in.valid(in.Page == "nav") {
+		w.WriteHeader(400)
+		return
+	}
+	a.bookMu.Lock()
+	defer a.bookMu.Unlock()
+	site := a.site()
+	if in.Page == "nav" {
+		site.Nav = in.pageLayout
+	} else {
+		site.Hub = in.pageLayout
+	}
+	raw, err := json.Marshal(site)
+	if err != nil || writePrivate(a.dataPath("site.json"), raw) != nil {
+		http.Error(w, "布局保存失败", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(in.pageLayout)
+}
+
+// Render the first paint before the configuration request completes.
+func (a *App) hubPage() string {
+	site := a.site()
+	logo, fallback := "hidden", ""
+	if len(site.Logo) > 0 {
+		logo = `src="/site-logo"`
+		fallback = "hidden"
+	}
+	return strings.NewReplacer("/*hub-layout*/", fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card), "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(index)
+}
+
 func (s siteSettings) summary() map[string]any {
-	return map[string]any{"title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
+	return map[string]any{"nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
 }
 func (a *App) siteLogo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
@@ -131,8 +203,10 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		a.bookMu.Lock()
 		defer a.bookMu.Unlock()
+		prev := a.site()
+		s.Nav, s.Hub = prev.Nav, prev.Hub
 		if !in.RemoveLogo && s.Logo == nil {
-			s.Logo = a.site().Logo
+			s.Logo = prev.Logo
 		}
 		raw, err := json.Marshal(s)
 		if err != nil || writePrivate(a.dataPath("site.json"), raw) != nil {

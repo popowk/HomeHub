@@ -1,5 +1,5 @@
 body>header{display:flex;align-items:center;flex:none;height:46px;padding:0 12px;gap:6px;background:var(--panel);border-bottom:1px solid var(--line)}
-.page-switch{display:grid;grid-template-columns:52px 92px;align-items:center;gap:2px;flex:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px}
+.page-switch{display:grid;grid-template-columns:repeat(2,52px);align-items:center;gap:2px;flex:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px}
 header .page-switch>*{border:0;display:grid;place-items:center;min-height:28px;border-radius:7px;padding:0;font:550 13px/1.25 system-ui;white-space:nowrap;background:transparent;color:var(--muted);text-decoration:none}
 header .page-switch>[aria-current]{color:var(--accent);background:var(--panel);box-shadow:0 1px 4px #193c701c}
 header .page-switch>*:hover{color:var(--accent)}
@@ -8,7 +8,7 @@ header #openSettings:hover{color:var(--accent);background:var(--soft)}
 header #openSettings svg{stroke-linejoin:round;stroke-linecap:round}
 @media(max-width:600px){
  body>header{padding-inline:6px;gap:4px}
- header .page-switch{grid-template-columns:40px 74px}
+ header .page-switch{grid-template-columns:repeat(2,40px)}
  header .page-switch>*{font-size:12px}
  header #openSettings{width:28px}
 }

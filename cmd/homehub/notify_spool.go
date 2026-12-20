@@ -79,6 +79,7 @@ func (n *Notifier) enqueueDurable(v Notice)bool{
 func (n *Notifier) drain(client *http.Client){
  n.spoolMu.Lock();paths:=n.spoolFiles();n.spoolMu.Unlock()
  for _,p:=range paths{
+  select{case <-n.stop:return;default:}
   v,e:=readNotice(p);now:=time.Now()
   if e!=nil||v.Created<=0||v.Attempts<0||now.Unix()-v.Created>int64(maxNoticeAge/time.Second)||v.Attempts>=8{
    n.spoolMu.Lock();_=os.Remove(p);n.spoolMu.Unlock()
@@ -103,5 +104,5 @@ func (n *Notifier) drain(client *http.Client){
 }
 func (n *Notifier) durableLoop(client *http.Client){
  ticker:=time.NewTicker(15*time.Second);defer ticker.Stop()
- for{n.drain(client);select{case <-ticker.C:case <-n.wake:}}
+ for{n.drain(client);select{case <-n.stop:return;case <-ticker.C:case <-n.wake:}}
 }

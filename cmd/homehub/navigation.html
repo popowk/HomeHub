@@ -8,94 +8,78 @@
 {{if .Site.Description}}<meta name="description" content="{{.Site.Description}}">{{end}}
 {{if .Site.Keywords}}<meta name="keywords" content="{{.Site.Keywords}}">{{end}}
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f9;--paper:#fff;--ink:#182238;--muted:#687790;--line:#e3e8f0;--blue:#285fd4;--soft:#eaf1ff;--rail:195px}
-@media(prefers-color-scheme:dark){:root{--bg:#111723;--paper:#1b2435;--ink:#edf2fc;--muted:#a6b4cc;--line:#303d56;--blue:#9fbfff;--soft:#253957}}
+:root{--nav-width:{{.Site.Nav.Width}}%;--nav-card:{{.Site.Nav.Card}}px;color-scheme:light dark;--bg:#f6f8fc;--paper:#fff;--ink:#1b283f;--muted:#697892;--line:#e3e9f2;--blue:#315ecc;--soft:#eaf0ff;--rail:192px;--gap:10px}
+@media(prefers-color-scheme:dark){:root{--bg:#10151f;--paper:#192231;--ink:#e9eff8;--muted:#a6b4c8;--line:#303c51;--blue:#93b7ff;--soft:#263959}}
 *{box-sizing:border-box}
 body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;margin:0;background:var(--bg);font:14px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
 a,button{color:inherit;text-decoration:none;cursor:pointer}
-button,input{font:inherit;color:inherit;border:0;background:none}
+button,input,select{font:inherit;color:inherit;border:0;background:none}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-header{--panel:var(--paper);--accent:var(--blue);z-index:4;position:relative}
-.brand{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:17px;font-weight:720;letter-spacing:-.5px}
-.brand svg{width:25px;height:25px}
+header{--panel:var(--paper);--accent:var(--blue);position:relative;z-index:4}
 svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#menu,header>a:not(.brand){display:grid;place-items:center;border-radius:8px;height:32px;padding:0 8px;white-space:nowrap;font-weight:550}
-header>a.action,#menu:hover,header>a:not(.brand):hover,nav a[aria-current]{color:var(--blue);background:var(--soft)}
-input{outline:none!important;flex:1;min-width:0;color:var(--ink);font-size:13px}
-kbd{font:12px system-ui}
-aside{position:fixed;top:46px;bottom:0;background:var(--paper);border-right:1px solid var(--line);width:var(--rail);overflow:auto;padding:18px 12px;z-index:3}
+.brand{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;white-space:nowrap}
+.brand :is(svg,img){width:25px;height:25px;border-radius:7px;object-fit:contain}
+.brand span,.brand small{max-width:clamp(90px,16vw,260px);overflow:hidden;text-overflow:ellipsis}
+.brand small{display:block;font-size:10px}
+.action,nav a[aria-current],#menu:hover{color:var(--blue);background:var(--soft)}
+.action{font-weight:600;padding:6px 14px;border-radius:8px;white-space:nowrap}
+#searchBar{display:flex;align-items:center;gap:9px;flex:1;min-width:0;max-width:560px;margin:0 auto;background:var(--bg);height:34px;border:1px solid var(--line);border-radius:10px;padding-inline:7px}
+#searchBar:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
+#engine{cursor:pointer;color:var(--blue);font-weight:600;font-size:13px;max-width:104px;padding:0 4px;border-right:1px solid var(--line)}
+#engine option{background:var(--paper);color:var(--ink)}
+input{outline:none!important;flex:1;min-width:0;font-size:13px}
+#searchBar button{display:grid;place-items:center;color:var(--blue);padding:4px}
+kbd{font:11px system-ui;color:var(--muted);white-space:nowrap;border:1px solid var(--line);padding:1px 5px;border-radius:5px}
+aside{position:fixed;top:46px;bottom:0;background:var(--paper);border-right:1px solid var(--line);width:var(--rail);overflow:auto;padding:15px 11px;z-index:3;scrollbar-width:thin}
 nav{display:grid;gap:4px}
-nav a{display:flex;align-items:center;gap:11px;border-radius:9px;padding:10px 12px;font-weight:540}
+nav a,#menu{display:flex;align-items:center;gap:11px;border-radius:9px;padding:10px 12px;font-weight:520}
+nav a{min-width:0}
 nav span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 nav svg{color:var(--muted)}
+nav a[aria-current]{font-weight:650}
 nav a[aria-current] svg{color:inherit}
-nav a:hover,.site:hover{background:var(--bg);color:var(--blue)}
-main{flex:1;min-height:0;overflow:auto;margin-left:var(--rail);padding:20px clamp(16px,2.5vw,40px) 60px}
-section{scroll-margin-top:18px;margin:0 auto 25px;max-width:1660px}
-h2{font-size:18px;margin:0 0 10px 3px;letter-spacing:-.2px;display:flex;align-items:center;gap:9px}
+nav a:hover{color:var(--blue);background:var(--bg)}
+#menu{color:var(--muted);font-size:12px;margin-bottom:8px}
+#mobileMenu,#shade{display:none}
+main{flex:1;min-height:0;overflow:auto;margin-left:var(--rail);padding:22px clamp(16px,2vw,32px) 48px;scrollbar-gutter:stable}
+section{scroll-margin-top:18px;margin:0 auto 26px;width:var(--nav-width,100%);max-width:1800px}
+h2{font-size:16px;margin:0 0 10px 2px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 small{font:12px system-ui;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,202px),1fr));gap:5px 7px;background:var(--paper);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px #18223804}
-.site{display:flex;align-items:center;gap:11px;min-width:0;border-radius:9px;padding:10px 11px}
-.mark{display:grid;place-items:center;position:relative;width:30px;height:30px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
-.mark img{position:absolute;width:100%;height:100%;padding:2px;object-fit:contain;background:#fff;opacity:0}
+h2 small{font-size:11px;font-weight:550;border:1px solid var(--line);padding:1px 6px;border-radius:10px}
+h2:after{content:'';height:1px;background:var(--line);flex:1;margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--nav-card,208px)),1fr));gap:var(--gap)}
+.site{display:flex;align-items:center;gap:11px;min-width:0;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;transition:border-color .15s,box-shadow .15s}
+.site:hover,.site:focus-visible{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 52%,var(--line));box-shadow:0 4px 12px #1d3b7110}
+.mark{display:grid;place-items:center;position:relative;width:33px;height:33px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
+.mark img{position:absolute;width:100%;height:100%;padding:4px;object-fit:contain;background:#fff;opacity:0}
 img.ready{opacity:1}
 .copy{min-width:0;display:grid;gap:3px}
 .copy>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-b{font-weight:550}
+.copy small{font-size:11px}
+b{font-weight:580}
 #empty{padding:10vh 0;text-align:center;color:var(--muted)}
-#shade{display:none}
-@media(min-width:761px){body.fold{--rail:65px}.fold nav span{display:none}.fold nav a{padding:11px}}
-@media(max-width:760px){
-.brand span,kbd{display:none}label{width:auto;flex:1;min-width:0;margin:0 4px}header>a:not(.brand){padding:0 6px;font-size:13px}
-aside{display:none;top:46px}.fold aside{display:block}.fold #shade{display:block;position:fixed;inset:46px 0 0;background:#18223850;z-index:2}
-main{margin:0;padding:16px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:7px;gap:3px}.site{gap:8px;padding:9px 6px}.mark{width:25px;height:25px}.copy{font-size:13px}.copy small{font-size:11px}h2{font-size:16px}section{margin-bottom:19px}
-}
-
-:root{--bg:#f5f7fc;--ink:#16233a;--blue:#315ed2;--line:#e3e8f2;--rail:198px}
-@media(prefers-color-scheme:dark){:root{--bg:#101625;--ink:#ecf1ff;--line:#27324a;--blue:#9bb8ff}}
-.brand{letter-spacing:0;font-size:16px}
-aside{padding:20px 13px}
-nav a{padding:11px 13px}
-nav a[aria-current]{box-shadow:inset 3px 0 var(--blue)}
-main{padding-top:24px}
-section{margin-bottom:28px}
-h2{letter-spacing:.03em;font-size:17px;gap:8px;margin-bottom:12px}
-h2 small{border:1px solid var(--line);padding:1px 7px;font-size:11px;border-radius:10px}
-.grid{padding:0;border:none;background:none;box-shadow:none;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,208px),1fr))}
-.site{padding:13px 14px;background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 5px #283f6c03;transition:transform .16s,border-color .16s,box-shadow .16s}
-.site:hover{background:var(--paper);border-color:var(--blue);box-shadow:0 5px 14px #203a7012;transform:translateY(-2px)}
-.mark{width:34px;height:34px;border:1px solid var(--line);border-radius:11px}
-.mark img{padding:4px}.copy{gap:4px}.copy small{font-size:11px}
-#searchBar{display:flex;align-items:center;gap:8px;flex:1;max-width:560px;margin:0 auto;min-width:0;background:var(--bg);height:34px;border:1px solid var(--line);border-radius:10px;padding:0 6px}
-#searchBar:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
-#engine{color:var(--blue);font:inherit;font-weight:600;font-size:13px;max-width:104px;padding:0 4px;background:transparent;border:0;border-right:1px solid var(--line)}
-#engine option{background:var(--paper);color:var(--ink)}
-#searchBar button{display:grid;place-items:center;color:var(--blue);padding:4px}
-#searchBar kbd{color:var(--muted);white-space:nowrap}
-@media(max-width:760px){
- .brand{display:none}#searchBar{padding:0 2px;gap:4px}#engine{font-size:12px;padding:0 1px;max-width:76px}
- main{padding:16px 10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
- .site{gap:7px;padding:10px 8px;border-radius:10px}.mark{width:28px;height:28px}.copy{gap:3px}.copy small{font-size:10px}
- section{margin-bottom:21px}h2{font-size:16px;margin-bottom:9px}
-}
-@media(prefers-reduced-motion:reduce){.site{transition:none}.site:hover{transform:none}}
 footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.brand img{width:26px;height:26px;border-radius:7px;object-fit:contain}
-.brand span,.brand small{max-width:clamp(90px,16vw,260px);overflow:hidden;text-overflow:ellipsis}
-.brand small{display:block;font-size:10px;font-weight:400}
-#menu{display:flex;gap:11px;color:var(--muted);padding-inline:13px;margin-bottom:10px;font-size:12px}
-#mobileMenu,.fold #menu span{display:none}
-@media(max-width:760px){#menu{display:none}#mobileMenu{display:grid;place-items:center;padding:5px}}
-/* page-switch */
+@media(min-width:761px){body.fold{--rail:65px}.fold :is(nav,#menu) span{display:none}}
+@media(max-width:760px){
+ .brand,kbd,#menu,aside{display:none}#mobileMenu{display:grid;place-items:center;padding:5px}
+ .fold aside{display:block}.fold #shade{display:block;position:fixed;inset:46px 0 0;background:#18223850;z-index:2}
+ #searchBar{padding:0 2px;gap:4px}#engine{font-size:12px;padding:0 1px;max-width:76px}
+ main{margin:0;padding:16px 10px;scrollbar-gutter:auto}section{width:max(min(320px,100%),var(--nav-width,100%));margin-bottom:20px}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,min(var(--nav-card,208px),calc(50% - 4px))),1fr));gap:7px}
+ .site{gap:7px;padding:10px 8px;border-radius:10px}.mark{width:28px;height:28px}.copy{font-size:13px}.copy small{font-size:10px}
+}
 @media(max-width:480px){header:has(.page-switch) #engine{max-width:52px}}
-</style></head>
+@media(prefers-reduced-motion:reduce){.site{transition:none}}
+/* page-switch */
+</style>
+</head>
 <body>
 <header>
 <button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <a class="brand" href="/" aria-label="{{.Site.Title}}">{{if .Site.Logo}}<img src="/site-logo" alt="">{{else}}<svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>{{end}}<span>{{.Site.Title}}{{if .Site.Subtitle}}<small>{{.Site.Subtitle}}</small>{{end}}</span></a>
-<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索书签、分类或网址" aria-label="搜索书签" autocomplete="off"><kbd>⌘ K</kbd><button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
-{{if .Signed}}<div class="page-switch" role="group" aria-label="切换页面"><a href="/" aria-current="page">书签</a><a href="/hub">HomeHub</a></div><a id="openSettings" href="/hub#settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></a>{{else}}<a href="/login" class="action">登录</a>{{end}}
+<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索网站、分类或网址" aria-label="搜索网站" autocomplete="off"><kbd>⌘ K</kbd><button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
+{{if .Signed}}<div class="page-switch" role="group" aria-label="切换页面"><a href="/" aria-current="page">导航</a><a href="/hub">书签</a></div><a id="openSettings" href="/hub#settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></a>{{else}}<a href="/login" class="action">登录</a>{{end}}
 </header>
 <div id="shade"></div>
 <aside id="categories"><button id="menu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>分类</span></button><nav aria-label="分类">{{range $i,$group:=.Groups}}
@@ -110,7 +94,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 <span class="mark" aria-hidden="true">{{.Initial}}<img alt="" loading="lazy" referrerpolicy="no-referrer" src="/site-icon/{{.IconKey}}"></span>
 <span class="copy"><b>{{.Title}}</b><small>{{if .Description}}{{.Description}}{{else}}{{.Domain}}{{end}}</small></span></a>{{end}}
 </div></section>{{end}}
-<p id="empty" role="status" {{if .Groups}}hidden{{end}}>{{if .Groups}}没有找到匹配的书签{{else}}暂无书签{{end}}</p>
+<p id="empty" role="status" {{if .Groups}}hidden{{end}}>{{if .Groups}}没有找到匹配的网站{{else}}暂无网站{{end}}</p>
 {{if .Site.Footer}}<footer>{{.Site.Footer}}</footer>{{end}}
 </main>
 <script>
@@ -136,9 +120,15 @@ links.forEach((a,i)=>{
 function toggle(fold){
  document.body.classList.toggle('fold',fold);
  menu.setAttribute('aria-expanded',String(!fold));
+ if(!mobile.matches)try{localStorage.setItem('nav.fold',fold?'1':'0')}catch{}
  document.querySelector('#mobileMenu').setAttribute('aria-expanded',String(fold));
 }
-toggle(false);mobile.onchange=()=>toggle(false);
+function restoreRail(){
+ let fold=false;
+ try{fold=!mobile.matches&&localStorage.getItem('nav.fold')==='1'}catch{}
+ toggle(fold)
+}
+restoreRail();mobile.onchange=restoreRail;
 document.querySelector('#mobileMenu').onclick=menu.onclick=()=>toggle(!document.body.classList.contains('fold'));
 document.querySelector('#shade').onclick=()=>toggle(false);
 if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('kbd').textContent='Ctrl K';
@@ -156,8 +146,8 @@ content.addEventListener('scroll',sync,{passive:true});sync();
 const engine=document.querySelector('#engine');
 const engines={baidu:'https://www.baidu.com/s?wd=',bing:'https://www.bing.com/search?q=',google:'https://www.google.com/search?q=',duck:'https://duckduckgo.com/?q='};
 function choose(){
- query.placeholder=engine.value==='local'?'搜索书签、分类或网址':'用'+engine.selectedOptions[0].textContent+'搜索网页';
- query.setAttribute('aria-label',engine.value==='local'?'搜索书签':query.placeholder);
+ query.placeholder=engine.value==='local'?'搜索网站、分类或网址':'用'+engine.selectedOptions[0].textContent+'搜索网页';
+ query.setAttribute('aria-label',engine.value==='local'?'搜索网站':query.placeholder);
 }
 try{const saved=localStorage.getItem('nav.engine');if(Object.hasOwn(engines,saved))engine.value=saved}catch{}
 choose();

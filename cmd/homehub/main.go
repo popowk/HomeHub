@@ -29,7 +29,7 @@ var indexSource string
 //go:embed page_switch.css
 var pageSwitchCSS string
 func withPageSwitch(page string)string{return strings.Replace(page,"/* page-switch */",pageSwitchCSS,1)}
-var index = []byte(withPageSwitch(indexSource))
+var index = withPageSwitch(indexSource)
 var version = "dev"
 var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
 const cookieName = "homehub_session"
@@ -66,6 +66,7 @@ type App struct {
  proxyTransport *http.Transport
  privateTrust map[string]*deviceTrust
  proxyStats map[string]ProxyCounter
+ notifyMu sync.RWMutex
  notifier *Notifier
  metrics *DeviceMetrics
  appAuthOrigins map[string]string
@@ -306,6 +307,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  switch r.URL.Path {
  case "/api/direct-links":a.hubLinks(w,r)
+ case "/api/layout":a.layoutAPI(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)
  case "/api/bookmarks":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
@@ -316,7 +318,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
-  w.Write(index)
+  io.WriteString(w,a.hubPage())
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}
@@ -335,6 +337,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/device-pin":a.devicePinSettings(w,r)
  case "/api/device-metrics":a.deviceMetrics(w,r)
  case "/api/device-metrics/settings":a.deviceMetricsSettings(w,r)
+ case "/api/notify":a.notifySettings(w,r)
  case "/api/notify/test":a.testNotification(w,r)
  case "/api/config/export":a.exportConfig(w,r)
  case "/api/config/backups":a.listBackups(w,r)
