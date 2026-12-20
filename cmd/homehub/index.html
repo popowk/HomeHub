@@ -397,7 +397,37 @@ $('ddnsPanel').onclick=()=>{
   }
   status.hidden=true;
   const style=doc.createElement('style');
-  style.textContent='body{margin:0;background:#fff;color:#25344c;font:14px/1.55 system-ui,sans-serif}body .container{max-width:100%;padding-inline:18px;box-sizing:border-box}body :is(.card,.form-control,.btn,.form-select){border-radius:8px}body .btn-primary{background:#365fd3;border-color:#365fd3}body .card{border:1px solid #dde5ef;box-shadow:none}@media(prefers-color-scheme:dark){html{color-scheme:dark}body{background:#192231;color:#e9eff8}body :is(.card,.form-control,.form-select,.modal-content,.list-group-item){background:#202d41;color:#e9eff8;border-color:#354156}}';
+  // Use the official forms and scripts. The login grid normally assumes
+  // a full browser window, while the administration rail reduces its width.
+  style.textContent=`
+   body{margin:0;font:14px/1.55 system-ui,sans-serif}
+   body .container{max-width:100%;padding-inline:18px;box-sizing:border-box}
+   body :is(.portlet,.card,.form-control,.btn,.form-select){border-radius:9px}
+   body .btn-primary{background:#365fd3;border-color:#365fd3}
+   body .btn-primary:hover{background:#294eb8}
+   body .navbar.bg-dark{background:#192741!important}
+   body .navbar .navbar-brand{font-size:15px}
+   body .portlet{overflow-wrap:anywhere}
+   body:has(#login){--surface:white;--ink:#20304d;--sub:#465976;--line:#dce4ef;--page:#f6f8fc;
+    color:var(--ink);background:var(--page)!important}
+   body:has(#login) .navbar{display:none!important}
+   body .row:has(#login){display:block;margin:clamp(16px,7vh,70px) auto!important;padding-inline:14px;box-sizing:border-box}
+   body .row:has(#login)>div:has(#login){flex:none;width:100%;max-width:420px;padding:0;margin:0 auto;box-sizing:border-box}
+   #login .portlet{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 24px #1229530b}
+   #login .portlet__head{background:transparent;color:var(--ink);border:none;padding:24px 24px 0;font:600 20px/1.4 system-ui}
+   #login .portlet__body{display:block;padding:20px 24px 24px}
+   #login .form-group.row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 16px}
+   #login .form-group.row:last-child{margin:0}
+   #login .form-group.row>*{max-width:100%;width:100%;margin:0;padding:0;min-width:0}
+   #login .col-form-label{white-space:nowrap;text-align:left;font-weight:500;color:var(--sub)}
+   #login .form-control{background:var(--surface);border:1px solid var(--line);color:var(--ink);width:100%;height:42px;box-sizing:border-box}
+   #login .form-control:focus{border-color:#4668dc;box-shadow:0 0 0 3px #4668dc24}
+   #login .login_btn{width:100%;min-height:42px;white-space:normal;line-height:1.4}
+   @media(max-width:440px){#login .portlet__head{padding:18px 16px 0}#login .portlet__body{padding:16px}}
+   @media(prefers-color-scheme:dark){body:has(#login){--surface:#192231;--ink:#e9eff8;--sub:#c7d4e9;--page:#10151f;--line:#354156}}
+  `;
+  doc.querySelector('#login #Username')?.setAttribute('autocomplete','username');
+  doc.querySelector('#login #Password')?.setAttribute('autocomplete','current-password');
   doc.head.append(style)
  };
  frame.src='/ddns/';$('dnsView').replaceChildren(status,frame)
