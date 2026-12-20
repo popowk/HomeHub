@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -230,6 +231,160 @@ func (a *App) readSnapshot(kind, id string) ([]byte, error) {
 	}
 	return os.ReadFile(path)
 }
+
+// Preview returns aggregate differences only. Keep private links, addresses and
+// logo bytes on the server until a user explicitly chooses a device draft.
+func itemChanges[T comparable](before, after []T, key func(T) string) string {
+	old := make(map[string]T, len(before))
+	for _, v := range before {
+		old[key(v)] = v
+	}
+	added, edited := 0, 0
+	for _, v := range after {
+		k := key(v)
+		if prev, ok := old[k]; !ok {
+			added++
+		} else if prev != v {
+			edited++
+		}
+		delete(old, k)
+	}
+	var parts []string
+	for i, n := range []int{added, len(old), edited} {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", []string{"新增", "移除", "修改"}[i], n))
+		}
+	}
+	if len(parts) == 0 && !slices.Equal(before, after) {
+		return "顺序变更"
+	}
+	return strings.Join(parts, "、")
+}
+
+func guestURLs(c bookmarkCatalog) map[string]bool {
+	out := map[string]bool{}
+	for _, section := range c.sections(false, false) {
+		for _, v := range section.Items {
+			out[v.URL] = true
+		}
+	}
+	return out
+}
+
+func (a *App) snapshotDevices(data []byte) ([]Service, error) {
+	var ss []Service
+	if !decodeSettings(bytes.NewReader(data), &ss) || ss == nil || validate(ss) != nil {
+		return nil, badSnapshot
+	}
+	for i := range ss {
+		ss[i].TLSPin = ""
+		ss[i].TLSPinTarget = ""
+		ss[i].IKuaiTLSTarget = ""
+	}
+	if a.preservePinsLocked(ss) != nil {
+		return nil, badSnapshot
+	}
+	return ss, nil
+}
+
+func snapshotSite(raw []byte) (siteSettings, error) {
+	var s siteSettings
+	if !decodeSettings(bytes.NewReader(raw), &s) || !s.validText() || !s.Nav.valid(true) || !s.Hub.valid(false) || len(s.Logo) > 0 && !validLogo(s.Logo) {
+		return s, badSnapshot
+	}
+	return s, nil
+}
+func snapshotRuntime(raw []byte) (RuntimeConfig, error) {
+	var c RuntimeConfig
+	if !decodeSettings(bytes.NewReader(raw), &c) || !c.valid() {
+		return c, badSnapshot
+	}
+	return c, nil
+}
+
+func (a *App) previewSnapshot(kind string, current, data []byte) ([]string, error) {
+	changes := []string{}
+	add := func(label, change string) {
+		if change != "" {
+			changes = append(changes, label+" "+change)
+		}
+	}
+	switch kind {
+	case "bookmarks":
+		before, e := parseCatalog(current)
+		if e != nil {
+			return nil, badSnapshot
+		}
+		after, e := parseCatalog(data)
+		if e != nil {
+			return nil, badSnapshot
+		}
+		add("网站", itemChanges(before.Items, after.Items, func(b bookmark) string { return b.URL }))
+		add("分类", itemChanges(before.Groups, after.Groups, func(g bookmarkGroup) string { return g.Name }))
+		was := guestURLs(before)
+		count := 0
+		for raw := range guestURLs(after) {
+			if !was[raw] {
+				count++
+			}
+		}
+		if count > 0 {
+			changes = append(changes, fmt.Sprintf("恢复后访客将看到 %d 个此前不可见的网站", count))
+		}
+	case "services":
+		next, e := a.snapshotDevices(data)
+		if e != nil {
+			return nil, e
+		}
+		add("设备", itemChanges(a.services, next, func(s Service) string { return s.ID }))
+	case "site":
+		var old siteSettings
+		next, e := snapshotSite(data)
+		if e != nil || json.Unmarshal(current, &old) != nil {
+			return nil, badSnapshot
+		}
+		if old.Title != next.Title || old.HubTitle != next.HubTitle || old.Subtitle != next.Subtitle {
+			changes = append(changes, "站点标题")
+		}
+		if old.Description != next.Description || old.Keywords != next.Keywords || old.Footer != next.Footer {
+			changes = append(changes, "站点信息")
+		}
+		if !bytes.Equal(old.Logo, next.Logo) {
+			changes = append(changes, "站点图标")
+		}
+		if old.Nav != next.Nav {
+			changes = append(changes, "导航布局")
+		}
+		if old.Hub != next.Hub {
+			changes = append(changes, "书签布局")
+		}
+	case "runtime":
+		var old RuntimeConfig
+		next, e := snapshotRuntime(data)
+		if e != nil || json.Unmarshal(current, &old) != nil {
+			return nil, badSnapshot
+		}
+		state := func(v bool) string {
+			if v {
+				return "开启"
+			}
+			return "关闭"
+		}
+		diff := func(label string, a, b any) {
+			if a != b {
+				changes = append(changes, fmt.Sprintf("%s %v → %v", label, a, b))
+			}
+		}
+		diff("设备监控", state(old.MonitorEnabled), state(next.MonitorEnabled))
+		diff("间隔（秒）", old.MonitorSeconds, next.MonitorSeconds)
+		diff("详细日志", state(old.VerboseProxy), state(next.VerboseProxy))
+		diff("日志保留（天）", old.LogDays, next.LogDays)
+	default:
+		return nil, badSnapshot
+	}
+	return changes, nil
+}
+
 func (a *App) restoreSection(kind string, raw []byte) error {
 	switch kind {
 	case "bookmarks":
@@ -243,15 +398,14 @@ func (a *App) restoreSection(kind string, raw []byte) error {
 		a.pruneBookmarkIcons(c)
 		return nil
 	case "site":
-		var s siteSettings
-		if !decodeSettings(bytes.NewReader(raw), &s) || !s.validText() || !s.Nav.valid(true) || !s.Hub.valid(false) || len(s.Logo) > 0 && !validLogo(s.Logo) {
-			return badSnapshot
+		if _, e := snapshotSite(raw); e != nil {
+			return e
 		}
 		return a.saveSection(kind, raw)
 	case "runtime":
-		var c RuntimeConfig
-		if !decodeSettings(bytes.NewReader(raw), &c) || !c.valid() {
-			return badSnapshot
+		c, e := snapshotRuntime(raw)
+		if e != nil {
+			return e
 		}
 		return a.saveRuntimeLocked(c)
 	}
@@ -301,25 +455,24 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 	switch in.Action {
 	case "backup":
 		err = a.snapshot(kind, "manual", current, time.Now())
-	case "restore":
+	case "preview", "restore":
 		data, e := a.readSnapshot(kind, in.ID)
 		if e != nil {
 			w.WriteHeader(404)
 			return
 		}
-		if kind == "services" {
-			// Always use the existing draft editor and its pin/credential safeguards.
-			var ss []Service
-			if !decodeSettings(bytes.NewReader(data), &ss) || ss == nil || validate(ss) != nil {
+		if in.Action == "preview" {
+			changes, e := a.previewSnapshot(kind, current, data)
+			if e != nil {
 				w.WriteHeader(422)
 				return
 			}
-			for i := range ss {
-				ss[i].TLSPin = ""
-				ss[i].TLSPinTarget = ""
-				ss[i].IKuaiTLSTarget = ""
-			}
-			if a.preservePinsLocked(ss) != nil {
+			json.NewEncoder(w).Encode(map[string]any{"changes": changes})
+			return
+		}
+		if kind == "services" {
+			ss, e := a.snapshotDevices(data)
+			if e != nil {
 				w.WriteHeader(422)
 				return
 			}

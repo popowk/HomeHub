@@ -26,12 +26,12 @@ done < "$tmp/plan"
 # Never remove a branch after it has changed or become protected.
 [ "$mode" = apply ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
 [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] || exit 0
-[ "$(git show -s --format=%s HEAD)" = 'Merge pull request #60 from popowk/history-and-checks' ] || exit 0
+[ "$(git show -s --format=%s HEAD)" = 'Merge pull request #61 from popowk/inline-backup-page' ] || exit 0
 [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || exit 0
 [ "$(gh api "repos/$repo/branches/main" --jq .commit.sha)" = "$GITHUB_SHA" ] || exit 0
 gh api --paginate "repos/$repo/branches?per_page=100" > "$tmp/branches"
 jq -s -r 'flatten[] | select(.protected==false) | .name+" "+.commit.sha' "$tmp/branches" > "$tmp/live"
-git cat-file -p HEAD | awk '/^$/{exit} /^parent / && ++n==2 {print "history-and-checks",$2}' > "$tmp/retired"
+git cat-file -p HEAD | awk '/^$/{exit} /^parent / && ++n==2 {print "inline-backup-page",$2}' > "$tmp/retired"
 while read -r branch tip; do
  grep -Fxq "$branch $tip" "$tmp/live" || continue
  kept=$(gh api "repos/$repo/compare/$tip...main" --jq .status)
