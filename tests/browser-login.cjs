@@ -26,6 +26,14 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    page.on('request',r=>{if(r.url()===url+'/login'&&r.method()==='POST')formOrigin=r.headers().origin});
    const response=await page.goto(url+'/login');
    assert.equal(response.headers()['referrer-policy'],'same-origin');
+   const username=page.locator('input[name=username]');
+   assert.equal(await username.isVisible(),true);
+   assert.equal(await username.inputValue(),'admin');
+   await username.fill('other');
+   await page.locator('input[name=password]').fill('1');
+   await Promise.all([page.waitForResponse(r=>r.url()===url+'/login'&&r.status()===401),page.locator('form button').click()]);
+   await page.locator('[role=alert]').waitFor();
+   await username.fill('admin');
    await page.locator('input[name=password]').fill('wrong');
    await Promise.all([page.waitForResponse(r=>r.url()===url+'/login'&&r.request().method()==='POST'&&r.status()===401),page.locator('form button').click()]);
    await page.locator('[role=alert]').filter({hasText:'管理密码错误'}).waitFor();
@@ -40,24 +48,24 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const checkSwitch=async current=>{
     const pages=page.locator('header .page-switch');
     assert.equal(await pages.locator('[aria-current=page]').innerText(),current);
-    assert.deepEqual(await pages.locator(':scope > *').allTextContents(),['书签','HomeHub']);
+    assert.deepEqual(await pages.locator(':scope > *').allTextContents(),['导航','书签']);
     for(const width of [390,640,768,1280]){
      await page.setViewportSize({width,height:780});
      const rect=await pages.boundingBox();
      const boxes=[rect,await page.locator('header #openSettings').boundingBox(),await page.locator('header').boundingBox()];
-     if(current==='书签')positions.set(width,boxes);
+     if(current==='导航')positions.set(width,boxes);
      else assert.deepEqual(boxes,positions.get(width),'switch and gear positions must match at '+width);
      assert.ok(rect.x+rect.width<=width&&rect.x+rect.width>width-75&&rect.y<16);
      assert.ok(await page.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth));
-     if(current==='书签')assert.ok((await page.locator('#search').boundingBox()).width>50)
+     if(current==='导航')assert.ok((await page.locator('#search').boundingBox()).width>50)
     }
    };
-   await checkSwitch('书签');
+   await checkSwitch('导航');
    await page.locator('aside #menu').click();assert.equal(await page.locator('#menu').getAttribute('aria-expanded'),'false');
    await page.locator('#menu').click();
    await page.locator('a[href="/hub"]').click();
    await page.waitForURL(url+'/hub');
-   await checkSwitch('HomeHub');
+   await checkSwitch('书签');
    // Simulate a restart/503 during initial configuration load. A temporary
    // server failure is not a revoked login session.
    const unavailable=async route=>route.fulfill({status:503,contentType:'text/plain',body:'unavailable'});

@@ -109,9 +109,9 @@ func(a *App) loginPage(w http.ResponseWriter,r *http.Request,status int,message 
  modeHint:="<p style='font-size:13px;color:#c1cbd9;margin:0'>局域网 HTTP · 仅可信网络</p>"
  if a.secure||nativeRequestOrigin(r)!=""{modeHint="<p style='font-size:13px;color:#c1cbd9;margin:0'>HTTPS 模式</p>"}
  if nativeRequestOrigin(r)==""&&a.origin!=""&&normalizedOrigin(a.origin,false)==""{modeHint="<p role=alert style='color:#ffb6a7;margin:0'>HOMEHUB_ORIGIN 配置格式无效，请检查容器环境变量。</p>"}
- back:="";if nativeRequestOrigin(r)==""{back="<a href=/>返回书签</a>"}
+ back:="";if nativeRequestOrigin(r)==""{back="<a href=/>返回导航</a>"}
  w.WriteHeader(status)
- io.WriteString(w,"<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>管理登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:16px;padding:28px;background:#202c40;border-radius:16px;width:min(320px,80vw)}input,button{padding:12px;border-radius:8px;font:inherit}h1{margin:0;font-size:22px}button{background:#376ada;color:white;border:none;cursor:pointer}a{color:#c1d7ff;font-size:14px}*{box-sizing:border-box}input{min-width:0;border:1px solid #93a4bf}</style><form method=post action=/login autocomplete=on><h1>管理登录</h1><input hidden readonly name=username autocomplete=username value=admin>"+errorText+"<label for=login-password>管理密码</label><input id=login-password type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button>"+modeHint+back+"</form></html>")
+ io.WriteString(w,"<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>管理登录</title><style>body{font:16px system-ui;background:#101827;color:#fff;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:16px;padding:28px;background:#202c40;border-radius:16px;width:min(320px,80vw)}input,button{padding:12px;border-radius:8px;font:inherit}h1{margin:0;font-size:22px}button{background:#376ada;color:white;border:none;cursor:pointer}a{color:#c1d7ff;font-size:14px}*{box-sizing:border-box}input{min-width:0;border:1px solid #93a4bf}</style><form method=post action=/login autocomplete=on><h1>管理登录</h1><label for=login-user>用户名</label><input id=login-user name=username autocomplete=username required value=admin autocapitalize=none spellcheck=false>"+errorText+"<label for=login-password>管理密码</label><input id=login-password type=password name=password required autofocus autocomplete=current-password>"+otpField+"<button>登录</button>"+modeHint+back+"</form></html>")
 }
 func(a *App) login(w http.ResponseWriter,r *http.Request){
  if r.Method=="GET"{
@@ -141,7 +141,9 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  a.attempts.Lock();defer a.attempts.Unlock()
  if time.Now().After(a.reset){a.failures=0;a.reset=time.Now().Add(time.Minute)}
  if a.failures>=10{a.event("login_limited","",429,0,"rate_limit");w.Header().Set("Retry-After","60");a.loginPage(w,r,429,"登录失败次数过多，请一分钟后重试。");return}
- if !a.verifyPassword(r.PostForm.Get("password")){a.failures++;a.event("login_failed","",401,0,"invalid_credentials");a.loginPage(w,r,401,"管理密码错误，请重新输入。");return}
+ // Password-only clients predate the visible admin field. Reject every other explicit identity.
+ if users,ok:=r.PostForm["username"];ok&&(len(users)!=1||users[0]!="admin"){a.failures++;a.event("login_failed","",401,0,"invalid_credentials");a.loginPage(w,r,401,"用户名或管理密码错误，请重新输入。");return}
+ if !a.verifyPassword(r.PostForm.Get("password")){a.failures++;a.event("login_failed","",401,0,"invalid_credentials");a.loginPage(w,r,401,"用户名或管理密码错误，请重新输入。");return}
  if len(a.totpSecret)>0&&!a.consumeTOTP(r.PostForm.Get("otp"),time.Now()){a.failures++;a.event("login_failed","",401,0,"invalid_totp");a.loginPage(w,r,401,"动态验证码错误、已过期或已使用，请核对时间后重试。");return}
  nonce:=make([]byte,24)
  if _,e:=rand.Read(nonce);e!=nil{a.loginPage(w,r,503,"暂时无法创建登录会话，请稍后重试。");return}

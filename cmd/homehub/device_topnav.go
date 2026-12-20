@@ -182,8 +182,8 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 	if guarded {
 		b.WriteString(`<template data-homehub-top-nav>`)
 	}
-	fmt.Fprintf(&b, "<link rel=\"stylesheet\" href=\"%s\"><nav id=\"homehub-device-top-nav\" aria-label=\"HomeHub 设备导航\">", html.EscapeString(origin+deviceTopNavCSSPath))
-	fmt.Fprintf(&b,`<a class="hh-home" target="_self" href="%s" aria-label="返回设备主页">%s</a>`,html.EscapeString(origin+"/hub"),html.EscapeString(a.site().HubTitle))
+	fmt.Fprintf(&b, "<link rel=\"stylesheet\" href=\"%s\"><nav id=\"homehub-device-top-nav\" aria-label=\"设备导航\">", html.EscapeString(origin+deviceTopNavCSSPath))
+	fmt.Fprintf(&b,`<a class="hh-home" target="_self" href="%s" aria-label="返回书签页">%s</a>`,html.EscapeString(origin+"/hub"),html.EscapeString(a.site().HubTitle))
  b.WriteString(`<span class="hh-targets">`)
 	for _, entry := range a.services {
 		if !a.wantsTopNav(entry) {
@@ -203,7 +203,7 @@ func (a *App) deviceNavMarkup(current Service, origin string, guarded, workspace
 	if !found {
 		return nil
 	}
-	fmt.Fprintf(&b, `</span><span class="hh-pages"><a target="_self" href="%s">书签</a><a target="_self" href="%s">HomeHub</a></span></nav>`, html.EscapeString(origin+"/"), html.EscapeString(origin+"/hub"))
+	fmt.Fprintf(&b, `</span><span class="hh-pages"><a target="_self" href="%s">导航</a><a target="_self" href="%s">书签</a></span></nav>`, html.EscapeString(origin+"/"), html.EscapeString(origin+"/hub"))
 	if guarded {
 		fmt.Fprintf(&b, `</template><script defer src="%s"></script>`, html.EscapeString(origin+deviceTopNavJSPath))
 	}
@@ -302,7 +302,7 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := html.EscapeString(s.Name)
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · HomeHub</title></head><body class="hh-device-workspace">%s<iframe title="%s" referrerpolicy="same-origin" src="%s"></iframe></body></html>`, name, nav.markup, name, html.EscapeString(origin+deviceLaunchPath(s)))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · %s</title></head><body class="hh-device-workspace">%s<iframe title="%s" referrerpolicy="same-origin" src="%s"></iframe></body></html>`, name, html.EscapeString(a.site().HubTitle), nav.markup, name, html.EscapeString(origin+deviceLaunchPath(s)))
 }
 
 func noTransform(h http.Header) bool {

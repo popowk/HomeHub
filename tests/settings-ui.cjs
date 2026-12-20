@@ -44,10 +44,14 @@ async function checkSettings(browser){
   if(u.pathname==='/api/bookmarks'&&method==='POST'){
    catalog={...catalog,...request.postDataJSON()};return route.fulfill({json:{}})
   }
-  if(u.pathname==='/api/site-settings'&&method==='POST'){
-   site=request.postDataJSON();return route.fulfill({json:site})
+  if(u.pathname==='/api/layout'&&method==='POST'){
+   const {page,width,card}=request.postDataJSON();
+   site[page]={width,card};return route.fulfill({json:site[page]})
   }
-  const responses={'/api/bookmarks':catalog,'/api/direct-links':catalog.items.length?[{Name:'私密书签',Items:[{title:'My bookmark',key:'opaque-key'}]}]:[],'/api/config':{site,version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[
+  if(u.pathname==='/api/site-settings'&&method==='POST'){
+   site={...site,...request.postDataJSON()};return route.fulfill({json:site})
+  }
+  const responses={'/api/notify':{enabled:true,configured:true,sent:1,failed:0,queued:0},'/api/bookmarks':catalog,'/api/direct-links':catalog.items.length?[{Name:'私密书签',Items:[{title:'My bookmark',key:'opaque-key'}]}]:[],'/api/config':{site,version:'fixture',ddns_panel:true,services:config,device_prefill:{nas:true},adaptive_proxy_status:'unknown'},'/api/status':[
     {id:'nas',state:'reachable',probe:{status:200,duration_ms:8}},
     {id:'direct',state:'restricted',probe:{status:404,duration_ms:12}}
    ],
@@ -89,6 +93,14 @@ async function checkSettings(browser){
   await page.locator('#hubWidth').fill('70');
   assert.ok(Math.abs(await bodyWidth()-full*.7)<1);
   assert.equal((await hub.boundingBox()).width,1600);
+  const savedLayout=()=>page.locator('#layoutHint').filter({hasText:'已保存'}).waitFor();
+  await savedLayout();
+  await page.locator('#layoutPage').selectOption('nav');
+  await page.locator('#cardWidth').fill('192');await savedLayout();
+  assert.deepEqual(site.nav,{width:100,card:192});
+  assert.deepEqual(site.hub,{width:70,card:380});
+  await page.locator('#layoutPage').selectOption('hub');
+  await page.evaluate(()=>localStorage.clear());
   const large=(await tiles.first().boundingBox()).width;
   await page.reload();await restricted.waitFor();
   assert.equal(await page.locator('#hubWidth').inputValue(),'70');
@@ -96,7 +108,7 @@ async function checkSettings(browser){
   assert.ok(Math.abs(await bodyWidth()-full*.7)<1);
   await atSettings();await page.locator('#menuSite').click();
   const beforeReset=await page.locator('#layoutColumns').textContent();
-  await page.locator('#layoutReset').click();
+  await page.locator('#layoutReset').click();await savedLayout();
   assert.notEqual(await page.locator('#layoutColumns').textContent(),beforeReset);
   await page.locator('#closeSettings').click();
   assert.equal(await bodyWidth(),full);
@@ -108,6 +120,7 @@ async function checkSettings(browser){
   await page.locator('#quickLink').click();await page.locator('#bookEditor').waitFor();
   assert.equal(await page.locator('#bookAudience').inputValue(),'signed');
   assert.equal(await page.locator('#bookAudience option[value=guest]').count(),0);
+  await page.locator('#privateName').fill('自用');
   await page.locator('#bookURL').fill('https://personal.example.org/?private=1');
   await page.locator('#bookTitle').fill('My bookmark');await page.locator('#saveBook').click();
   await page.locator('#bookList .childRow').waitFor();
@@ -115,6 +128,17 @@ async function checkSettings(browser){
   const privateCard=page.locator('#directLinks .direct-site');
   await privateCard.waitFor();assert.equal(await privateCard.getAttribute('href'),'/go/opaque-key');
   assert.equal(await privateCard.getAttribute('rel'),'noopener noreferrer');
+  assert.equal(catalog.groups[0].name,'自用');
+  catalog.groups.push({name:'Public'});
+  for(const title of ['Alpha','Beta'])catalog.items.push({title,url:'https://example.org/'+title,group:'Public'});
+  await atSettings();
+  await page.locator('#filterBook').fill('Public');
+  const children=page.locator('#bookList .childRow');
+  await children.first().locator('.grip').dragTo(children.nth(1));
+  await children.first().filter({hasText:'Beta'}).waitFor();
+  assert.deepEqual(catalog.items.map(x=>x.title),['My bookmark','Beta','Alpha']);
+  await page.locator('#filterBook').fill('');
+  await page.locator('#closeSettings').click();
   assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
   await atSettings();await page.locator('#menuSite').click();
   await page.locator('#siteForm input[name=title]').fill('Bookmarks');
@@ -125,7 +149,7 @@ async function checkSettings(browser){
   await showPass();await page.locator('#passwordForm').waitFor();
   assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');
   assert.equal(await page.locator('#passwordOTP').isVisible(),true);
-  assert.equal(await page.getByText('保存后，所有设备都需用新密码重新登录 HomeHub。').isVisible(),true);
+  assert.equal(await page.getByText('保存后，所有设备都需用新密码重新登录。').isVisible(),true);
   await fill('different');await save();
   await page.locator('#passwordMessage').filter({hasText:'不一致'}).waitFor();assert.equal(writes.length,0);
   await fill('fixture-new','12');await save();assert.equal(writes.length,0,'invalid OTP never sent');

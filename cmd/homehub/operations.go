@@ -79,7 +79,7 @@ func (a *App) monitorRound(ctx context.Context){
  a.monitor=next;a.monitorMu.Unlock()
  for id,m:=range next{
   before,ok:=old[id]
-  if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error{
+  if !ok||before.Target!=m.Target||probeState(before.Result)!=probeState(m.Result)||before.Result.Error!=m.Result.Error||before.Result.Status!=m.Result.Status{
    detail:=probeState(m.Result)+":"+m.Result.Error
    if m.Result.ErrorStage!=""{detail+=";stage="+m.Result.ErrorStage}
    if m.Result.TCPResult!=""{detail+=";tcp="+m.Result.TCPResult}

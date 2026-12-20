@@ -6,7 +6,7 @@ body{display:flex;flex-direction:column;margin:0;height:100dvh;font:14px system-
 header{padding:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}header div{margin-left:auto;display:flex;gap:14px}a{color:#215dbc;text-decoration:none}span{color:#566888;font-size:13px}
 iframe{border:0;flex:1;background:white}
 </style></head>
-<body><header><a href="/hub" aria-label="返回设备主页"><b>‹ {{.HubTitle}}</b></a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">书签</a></div></header>
+<body><header><a href="/hub" aria-label="返回书签页"><b>‹ {{.HubTitle}}</b></a><strong>{{.Device.Name}}</strong><span role="status">正在等待设备登录表单…</span><div><a href="/">导航</a><a href="/hub">书签</a></div></header>
 <iframe title="{{.Device.Name}}"></iframe>
 <script>
 (()=>{
