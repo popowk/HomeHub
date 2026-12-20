@@ -66,7 +66,7 @@ func (a *App) savedLogin(s Service) (savedDeviceLogin, bool) {
 	if e != nil || json.Unmarshal(raw, &data) != nil {
 		return savedDeviceLogin{}, false
 	}
-	return data, data.User != "" && data.Password != ""
+	return data, data.Password != ""
 }
 
 // Caller holds the service lock. Never expose account names or passwords in config.
@@ -109,7 +109,7 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			if a.disableSharedProxy || s.Mode == "direct" || s.Mode == "browser" || strings.TrimSpace(in.User) == "" || len(in.User) > 1024 || in.Password == "" || len(in.Password) > 4096 {
+			if a.disableSharedProxy || s.Mode == "direct" || s.Mode == "browser" || len(in.User) > 1024 || in.Password == "" || len(in.Password) > 4096 {
 				http.Error(w, "无法预填该设备", 400)
 				return
 			}
@@ -117,6 +117,9 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 			if e != nil {
 				http.Error(w, "无法保护设备密码", 500)
 				return
+			}
+			if strings.TrimSpace(in.User) == "" {
+				in.User = ""
 			}
 			raw, _ := json.Marshal(savedDeviceLogin{in.User, in.Password})
 			if writePrivate(a.fillPath(s.ID), box.Seal(nil, nil, raw, fillBinding(s))) != nil {
@@ -166,8 +169,8 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 	data, ok := a.savedLogin(s)
 	a.fillMu.Unlock()
 	a.mu.RUnlock()
-	if !ok {
-		http.Error(w, "该设备未保存可用账号", 404)
+	if !ok || s.DisablePrefill {
+		http.Error(w, "设备预填不可用，请返回书签刷新。", 404)
 		return
 	}
 	if adaptiveDeviceMode(s.Mode) {
@@ -177,18 +180,22 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	// Only this top-level user-initiated POST supplies one device's fill script.
+	// The normal hub GET and config APIs never return credentials.
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
-	w.Header().Set("Referrer-Policy", "same-origin")
 	launch := deviceLaunchPath(s)
 	if tag := a.routeLabel(r, s); tag != "" {
 		launch = queryReference(strings.TrimPrefix(launch, "/p/"+s.ID), tag)
 	}
-	_ = fillPage.Execute(w, struct {
-		Device   Service
-		Path     string
-		Login    savedDeviceLogin
-		HubTitle string
-	}{s, launch, data, a.site().HubTitle})
+	var script strings.Builder
+	if err := fillPage.Execute(&script, struct {
+		Device Service
+		Path   string
+		Login  savedDeviceLogin
+	}{s, launch, data}); err != nil {
+		http.Error(w, "预填页面无法加载", 500)
+		return
+	}
+	page := strings.Replace(a.hubPage(false), "<!--device-prefill-->", script.String(), 1)
+	a.writeHub(w, false, page)
 }

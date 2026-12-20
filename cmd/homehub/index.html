@@ -77,10 +77,6 @@ header #tabs,header .bar{border:none;gap:3px;padding:0}
 header #tabs{flex-shrink:1}
 header button,header a.action{min-height:32px;padding:6px 9px}
 header .bar summary{padding:6px 9px}
-#activeFill:empty{display:none}
-#activeFill button,.tile-actions form[data-prefill] button{color:var(--accent);background:var(--soft);white-space:nowrap;font-weight:550}
-#activeFill button:hover,.tile-actions form[data-prefill] button:hover{background:var(--accent);color:var(--panel)}
-@media(max-width:380px){#activeFill button{font-size:12px;padding-inline:5px}#activeFill button span{display:none}}
 @media(max-width:600px){#devicePicker span{display:none}.bar details[open] .more-actions{right:-80px}}
 #hubBrand{display:flex;align-items:center;gap:8px;padding-right:10px;text-decoration:none;color:var(--ink);font-weight:700;font-size:16px;white-space:nowrap;flex:none}
 #hubBrand img{width:25px;height:25px;object-fit:contain;border-radius:7px}
@@ -217,6 +213,9 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 .service-fields .danger:hover{border-color:var(--line)}
 .account{border-block:1px solid var(--line);margin-top:14px;padding:10px 0;font-size:13px}
 .account summary,#deviceBackup summary{cursor:pointer}
+.account .auto-fill{display:flex;align-items:center;gap:6px;margin-top:12px;cursor:pointer}
+.account .auto-fill input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent)}
+#fillStatus:not(:empty){position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:6;max-width:90vw;padding:7px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;pointer-events:none;box-shadow:0 4px 20px #172b4f15}
 .account small{margin-left:10px;font-weight:400}
 .account[data-state=saved] small{color:var(--good)}
 .account[data-state=changed] small{color:var(--accent)}
@@ -367,8 +366,10 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #moveSites:not(:disabled),#showChecks[aria-expanded=true]{color:var(--accent)}
 @media(max-width:620px){#catalogPage .admin-tools{flex-wrap:wrap}#catalogPage #filterBook{flex-basis:100%}#undoSort{margin-left:auto}.toolRow{font-size:12px}#bulkBar{position:static}}
 </style></head><body>
-<header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><div id="activeFill"></div><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
+<header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
+<div id="fillStatus" role="status"></div>
+<!--device-prefill-->
 <main id="workspace"><section id="overview" class="overview" aria-label="设备">
  <div class="hub-content hub-toolbar">
   <div id="statusFilters" role="group" aria-label="按设备状态筛选">
@@ -711,7 +712,8 @@ function discardExcept(id){for(const [k,f] of frames){if(k!==id)discardFrame(k,f
 function ensureFrame(s){
  if(!canFrame(s)||frames.has(s.id))return;
  const f=document.createElement('iframe');f.title=s.name;f.referrerPolicy='same-origin';
- captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f)
+ captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f);
+ document.dispatchEvent(new CustomEvent('deviceframe',{detail:{id:s.id,frame:f}}))
 }
 const adminViews={menuBackups:'backupPage',menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
 let currentPane=null;
@@ -893,8 +895,6 @@ function select(id){
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
  $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
  $('external').hidden=!s;if(s)$('external').href=address(s);directLink($('directExternal'),s);
- $('activeFill').replaceChildren();
- if(s?.prefill&&!nativePanel&&!secondary&&actualRoute(s)==='proxy')addFillButton($('activeFill'),s);
  $('reload').disabled=!s;$('probe').disabled=!s;$('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
  $('moreMenu').open=false;fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
@@ -904,7 +904,7 @@ function deviceSymbol(src,fallback){
  img.onload=()=>symbol.replaceChildren(img);img.src=src;return symbol
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
-function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=()=>select(s.id);return b}
+function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
 function render(keepNative){
  const adaptive=!nativePanel&&services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
@@ -929,7 +929,7 @@ function render(keepNative){
    const actions=document.createElement('div');actions.className='tile-actions';
    const route=actualRoute(s);
    const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
-   const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=()=>select(s.id);
+   const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=e=>openDevice(s,e);
    if(nativePanel)nativePanel.actions(s,actions,open,external);else{
    const setup=canSetupLAN(s);
    if(setup){
@@ -944,12 +944,12 @@ function render(keepNative){
     const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='当前入口暂不能打开该设备。';actions.append(hint)
    }
    if(s.route&&route==='proxy'){
-    external.href='/?device='+encodeURIComponent(s.id);external.textContent='↗';external.title='新标签页';external.setAttribute('aria-label','新标签页');actions.append(external);
+    external.href='/?device='+encodeURIComponent(s.id);
+    if(shouldFill(s))external.onclick=e=>openDevice(s,e,true);external.textContent='↗';external.title='新标签页';external.setAttribute('aria-label','新标签页');actions.append(external);
     if(directAvailable(s)&&/^home[ _-]?assistant$/i.test(s.name.trim())){
      const direct=document.createElement('a');direct.className='action';direct.textContent='本页直连';directLink(direct,s);actions.append(direct)
     }
    }
-   if(s.prefill&&route==='proxy'&&s.mode!=='browser')addFillButton(actions,s);
    if(s.id==='ikuai'){
     const fix=ikuaiButton(s);fix.dataset.ikuaiId=s.id;fix.className='setup-proxy';fix.hidden=true;actions.append(fix)
    }
@@ -960,7 +960,8 @@ function render(keepNative){
  }
  if(!services.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='暂无设备';$('cards').append(empty)}
  const requested=new URLSearchParams(location.search).get('device');
- select(keepNative||services.find(s=>s.route&&s.id===requested)?.id||'');paintStatus()
+ const launch=document.body.dataset.openDevice;delete document.body.dataset.openDevice;
+ select(keepNative||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus()
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
@@ -1124,7 +1125,7 @@ function planServiceAppend(input,current,homeOrigin){
 
 function serviceEditorFields(s,original=s){
  const field=k=>{const v=s[k]||'';return original&&s[k]===original[k]?v:v.trim()};
- return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{})};
+ return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{}),...(s.disable_prefill?{disable_prefill:true}:{})};
 }
 function previewBatch(){
  const status=$('batchServiceStatus'),button=$('appendServices');
@@ -1344,7 +1345,7 @@ async function writeSnapshot(id=''){
  }finally{savingSnapshot=false;$('settingsMenu').inert=false}
 }
 $('snapshotNow').onclick=()=>writeSnapshot();
-$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{})}));delete $('config').dataset.edited;editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
+$('importJson').onclick=()=>{try{const v=JSON.parse($('config').value);if(!Array.isArray(v)||v.length>64||v.some(s=>!s||typeof s!=='object'||!['id','name','url','mode'].every(k=>typeof s[k]==='string')))throw Error('请导入合法的服务数组');if(v.some(s=>s.top_nav!==undefined&&(!['','on','off'].includes(s.top_nav)||(s.top_nav&&!navMode(s)))))throw Error('顶部导航设置无效');draft=v.map(({id,name,url,mode,group,top_nav,disable_prefill})=>({id,name,url,mode,group:typeof group==='string'?group:'',...(top_nav?{top_nav}:{}),...(disable_prefill===true?{disable_prefill:true}:{})}));delete $('config').dataset.edited;editRows();$('message').textContent='已导入，保存后生效'}catch(e){$('message').textContent=e.message}};
 $('cancel').onclick=()=>$('editor').close();
 $('save').onclick=async()=>{
  const b=$('save'),msg=$('message');
@@ -1357,10 +1358,10 @@ $('save').onclick=async()=>{
   }
   const change=accountEdits.get(s);
   if(!change)continue;
-  if(!change.remove&&(!change.user.trim()||!change.password)){
+  if(!change.remove&&!change.password){
    const panel=revealDevice(i).querySelector('.account');panel.open=true;
-   panel.querySelector(change.user.trim()?'input[type=password]':'input[type=text]').focus();
-   msg.textContent=rows[i].name+'：请同时填写设备账号和密码，或全部留空。';return
+   panel.querySelector('input[type=password]').focus();
+   msg.textContent=rows[i].name+'：请填写设备密码，账号可留空。';return
   }
   const {id,url,mode,name}=rows[i];pending.push({s,name,data:{id,url,mode,...change}})
  }
@@ -2386,13 +2387,17 @@ function savedAccount(s){
 function addAccount(card,s){
  const panel=adminNode('details','','wide account'),summary=adminNode('summary','密码预填'),status=adminNode('small','');
  const grid=adminNode('div','','form-grid'),note=adminNode('p','仅预填，不自动登录。HTTP 传输不加密。');
- summary.append(status);panel.append(summary,grid,note);card.append(panel);
+ const option=adminNode('label','','auto-fill'),enabled=document.createElement('input');
+ enabled.type='checkbox';enabled.checked=!s.disable_prefill;
+ enabled.onchange=()=>{if(enabled.checked)delete s.disable_prefill;else s.disable_prefill=true;update()};
+ option.append(enabled,'打开时预填');
+ summary.append(status);panel.append(summary,option,grid,note);card.append(panel);
  const input=(title,type,limit)=>{
   const label=adminNode('label',title),field=document.createElement('input');
   field.type=type;field.maxLength=limit;field.autocomplete=type==='password'?'new-password':'off';
   label.append(field);grid.append(label);field.oninput=update;field.onchange=update;return field
  };
- const user=input('设备账号','text',256),password=input('设备密码','password',1024);
+ const user=input('设备账号（选填）','text',256),password=input('设备密码','password',1024);
  let remove=!!accountEdits.get(s)?.remove;
  const clear=adminAction('',()=>{remove=!remove;user.value=password.value='';update()},'danger');
  panel.append(clear);
@@ -2407,7 +2412,7 @@ function addAccount(card,s){
   if(changed)accountEdits.set(s,{user:user.value,password:password.value,remove});
   else accountEdits.delete(s);
   panel.dataset.state=changed?'changed':saved?'saved':'empty';
-  status.textContent=remove?'保存后清除':changed?'待保存':saved?'已保存':'未设置';
+  status.textContent=remove?'保存后清除':changed?'待保存':saved?(enabled.checked?'已保存':'已停用'):'未设置';
  }
  const edit=accountEdits.get(s);
  if(edit){user.value=edit.user;password.value=edit.password;panel.open=true}
@@ -2419,12 +2424,19 @@ function addAccount(card,s){
 $('editor').addEventListener('close',()=>{
  if(!$('editor').open){draft=[];draftBase.clear();draftRevision='';$('serviceRows').replaceChildren();$('config').value=''}
 });
-function addFillButton(actions,s){
- const f=document.createElement('form'),button=document.createElement('button');
- f.method='post';f.action='/device-fill';f.dataset.prefill=s.id;
- button.type='submit';button.name='id';button.value=s.id;
- button.append('预填',adminNode('span','登录'));button.title='预填 '+s.name+' 的账号和密码';
- button.setAttribute('aria-label','预填登录');f.append(button);actions.append(f);
+function shouldFill(s){
+ return !nativePanel&&s.prefill&&!s.disable_prefill&&s.mode!=='browser'&&actualRoute(s)==='proxy'&&!canSetupLAN(s)
+}
+function openDevice(s,event,newTab=false){
+ if(!event.isTrusted||!shouldFill(s)){if(!newTab)select(s.id);return}
+ event.preventDefault();
+ // As with select(), make the selected device the source for this navigation.
+ if(location.pathname!=='/hub'&&!newTab)history.replaceState(null,'','/?device='+encodeURIComponent(s.id));
+ const form=document.createElement('form'),id=document.createElement('input');
+ form.method='post';form.action='/device-fill';
+ if(newTab||event.metaKey||event.ctrlKey){form.target='_blank';form.rel='noopener'}
+ id.type='hidden';id.name='id';id.value=s.id;form.append(id);
+ document.body.append(form);form.requestSubmit();form.remove()
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 

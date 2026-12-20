@@ -199,6 +199,32 @@ func TestDeviceFillFromActiveTab(t *testing.T) {
 	}
 }
 
+func TestPasswordOnlyAndPrefillSwitch(t *testing.T) {
+	a, c := navFixture(t)
+	if w := navRequest(a, c, "/api/device-login", `{"id":"box","url":"https://192.168.2.88","password":"onlySecret"}`, ""); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	s := a.services[0]
+	for _, off := range []bool{false, true, false} {
+		s.DisablePrefill = off
+		if err := a.save([]Service{s}); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := a.savedLogin(s); !ok || v.Password != "onlySecret" || v.User != "" {
+			t.Fatal("password-only record lost")
+		}
+		w := navRequest(a, c, "/device-fill", "id=box", "")
+		if (w.Code == 200) == off || strings.Contains(w.Body.String(), "onlySecret") == off {
+			t.Fatal("prefill toggle", off, w.Code)
+		}
+		for _, path := range []string{"/hub", "/?device=box", "/api/config"} {
+			if strings.Contains(navRequest(a, c, path, "", "").Body.String(), "onlySecret") {
+				t.Fatal("secret returned by GET", path)
+			}
+		}
+	}
+}
+
 func TestDeviceLoginBoundary(t *testing.T) {
 	a, c := navFixture(t)
 	input := `{"id":"box","url":"https://192.168.2.88","user":"fixtureUser","password":"testDeviceSecret"}`
