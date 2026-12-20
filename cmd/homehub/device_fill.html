@@ -32,11 +32,13 @@
   const style=el.ownerDocument.defaultView.getComputedStyle(el);
   return !el.disabled&&!el.readOnly&&el.getClientRects().length>0&&style.visibility!=='hidden'&&style.display!=='none'
  }
- function describe(el){return [el.name,el.id,el.placeholder,el.autocomplete,el.getAttribute('aria-label')].join(' ')}
+ function describe(el){return [el.name,el.id,el.placeholder,el.getAttribute('autocomplete'),el.getAttribute('aria-label')].join(' ')}
  function loginFields(doc){
   const passwords=[...doc.querySelectorAll('input[type=password]')].filter(visible);
   if(passwords.length!==1)return;
   const pass=passwords[0],form=pass.form;
+  if(form?.hasAttribute('method')&&form.getAttribute('method').toLowerCase()!=='post')return;
+  if(pass.matches('[autocomplete~="new-password" i],[autocomplete~="one-time-code" i]'))return;
   if(/new[-_ ]?(pass|pwd)|confirm|repeat|otp|one-time-code|验证码|新密码|确认密码/i.test(describe(pass)))return;
   const inputs=[...doc.querySelectorAll('input')].filter(i=>i.form===form&&visible(i));
   const users=inputs.filter(i=>['text','email','tel'].includes(i.type)&&!/captcha|otp|code|验证码/i.test(describe(i)));
@@ -46,12 +48,16 @@
   const dpanel=service.id==='dpanel'&&path.replace(/\/$/,'')===(tag?'/':prefix)+'dpanel/ui/user/login';
   if(dpanel&&user&&!/user|account|用户名|账号|帳號|登录名/i.test(describe(user)))return;
   const scope=form||pass.closest('[role=form]')||doc.body;
-  const submit=[...scope.querySelectorAll('button,input[type=submit],[role=button]')].filter(visible)
-   .map(el=>el.textContent||el.value||el.getAttribute('aria-label')||'').join(' ').replace(/\s/g,'');
+  const controls=[...scope.querySelectorAll('button,input[type=submit],[role=button]')];
+  const submit=controls
+   .map(el=>[el.textContent,el.value,el.getAttribute('aria-label')].join(' ')).join(' ').replace(/\s/g,'');
   if(/register|sign[-_]?up|reset|change[-_]?pass|forgot|注册|修改密码|重置密码/i.test(path+' '+submit))return;
   // A script-driven password-only login needs a positive login signal.
-  const passwordOnly=!user&&/login|signin|unlock|登录|登入|解锁/i.test(submit);
-  if(!form)return dpanel||passwordOnly?{user,pass,form}:null;
+  const passwordOnly=!user&&controls.some(el=>visible(el)&&/login|signin|unlock|登录|登入|解锁/i.test(
+   [el.textContent,el.value,el.getAttribute('aria-label')].join('').replace(/\s/g,'')));
+  if(!user&&!passwordOnly&&!pass.matches('[autocomplete~="current-password" i]')&&
+     !(form?.method==='post'&&!controls.length&&/login|signin|unlock/i.test(path)))return;
+  if(!form)return (dpanel&&user)||passwordOnly?{user,pass,form}:null;
   if(!scoped(form.action)||form.target&&!['_self','_top'].includes(form.target))return;
   if([...form.elements].some(b=>b.hasAttribute('formmethod')&&b.formMethod!=='post'||b.hasAttribute('formaction')&&!scoped(b.formAction)))return;
   if(form.method!=='post'&&(!(dpanel||passwordOnly)||form.hasAttribute('method')||form.getAttribute('action')))return;

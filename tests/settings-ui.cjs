@@ -437,11 +437,11 @@ async function checkSettings(browser){
   assert.equal(await pass.inputValue(),'fixture-only');
   for(const [markup,value] of [
    ['<form method=get><input type=password><button>登录</button></form>',''],
-   ['<form method=post><input type=password autocomplete=new-password></form>',''],
+   ['<form method=post><input type=password autocomplete=new-password><button>登录</button></form>',''],
    ['<form method=post><input type=password value=existing></form>','existing'],
    ['<form method=post><input type=password><button>重置密码</button></form>','']
   ]){
-   form=markup;await openDevice();await page.waitForTimeout(690);assert.equal(await pass.inputValue(),value)
+   form=markup;await openDevice();await page.waitForTimeout(690);assert.equal(await pass.inputValue(),value,markup)
   }
   assert.equal(submits,0);
   assert.deepEqual(pageErrors,[]);
