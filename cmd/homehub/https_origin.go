@@ -28,8 +28,10 @@ func (a *App) publicOrigin(r *http.Request) (string, string) {
 	if native := nativeRequestOrigin(r); native != "" {
 		return native, ""
 	}
+	// Direct TLS keeps its own origin and cookie policy. Only infer the
+	// browser-facing address on the HTTP hop behind a TLS terminator.
 	if r.TLS != nil {
-		return httpsAuthority(r.Host), ""
+		return "", ""
 	}
 	proto, ok := oneProxyValue(r, "X-Forwarded-Proto")
 	if !ok {
@@ -101,9 +103,6 @@ func (a *App) requestUsesSecureCookies(r *http.Request) bool {
 	}
 	if r == nil {
 		return false
-	}
-	if r.TLS != nil {
-		return true
 	}
 	origin, reason := a.publicOrigin(r)
 	return origin != "" && reason == ""
