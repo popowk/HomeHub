@@ -14,22 +14,30 @@ button:hover{border-color:var(--accent)}
 body{font-size:14px}header,nav,.bar{padding:8px 20px;gap:6px;flex-shrink:0}#version{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}button,a.action{font-size:13px;line-height:1.35;min-height:34px;padding:7px 11px;border-radius:7px}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.active{background:var(--soft);color:var(--accent);border-color:var(--accent)}#tabs{flex:1;min-width:0;scrollbar-width:thin}#tabs button{flex-shrink:0;border-color:transparent}#tabs button.active{border-color:var(--line)}.bar .grow{display:none}.bar details{position:relative;flex-shrink:0}.bar summary{cursor:pointer;list-style:none;padding:7px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink)}.bar details[open] .more-actions{position:absolute;right:0;top:calc(100% + 6px);z-index:10;display:grid;gap:5px;padding:8px;min-width:160px;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:0 8px 25px #0002}.more-actions button,.more-actions a{text-align:left}
 .overview{height:100%;overflow:auto;scrollbar-gutter:stable both-edges;--gutter:clamp(12px,1.5vw,28px)}
 .hub-content{width:var(--hub-width,100%);min-width:min(100%,320px);margin-inline:auto;padding-inline:var(--gutter)}
-.hub-toolbar,#statusFilters,#layoutToggle,#hubLayout{display:flex;align-items:center;gap:6px}
-.hub-toolbar{justify-content:space-between;padding-block:14px 4px}
+#statusFilters{display:flex;align-items:center;gap:6px}
+.hub-toolbar{padding-block:14px 4px}
 #statusFilters{flex-wrap:wrap;gap:3px}
 .hub-toolbar button,#hubLayout button,.tile-state{background:transparent;border:0;font-size:12px;min-height:30px;padding:5px 9px;color:var(--muted)}
 .hub-toolbar button:hover,#hubLayout button:hover,.tile-state:hover{background:var(--soft)}
-.hub-toolbar [aria-pressed=true],#layoutToggle[aria-expanded=true]{background:var(--panel);color:var(--accent);box-shadow:0 0 0 1px var(--line)}
+.hub-toolbar [aria-pressed=true]{background:var(--panel);color:var(--accent);box-shadow:0 0 0 1px var(--line)}
 #statusFilters b{margin-left:3px;font-variant-numeric:tabular-nums}
 .tile-state:before,#statusFilters :is([data-filter=online],[data-filter=issue]):before{content:'';display:inline-block;vertical-align:2px;width:6px;height:6px;border-radius:50%;margin-right:5px;background:currentColor}
 #statusFilters [data-filter=online]:before{background:var(--good)}
 #statusFilters [data-filter=issue]:before{background:var(--warn)}
-#hubLayout{width:min(550px,100% - 24px);margin:10px auto 0;padding:10px 12px;gap:12px;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px}
-#hubLayout label{flex:1;display:flex;gap:8px;align-items:center;white-space:nowrap}
+#hubLayout{display:grid;gap:12px;max-width:740px;margin:0 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
+.layout-heading{display:flex;align-items:center;gap:10px}
+.layout-heading strong{color:var(--ink);font-size:14px}
+#layoutReset{margin-left:auto;color:var(--accent)}
+#layoutHint:empty{display:none}
+.layout-controls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#hubLayout label{display:flex;gap:8px;align-items:center;white-space:nowrap;min-width:0}
 #hubLayout input{width:0;flex:1;min-width:0;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
-#hubLayout output{width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
-#hubLayout button{color:var(--accent)}
-@media(max-width:580px){#hubLayout{flex-wrap:wrap;gap:6px}#hubLayout label{flex-basis:100%}#hubLayout button{margin-left:auto}.hub-toolbar button{padding-inline:6px}.overview{scrollbar-gutter:auto}}
+#hubLayout output{width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+#layoutPreview{padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+#previewCards{display:grid;gap:4px;margin:auto}
+#previewCards i{border-radius:4px;background:var(--soft);border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));min-width:0;height:20px}
+#previewCards i:before{content:"";display:block;width:32%;height:3px;border-radius:2px;margin:7px;background:var(--accent);opacity:.6}
+@media(max-width:680px){.layout-controls{grid-template-columns:1fr;gap:12px}.hub-toolbar button{padding-inline:6px}.overview{scrollbar-gutter:auto}}
 .hub-body{padding-bottom:28px}
 .resource-strip{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px;color:var(--muted);font-size:12px;margin:10px 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-width,240px)),1fr));gap:12px}
@@ -76,8 +84,7 @@ header .bar summary{padding:6px 9px}
 .device-symbol{position:relative;display:inline-grid;place-items:center;flex:none;width:16px;height:16px;font-size:13px;line-height:1}
 .device-symbol img{position:absolute;object-fit:contain;width:100%;height:100%;border-radius:3px}
 .tile-icon .device-symbol,.direct-site .device-symbol{width:19px;height:19px;font-size:16px}
-.hub-tools,#quickLink,.logo-line,.site-save{display:flex;align-items:center;gap:6px}
-#quickLink:hover,#layoutToggle:hover{color:var(--accent)}
+.logo-line,.site-save{display:flex;align-items:center;gap:6px}
 #siteForm{display:grid;gap:16px;max-width:740px}
 #siteForm label{display:grid;gap:7px;min-width:0;color:var(--muted);font-size:13px}
 #siteForm input,#siteForm textarea{font:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);width:100%;padding:10px;resize:vertical}
@@ -91,7 +98,6 @@ header .bar summary{padding:6px 9px}
 #logoPreview{width:52px;height:52px;object-fit:contain;border-radius:9px}
 #siteSave{background:var(--accent);color:var(--panel);border:0;padding-inline:20px}
 @media(max-width:760px){#hubBrand span{display:none}#hubBrand{padding-right:2px}.site-titles{grid-template-columns:1fr}}
-@media(max-width:520px){#quickLink span{display:none}.hub-tools{gap:1px}}
 @media(max-width:360px){header #devicePicker,header .bar summary{padding-inline:4px;font-size:12px}}
 /* page-switch */
 #bookEditor{max-height:90dvh;overflow:auto}
@@ -213,7 +219,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  .account .form-grid{grid-template-columns:1fr}
 }
 
-#settingsMenu :is(input:not([type=checkbox]),textarea,select){background:var(--panel);max-width:100%;border:1px solid var(--line);padding:9px 10px;border-radius:8px;color:var(--ink)}
+#settingsMenu :is(input:not([type=checkbox],[type=range]),textarea,select){background:var(--panel);max-width:100%;border:1px solid var(--line);padding:9px 10px;border-radius:8px;color:var(--ink)}
 #settingsMenu .settings-section{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:6px 16px}
 #adminPanels:has(#dnsView[open]),#adminPanels>#dnsView[open]{height:100%;padding:0}
 #dnsView[open]{display:flex;flex-direction:column;overflow:hidden}
@@ -265,7 +271,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  .admin-page>.admin-head{padding:10px 14px}
  .admin-head h2{font-size:17px}
  #adminPanels>dialog{padding:12px}
- .catalog-actions{gap:6px}.catalog-actions button{flex:1;padding:7px 5px}
+ .catalog-actions{gap:6px}.catalog-actions button{flex:1 0 auto;padding:7px 5px;font-size:12px;white-space:nowrap}
 }
 </style></head><body>
 <header><a id="hubBrand" href="/hub" aria-label="返回设备主页" title="返回设备主页"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" hidden><span>HomeHub</span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" hidden title="搜索全部设备"><span>更多</span>设备</button><div class="bar is-overview"><button id="reload">刷新</button><details id="moreMenu"><summary>操作</summary><div class="more-actions"><button id="probe">测试连接</button><a class="action" id="external" target="_blank" rel="noopener noreferrer">独立打开</a><a class="action" id="directExternal" target="_blank" rel="noopener noreferrer" hidden>原始地址</a><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="fullscreen">全屏</button><button id="closeBackground" hidden>关闭后台页面</button></div></details></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">书签</a><button type="button" id="hubHome" aria-current="page">HomeHub</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
@@ -278,15 +284,6 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
    <button data-filter="issue" aria-pressed="false">需关注 <b id="countIssue">—</b></button>
    <button data-filter="unknown" aria-pressed="false" hidden>未检测 <b id="countUnknown">—</b></button>
   </div>
-  <div class="hub-tools"><button id="quickLink" type="button" title="添加私密书签" aria-label="添加私密书签"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 13v8l-6-4-6 4V4h9M18 2v9m-4-4.5h8"/></svg><span>添加书签</span></button>
-  <button id="layoutToggle" aria-expanded="false" aria-controls="hubLayout">
-   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 5h3m4 0h7M1 11h7m4 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>布局
-  </button></div>
- </div>
- <div id="hubLayout" hidden>
-  <label for="hubWidth">页面宽度<input id="hubWidth" type="range" min="60" max="100" step="5" value="100"><output id="widthValue" for="hubWidth"></output></label>
-  <label for="cardWidth">卡片大小<input id="cardWidth" type="range" min="200" max="380" step="10" value="240"><output id="cardValue" for="cardWidth"></output></label>
-  <button id="layoutReset">恢复默认</button>
  </div>
  <div class="hub-content hub-body">
   <p id="proxyPolicy" hidden>共享路径代理已关闭。</p>
@@ -310,7 +307,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
-<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="newGroup">＋ 添加分类</button></div>
+<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button></div>
 <div class="admin-tools"><input type="search" aria-label="筛选书签" id="filterBook" placeholder="查找网站、域名或分类"><span id="bookCount"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
@@ -357,6 +354,15 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  <p id="pinMessage" role="status"></p>
 </dialog>
 <dialog id="sitePanel">
+<section id="hubLayout" aria-label="HomeHub 布局">
+ <div class="layout-heading"><strong>HomeHub 布局</strong><span id="layoutColumns"></span><button type="button" id="layoutReset">恢复默认</button></div>
+ <div id="layoutPreview" aria-hidden="true"><div id="previewCards"></div></div>
+ <div class="layout-controls">
+  <label for="hubWidth">页面宽度<input id="hubWidth" type="range" min="60" max="100" step="5" value="100"><output id="widthValue" for="hubWidth"></output></label>
+  <label for="cardWidth">卡片大小<input id="cardWidth" type="range" min="200" max="380" step="10" value="240"><output id="cardValue" for="cardWidth"></output></label>
+ </div>
+ <span id="layoutHint" role="status"></span>
+</section>
 <form id="siteForm">
  <div class="logo-line">
   <div class="logo-box"><img id="logoPreview" alt="" hidden><span id="logoEmpty">Logo</span></div>
@@ -1075,11 +1081,24 @@ function initHubLayout(){
   const style=$('overview').style;
   $('widthValue').value=width.value+'%';$('cardValue').value=card.value+'px';
   style.setProperty('--hub-width',$('widthValue').value);
-  style.setProperty('--card-width',$('cardValue').value)
+  style.setProperty('--card-width',$('cardValue').value);
+  preview()
+ }
+ function preview(){
+  const viewport=$('overview').clientWidth||document.documentElement.clientWidth;
+  const widthPx=Math.max(Math.min(320,viewport),viewport*width.valueAsNumber/100);
+  const gutter=Math.min(28,Math.max(12,innerWidth*.015));
+  const columns=Math.max(1,Math.floor((widthPx-2*gutter+12)/(card.valueAsNumber+12)));
+  const grid=$('previewCards');
+  grid.style.width=(widthPx/Math.max(1,viewport)*100)+'%';
+  grid.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
+  $('layoutColumns').textContent=columns+' 列';
+  if(grid.childElementCount!==columns*2)grid.replaceChildren(...Array.from({length:columns*2},()=>document.createElement('i')))
  }
  function save(){
   apply();
-  try{localStorage.setItem(key,JSON.stringify({width:width.valueAsNumber,card:card.valueAsNumber}))}catch{}
+  try{localStorage.setItem(key,JSON.stringify({width:width.valueAsNumber,card:card.valueAsNumber}));$('layoutHint').textContent='已保存到当前浏览器'}
+  catch{$('layoutHint').textContent='无法保存，仅本页生效'}
  }
  try{
   const saved=JSON.parse(localStorage.getItem(key));
@@ -1088,10 +1107,7 @@ function initHubLayout(){
  }catch{}
  apply();
  width.oninput=card.oninput=save;
- $('layoutToggle').onclick=()=>{
-  const panel=$('hubLayout');panel.hidden=!panel.hidden;
-  $('layoutToggle').setAttribute('aria-expanded',String(!panel.hidden))
- };
+ window.addEventListener('resize',preview);
  $('layoutReset').onclick=()=>{width.value=width.defaultValue;card.value=card.defaultValue;save()}
 }
 initHubLayout();
@@ -1535,22 +1551,20 @@ $('moreMenu').addEventListener('click',e=>{if(e.target.closest('button,a'))$('mo
 let books=[],categories=[],revision='',editing=-1,editGroupIndex=-1,lookup=0,lastAuto='',timer,writing=false;
 const audiences={'':'始终显示',signed:'仅登录后显示',guest:'仅未登录显示',hidden:'始终隐藏'};
 const expandedGroups=new Set();
-$('quickLink').onclick=async()=>{
- if(writing)return;
- $('quickLink').disabled=true;
- try{
-  await readBooks();
-  if($('settingsMenu').open)return;
-  if(!revision){showConnection('无法读取书签，请重新登录后重试。');return}
-  let groups=categories.filter(g=>g.hub&&g.visibility==='signed');
-  if(!groups.length){
-   let name='私密书签',n=1;
-   while(categories.some(g=>g.name===name))name='私密书签 '+(++n);
-   groups=[{name,hub:true,visibility:'signed'}];categories.push(groups[0])
-  }
-  editBook(-1,groups[0].name,groups)
- }finally{$('quickLink').disabled=false}
+let privateDraft=null;
+$('quickLink').onclick=()=>{
+ if(writing||!revision)return;
+ let groups=categories.filter(g=>g.hub&&g.visibility==='signed');
+ if(!groups.length){
+  let name='私密书签',n=1;
+  while(categories.some(g=>g.name===name))name='私密书签 '+(++n);
+  privateDraft={name,hub:true,visibility:'signed'};groups=[privateDraft]
+ }
+ editBook(-1,groups[0].name,groups)
 };
+function selectedBookGroup(){
+ return privateDraft||categories.find(g=>g.name===$('bookGroup').value)
+}
 function audiencesFor(el,hub,value){
  el.replaceChildren(...Object.entries(audiences).filter(([k])=>!hub||k==='signed'||k==='hidden').map(([k,v])=>new Option(v,k)));
  el.value=hub&&value!=='hidden'?'signed':value||'';
@@ -1558,20 +1572,20 @@ function audiencesFor(el,hub,value){
 function bookMessage(msg){$('bookStatus').textContent=msg}
 function cancelLookup(){clearTimeout(timer);lookup++}
 function bookScope(){
- const g=categories.find(x=>x.name===$('bookGroup').value);
+ const g=selectedBookGroup();
  const v=$('bookAudience').value;
  const incompatible=g?.visibility==='hidden'||v==='hidden'||(g?.visibility&&v&&g.visibility!==v);
  $('bookScope').textContent=incompatible?'仅后台可见。':g?.hub?'仅登录后显示，直连会在浏览器中打开目标网址。':g?.visibility&&!v?'沿用分类范围：'+audiences[g.visibility]:'';
 }
 function scopeChanged(value){
- const g=categories.find(x=>x.name===$('bookGroup').value);
+ const g=selectedBookGroup();
  audiencesFor($('bookAudience'),!!g?.hub,value);bookScope();
 }
 $('bookGroup').onchange=()=>scopeChanged($('bookAudience').value);
 $('bookAudience').onchange=bookScope;
 function editBook(i=-1,group='',privateGroups=null){
  if(writing||!revision)return;
- if(!categories.length){editGroup();return}
+ if(!categories.length&&!privateGroups){editGroup();return}
  cancelLookup();editing=i;lastAuto='';
  const b=books[i];$('bookHeading').textContent=b?'编辑网站':privateGroups?'添加私密书签':'添加网站';
  $('bookTitle').placeholder=privateGroups?'填写标题或点「自动获取」':'自动识别或手动填写';
@@ -1627,12 +1641,12 @@ function clearCatalog(){
 }
 async function readBooks(){
  const ticket=++catalogRead;
- revision='';$('manageBookmarks').disabled=$('newGroup').disabled=true;
+ revision='';$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
  try{
   const data=await fetchJSON('/api/bookmarks');if(ticket!==catalogRead)return;
   books=data.items;categories=data.groups;revision=data.revision;if($('settingsMenu').open)listBooks();$('catalogMessage').textContent='';
-  $('manageBookmarks').disabled=$('newGroup').disabled=false;
+  $('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
  }catch{if(ticket===catalogRead)$('catalogMessage').textContent='无法读取导航，请重新打开设置。'}
 }
 $('manageBookmarks').onclick=()=>editBook();
@@ -1640,11 +1654,11 @@ $('newGroup').onclick=()=>editGroup();
 $('filterBook').oninput=listBooks;
 $('closeBook').onclick=()=>$('bookEditor').close();
 $('closeGroup').onclick=()=>$('groupEditor').close();
-$('bookEditor').onclose=()=>{cancelLookup();$('bookForm').reset();if(!$('settingsMenu').open)clearCatalog()};
+$('bookEditor').onclose=()=>{cancelLookup();privateDraft=null;$('bookForm').reset()};
 async function recognizeTitle(force){
  const url=$('bookURL').value.trim(),field=$('bookTitle');
  if(!/^https?:\/\//i.test(url)||!$('bookURL').validity.valid){if(force)bookMessage('请填写完整网址');return}
- if(!force&&(categories.find(g=>g.name===$('bookGroup').value)?.hub||field.value&&field.value!==lastAuto))return;
+ if(!force&&(selectedBookGroup()?.hub||field.value&&field.value!==lastAuto))return;
  const id=++lookup;bookMessage('正在识别…');
  try{
   const result=await fetchJSON('/api/bookmarks/title',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
@@ -1656,7 +1670,7 @@ async function recognizeTitle(force){
 $('bookURL').oninput=()=>{
  cancelLookup();bookMessage('');
  if($('bookTitle').value===lastAuto)$('bookTitle').value='';
- if(!categories.find(g=>g.name===$('bookGroup').value)?.hub)timer=setTimeout(()=>recognizeTitle(false),650);
+ if(!selectedBookGroup()?.hub)timer=setTimeout(()=>recognizeTitle(false),650);
 };
 $('bookTitle').oninput=()=>{lastAuto='';cancelLookup();bookMessage('')};
 $('recognize').onclick=()=>{cancelLookup();recognizeTitle(true)};
@@ -1682,7 +1696,7 @@ function saveBooks(remove){
   if(editing>=0&&books[editing].group!==b.group&&!confirm('移动到「'+b.group+'」后将按新分类的显示范围展示，确认移动？'))return;
   if(editing<0)next.push(b);else next[editing]=b;
  }
- expandedGroups.add(b.group);publishBooks(next,categories,'bookEditor',$('bookStatus'));
+ expandedGroups.add(b.group);publishBooks(next,privateDraft?[...categories,privateDraft]:categories,'bookEditor',$('bookStatus'));
 }
 function saveCategory(remove){
  const i=editGroupIndex,prev=categories[i],next=categories.slice(),msg=$('groupStatus');
