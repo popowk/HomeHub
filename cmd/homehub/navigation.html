@@ -37,24 +37,31 @@ nav a,#menu{display:flex;align-items:center;gap:11px;border-radius:9px;padding:1
 nav a{min-width:0}
 nav span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 nav svg{color:var(--muted)}
+.glyph{flex:none;width:19px;text-align:center;font:600 16px/1.25 system-ui;white-space:nowrap;overflow:hidden;text-overflow:clip}
 nav a[aria-current]{font-weight:650}
 nav a[aria-current] svg{color:inherit}
 nav a:hover{color:var(--blue);background:var(--bg)}
 #menu{color:var(--muted);font-size:12px;margin-bottom:8px}
 #mobileMenu,#shade{display:none}
-main{flex:1;min-height:0;overflow:auto;margin-left:var(--rail);padding:22px clamp(16px,2vw,32px) 48px;scrollbar-gutter:stable}
-section{scroll-margin-top:18px;margin:0 auto 26px;width:var(--nav-width,100%);max-width:1800px}
+main{flex:1;min-height:0;overflow:auto;margin-left:var(--rail);padding:20px clamp(14px,1.5vw,26px) 40px;scrollbar-gutter:stable}
+section{scroll-margin-top:18px;margin:0 auto 22px;width:var(--nav-width,100%);max-width:2160px}
 h2{font-size:16px;margin:0 0 10px 2px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 small{font:12px system-ui;color:var(--muted)}
 h2 small{font-size:11px;font-weight:550;border:1px solid var(--line);padding:1px 6px;border-radius:10px}
 h2:after{content:'';height:1px;background:var(--line);flex:1;margin-left:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--nav-card,208px)),1fr));gap:var(--gap)}
-.site{display:flex;align-items:center;gap:11px;min-width:0;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;transition:border-color .15s,box-shadow .15s}
+.site{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;background:var(--paper);border:1px solid var(--line);border-radius:12px;transition:border-color .15s,box-shadow .15s}
 .site:hover,.site:focus-visible{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 52%,var(--line));box-shadow:0 4px 12px #1d3b7110}
 .mark{display:grid;place-items:center;position:relative;width:33px;height:33px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
 .mark img{position:absolute;width:100%;height:100%;padding:4px;object-fit:contain;background:#fff;opacity:0}
 img.ready{opacity:1}
-.copy{min-width:0;display:grid;gap:3px}
+.copy{min-width:0;display:grid;gap:3px;flex:1}
+.copy b{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.35}
+.site{container-type:inline-size}
+@container (max-width:180px){
+ .copy b{font-size:13px}
+ .mark{width:27px;height:27px}
+}
 .copy>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .copy small{font-size:11px}
 b{font-weight:580}
@@ -63,13 +70,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 @media(min-width:761px){body.fold{--rail:65px}.fold :is(nav,#menu) span{display:none}}
 @media(max-width:760px){
  .brand,kbd,#menu,aside{display:none}#mobileMenu{display:grid;place-items:center;padding:5px}
- .fold aside{display:block}.fold #shade{display:block;position:fixed;inset:46px 0 0;background:#18223850;z-index:2}
- #searchBar{padding:0 2px;gap:4px}#engine{font-size:12px;padding:0 1px;max-width:76px}
- main{margin:0;padding:16px 10px;scrollbar-gutter:auto}section{width:max(min(320px,100%),var(--nav-width,100%));margin-bottom:20px}
+ .fold aside{display:block;width:min(79vw,286px);padding:8px 10px max(12px,env(safe-area-inset-bottom));box-shadow:10px 0 28px #101a3221;overscroll-behavior:contain}
+ nav a{min-height:44px}#mobileMenu{height:38px;width:32px}
+ #searchBar{height:36px}#search{font-size:16px}#search::placeholder{font-size:12px}
+ #searchBar button{width:30px;height:34px;flex:none}.fold #shade{display:block;position:fixed;inset:46px 0 0;background:#18223850;z-index:2}
+ #searchBar{padding:0 2px;gap:3px}#engine{font-size:12px;padding:0 1px;max-width:76px}
+ main{margin:0;padding:16px 10px;scrollbar-gutter:auto}section{width:max(min(380px,100%),var(--nav-width,100%));margin-bottom:20px}
  .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,min(var(--nav-card,208px),calc(50% - 4px))),1fr));gap:7px}
  .site{gap:7px;padding:10px 8px;border-radius:10px}.mark{width:28px;height:28px}.copy{font-size:13px}.copy small{font-size:10px}
 }
-@media(max-width:480px){header:has(.page-switch) #engine{max-width:52px}}
+@media(max-width:480px){header:has(.page-switch) #engine{max-width:55px}#search{padding:0}}
+@media(max-width:360px){#searchBar button{width:24px}.site{padding:8px 6px;gap:5px}.copy small{display:none}}
 @media(prefers-reduced-motion:reduce){.site{transition:none}}
 /* page-switch */
 </style>
@@ -83,7 +94,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 </header>
 <div id="shade"></div>
 <aside id="categories"><button id="menu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>分类</span></button><nav aria-label="分类">{{range $i,$group:=.Groups}}
-<a href="#g{{$i}}" title="{{.Name}}" aria-label="{{.Name}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>{{.Name}}</span></a>{{end}}
+<a href="#g{{$i}}" title="{{.Name}}" aria-label="{{.Name}}">{{if .Icon}}<i class="glyph" aria-hidden="true">{{.Icon}}</i>{{else}}<svg data-symbol="{{.Symbol}}" viewBox="0 0 24 24" aria-hidden="true"><path/></svg>{{end}}<span>{{.Name}}</span></a>{{end}}
 </nav></aside>
 <main>
 {{range $i,$group:=.Groups}}
@@ -113,8 +124,9 @@ const paths=[
 'M3 6h6l3 3h9v11H3z'];
 const sections=[...document.querySelectorAll('section')], links=[...document.querySelectorAll('nav a')];
 const menu=document.querySelector('#menu'), query=document.querySelector('#search'),mobile=matchMedia('(max-width:760px)');
-links.forEach((a,i)=>{
- a.querySelector('path').setAttribute('d',paths[i%paths.length]);
+links.forEach(a=>{
+ const svg=a.querySelector('svg');
+ if(svg)svg.querySelector('path').setAttribute('d',paths[svg.dataset.symbol]);
  a.onclick=()=>{if(mobile.matches)toggle(false)};
 });
 function toggle(fold){
@@ -129,7 +141,11 @@ function restoreRail(){
  toggle(fold)
 }
 restoreRail();mobile.onchange=restoreRail;
-document.querySelector('#mobileMenu').onclick=menu.onclick=()=>toggle(!document.body.classList.contains('fold'));
+const mobileMenu=document.querySelector('#mobileMenu');
+mobileMenu.onclick=menu.onclick=()=>{
+ toggle(!document.body.classList.contains('fold'));
+ if(mobile.matches)document.querySelector('nav a:not([hidden])')?.focus();
+};
 document.querySelector('#shade').onclick=()=>toggle(false);
 if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('kbd').textContent='Ctrl K';
 for(const img of document.querySelectorAll('.mark img')){
@@ -146,11 +162,11 @@ content.addEventListener('scroll',sync,{passive:true});sync();
 const engine=document.querySelector('#engine');
 const engines={baidu:'https://www.baidu.com/s?wd=',bing:'https://www.bing.com/search?q=',google:'https://www.google.com/search?q=',duck:'https://duckduckgo.com/?q='};
 function choose(){
- query.placeholder=engine.value==='local'?'搜索网站、分类或网址':'用'+engine.selectedOptions[0].textContent+'搜索网页';
+ query.placeholder=engine.value==='local'?(mobile.matches?'搜索网站':'搜索网站、分类或网址'):'用'+engine.selectedOptions[0].textContent+'搜索网页';
  query.setAttribute('aria-label',engine.value==='local'?'搜索网站':query.placeholder);
 }
 try{const saved=localStorage.getItem('nav.engine');if(Object.hasOwn(engines,saved))engine.value=saved}catch{}
-choose();
+choose();mobile.addEventListener('change',choose);
 engine.onchange=()=>{try{localStorage.setItem('nav.engine',engine.value)}catch{}choose();query.oninput();query.focus()};
 function performSearch(){
  const term=query.value.trim();
@@ -175,6 +191,7 @@ query.oninput=()=>{
 };
 document.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();query.focus();query.select()}
+ if(e.key==='Escape'&&mobile.matches&&document.body.classList.contains('fold')){toggle(false);mobileMenu.focus();return}
  if(e.key==='Escape'){query.value='';query.oninput();if(mobile.matches)toggle(false)}
  if(e.key==='Enter'&&!e.isComposing&&document.activeElement===query)performSearch();
 });

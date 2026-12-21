@@ -235,6 +235,7 @@ type hubLink struct {
 	Key         string `json:"key"`
 }
 type hubSection struct {
+	Icon  string `json:"Icon,omitempty"`
 	Name  string
 	Items []hubLink
 }
@@ -257,7 +258,7 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 	list := r.URL.Path == "/api/direct-links"
 	result := []hubSection{}
 	for _, g := range catalog.sections(true, true) {
-		section := hubSection{Name: g.Name}
+		section := hubSection{Name: g.Name, Icon: g.Icon}
 		for _, b := range g.Items {
 			key := a.sign("private-link/v1\x00" + cookie.Value + "\x00" + b.URL)[:32]
 			if list {

@@ -22,10 +22,7 @@ func TestExperimentalFixedHomePageInChrome(t *testing.T) {
 	if executable == "" {
 		t.Skip("isolated Chrome executable not configured")
 	}
-	home, err := os.ReadFile("index.html")
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := []byte(index)
 	var lock sync.Mutex
 	requests := map[string]int{}
 	connected := map[string]int{}

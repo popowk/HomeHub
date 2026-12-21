@@ -29,7 +29,7 @@ var indexSource string
 //go:embed page_switch.css
 var pageSwitchCSS string
 func withPageSwitch(page string)string{return strings.Replace(page,"/* page-switch */",pageSwitchCSS,1)}
-var index = withPageSwitch(indexSource)
+var index = withPageSwitch(assembleUI(indexSource))
 var version = "dev"
 var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
 const cookieName = "homehub_session"

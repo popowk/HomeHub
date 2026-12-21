@@ -1,0 +1,217 @@
+/* page-switch */
+#bookEditor{max-height:90dvh;overflow:auto}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.form-grid label{display:grid;gap:4px;min-width:0;font-size:13px}
+.form-grid .wide{grid-column:1/-1}
+.form-grid input,.form-grid select,#filterBook,#filterDevices{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;background:var(--bg);color:var(--ink);font:inherit}
+#bookEditor p{font-size:13px;color:var(--muted)}
+@media(max-width:600px){header button,header a.action{padding:6px}.form-grid{grid-template-columns:1fr}}
+#settingsMenu{padding:0;width:min(1216px,96vw);height:min(890px,94dvh);box-shadow:0 18px 70px #0c1d3f38;max-height:94dvh;border:0;border-radius:18px;overflow:hidden}
+.admin-shell{display:grid;grid-template-columns:206px minmax(0,1fr);height:100%;background:var(--bg);color:var(--ink)}
+.admin-rail{padding:24px 14px;background:#141e34;color:white;overflow:auto}
+.admin-rail h2{padding-left:10px;margin:0 0 22px;font-size:20px;color:white}
+.admin-rail .settings-menu{display:grid;grid-template-columns:1fr;margin:0;gap:4px}
+.admin-rail button,.admin-rail .settings-foot button{background:transparent;border:none;display:block;color:#dae4f6;text-align:left;width:100%;padding:11px 14px}
+.admin-rail button:hover,.admin-rail button:focus-visible{background:#273553;color:white}
+
+.admin-rail .settings-foot{border-color:#32405a;margin-top:22px}
+.admin-page{min-width:0}
+.admin-head,.admin-tools,.catalogRow{display:flex;align-items:center;gap:10px}
+.admin-head{justify-content:space-between;margin-bottom:16px}.admin-head h2{margin:0;font-size:19px}
+.admin-tools #filterBook,#filterDevices{min-width:0;flex:1;background:var(--panel);padding:10px 12px}
+#bookCount,.rowURL,.badge,#groupScope,#groupStatus{font-size:12px;color:var(--muted)}
+#bookList{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:14px 0 24px;overflow:hidden}
+#bookList>p{padding:0 14px}
+.catalogRow{padding:6px 12px;border-bottom:1px solid var(--line)}
+#undoSort{padding:4px 7px;font-size:12px;white-space:nowrap;color:var(--accent)}
+#undoSort:disabled{opacity:.45}
+#bookList{overflow-anchor:none}
+#bookList[aria-busy=true] .grip{cursor:progress}
+.catalogRow .grip{touch-action:none;flex:none;cursor:grab;width:19px;user-select:none}
+.catalogRow .grip:active{cursor:grabbing;color:var(--accent)}
+.catalogRow.drop-target{box-shadow:inset 0 2px var(--accent)}
+.catalogRow.drop-target.after{box-shadow:inset 0 -2px var(--accent)}
+.catalogRow:last-child{border:0}.catalogRow button{font-size:13px;padding:6px 9px;min-height:30px}
+.catalogRow .rowName{border:none;flex:1;min-width:0;text-align:left;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.rowName:hover{color:var(--accent)}.rowURL{display:block;overflow:hidden;text-overflow:ellipsis;margin-top:4px;font-weight:400}
+.badge{border-radius:6px;padding:4px 7px;background:var(--bg)}
+.childRow{padding-left:34px}.childRow .rowName{font-weight:450}
+#bookEditor,#groupEditor,#allDevices{width:min(510px,94vw);border:1px solid var(--line);border-radius:16px;padding:22px;max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
+#bookEditor .form-grid,#groupEditor .form-grid{gap:16px}
+.danger{color:#cb3a4a}#saveBook,#saveGroup{padding-inline:24px}
+#tabs{flex:1;min-width:0;overflow:hidden}#tabs button{flex:none;max-width:min(166px,33vw)}#devicePicker{flex:none}
+#deviceChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;margin-top:12px}
+#deviceChoices button{overflow:hidden;text-overflow:ellipsis;text-align:left}
+#deviceQuery{width:100%;border:1px solid var(--line);background:var(--bg);padding:10px;color:inherit;border-radius:8px}
+#directLinks:empty{display:none}.direct-site{padding:14px;display:flex;align-items:center;gap:11px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.link-copy{display:grid;gap:3px;min-width:0;flex:1}.link-copy span,.link-arrow{color:var(--muted);font-size:12px}.direct-site:hover{border-color:var(--accent)}
+@media(max-width:720px){
+ .catalogRow{padding:7px 4px;gap:3px}.catalogRow button{padding:5px;font-size:12px}.childRow{padding-left:14px}.badge{font-size:10px;padding:3px}
+ #bookCount{font-size:11px}#bookEditor,#groupEditor{padding:16px}
+}
+/* One persistent navigation rail, content header and scrolling surface. */
+.admin-page{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.admin-page>.admin-head{flex:none;margin:0;padding:16px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.admin-body{min-height:0;flex:1;overflow:auto;padding:20px 24px;overscroll-behavior:contain;scrollbar-gutter:stable}
+.admin-rail button[aria-current=page]{background:#496bdc;color:white;font-weight:600}
+.admin-rail button{min-height:40px;border-radius:9px}
+.admin-rail .settings-foot{padding-top:12px}
+.catalog-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+dialog :is(#manageBookmarks,#save,#runtimeSave,#saveGroup,#saveBook,#siteSave,#saveBackupOptions,#changePassword,#saveDays,#checkUpdate,#networkSave,#appLANSave,#notifyForm [type=submit],#metricsSave){background:#345fd1;color:white;border:1px solid #345fd1;border-radius:8px;min-height:36px;font-weight:550}
+dialog :is(#manageBookmarks,#save,#runtimeSave,#saveGroup,#saveBook,#siteSave,#saveBackupOptions,#changePassword,#saveDays,#checkUpdate,#networkSave,#appLANSave,#notifyForm [type=submit],#metricsSave):enabled:hover{background:#264eb6}
+dialog :is(input:not([type=checkbox],[type=range],[type=radio],[type=file]),select,textarea){border-radius:8px;min-height:36px;max-width:100%;color:var(--ink);background-color:var(--bg);border:1px solid var(--line);padding:7px 10px}
+dialog summary{cursor:pointer;font-weight:550}
+dialog summary::marker{color:var(--muted)}
+dialog [role=status]{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#bulkCount.has-hidden{color:var(--warn)}
+@media(max-width:600px){dialog :is(input:not([type=checkbox],[type=range]),select,textarea){font-size:16px}.tile-address{font-size:11px}.service-tile{gap:5px}}
+#adminPanels>dialog{position:static;inset:auto;max-height:none;width:100%;max-width:none;margin:0;padding:18px;background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:14px;overflow:visible}
+#adminPanels>dialog>h2{display:none}
+#adminPanels>dialog>p{overflow-wrap:anywhere;line-height:1.65;color:var(--muted)}
+#adminPanels>:is(#editor,#diag,#securityPage){border:0;background:transparent;padding:0}
+.device-tools{display:flex;align-items:center;gap:8px}
+.device-tools input{flex:1;width:0;min-width:0}
+.device-tools #save{padding-inline:18px}
+#batchPanel{width:min(495px,94vw)}
+#batchPanel textarea,#batchPanel select,#batchPanel input{display:block;margin:6px 0 12px;width:100%;padding:9px}
+#batchPanel textarea{font:13px/1.7 ui-monospace,monospace;resize:vertical;min-height:100px}
+#batchPanel .form-grid{margin:0}
+#batchServiceStatus{color:var(--muted);font-size:13px;min-height:20px}
+#batchServiceStatus[data-error=true]{color:var(--bad)}
+@media(max-width:570px){.device-tools{flex-wrap:wrap}.device-tools #filterDevices{flex:1 0 100%}.device-tools #cancel{margin-left:auto}}
+#deviceTools{position:sticky;top:-20px;padding:12px 0;z-index:2;background:var(--bg);margin-top:-12px}
+#message:empty{display:none}
+#message{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
+#serviceRows{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+#serviceRows:empty{display:none}
+.service-edit{scroll-margin-block:70px 12px}
+.service-edit+.service-edit{border-top:1px solid var(--line)}
+.service-edit>summary{list-style:none;display:flex;gap:16px;align-items:center;cursor:pointer;padding:9px 16px 9px 10px;min-height:56px}
+.service-edit>summary::-webkit-details-marker{display:none}
+.service-edit:first-child>summary{border-radius:12px 12px 0 0}
+.service-edit:last-child:not([open])>summary{border-radius:0 0 12px 12px}
+.service-edit>summary:hover,.service-edit[open]>summary{background:var(--soft)}
+.service-edit.drop-target>summary{box-shadow:inset 0 2px var(--accent)}
+.grip{cursor:grab;display:grid;place-items:center;width:20px;height:32px;font-size:20px;color:var(--muted);user-select:none}
+.device-name{flex:1;min-width:0;display:grid;gap:3px}
+.device-name b,.device-name span,.device-group{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.device-name b{font-weight:600}
+.device-name span,.device-group,.device-mode,.account small{font-size:12px;color:var(--muted)}
+.device-group{width:18%}
+.device-mode{padding:4px 9px;border-radius:6px;background:var(--bg)}
+.device-mode[data-mode=adapt]{color:var(--accent);background:var(--soft)}
+.device-mode[data-mode=direct]{color:var(--good)}
+.edit-mark{font-size:13px;color:var(--accent)}
+.edit-mark::before{content:'编辑'}
+[open]>summary .edit-mark::before{content:'收起'}
+.service-fields{padding:16px 20px 14px}
+.service-fields .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;align-items:start}
+.service-fields .address{grid-column:span 2}
+.service-fields label{color:var(--muted);font-size:12px}
+.service-fields input,.service-fields select{font-size:14px;width:100%}
+.service-fields .nav-status{font-size:12px;line-height:1.4;color:var(--warn)}
+.service-fields [data-field=setup-proxy],.service-fields [data-field=device-pin]{align-self:end}
+.service-fields .diagactions{margin-top:12px;gap:6px}
+.service-fields button{min-height:30px;padding:5px 10px}
+.service-fields .danger,#cancel{border-color:transparent;background:transparent}
+.service-fields .danger:hover{border-color:var(--line)}
+.account{border-block:1px solid var(--line);margin-top:14px;padding:10px 0;font-size:13px}
+.account summary,#deviceBackup summary{cursor:pointer}
+.account .auto-fill{display:flex;align-items:center;gap:6px;margin-top:12px;cursor:pointer}
+.account .auto-fill input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent)}
+#fillStatus:not(:empty){position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:6;max-width:90vw;padding:7px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;pointer-events:none;box-shadow:0 4px 20px #172b4f15}
+.account small{margin-left:10px;font-weight:400}
+.account[data-state=saved] small{color:var(--good)}
+.account[data-state=changed] small{color:var(--accent)}
+.account p,#deviceBackup{font-size:12px;color:var(--muted);margin:10px 0 0}
+.account .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+#deviceBackup{padding:6px}
+#deviceBackup textarea{display:block;margin:12px 0}
+#deviceEmpty{text-align:center;padding:32px 12px;color:var(--muted)}
+@media(max-width:760px){
+ #deviceTools{top:-12px}
+ .device-tools{gap:5px}
+ .device-tools button,.device-tools #save{padding:7px 9px}
+ .service-edit>summary{gap:8px;padding:9px 10px 9px 6px}
+ .service-fields{padding:12px}
+ .service-fields .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ .device-group{display:none}
+ .device-mode{padding:4px 6px}
+ .device-tools button,.device-tools #save{padding:7px 6px;font-size:12px}
+ .account .form-grid{grid-template-columns:1fr}
+}
+
+#settingsMenu :is(input:not([type=checkbox],[type=range]),textarea,select){background:var(--panel);max-width:100%;border:1px solid var(--line);padding:9px 10px;border-radius:8px;color:var(--ink)}
+#notifyForm{display:grid;gap:12px}
+#notifyForm .form-grid{margin:0}
+#notifyForm input[type=password]{width:100%}
+#notifyForm>label{display:flex;align-items:center;gap:6px;font-size:13px}
+#notifyDetails #testNotify{margin:8px 0}
+#notifyDetails p{font-size:13px;color:var(--muted)}
+#settingsMenu .settings-section{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:6px 16px}
+#adminPanels:has(#dnsView[open]),#adminPanels>#dnsView[open]{height:100%;padding:0}
+#dnsView[open]{display:flex;flex-direction:column;overflow:hidden}
+#dnsView iframe{display:block;flex:1;width:100%;min-height:0;border:0;border-radius:12px;background:var(--panel)}
+#dnsView p{padding:12px 18px;margin:0}
+.admin-block,#securityPage .settings-section{margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+#securityPage .settings-section{padding:6px 18px}
+#securityPage .settings-section>summary{padding:12px 0}
+#securityPage .settings-section[open]{padding-bottom:16px}
+#securityPage p,#diag p,#updateStage{color:var(--muted);font-size:13px;line-height:1.5}
+#securityPage p,#diag p{margin:10px 0}
+#securityPage #passwordMessage,#retentionStatus:not(:empty){color:var(--accent)}
+
+.session-row,.access-row,#securitySummary,.retention{display:flex;gap:12px;align-items:center;justify-content:space-between}
+#securitySummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1;font-size:12px;color:var(--muted)}
+#securitySummary strong{display:block;margin-top:5px;font-size:15px;color:var(--ink)}
+#securityPage input{min-width:0;width:100%;font:inherit}
+#securityPage label{font-size:13px}
+#diag{font-size:14px;min-width:0}
+#diag .diagactions>strong,.versionTools>strong{font-size:15px}
+#diag .log-toolbar{margin:12px 0 0;font-size:13px}
+#diag .log-filters>*{min-width:0;max-width:100%;font-size:13px}
+#diag .log-filters input{flex:1 1 130px}
+#diag .log-table-wrap{max-width:100%}
+#diag :is(button,.action,select){font-size:13px;min-height:33px;padding:6px 10px}
+#diag #logsState{color:var(--muted)}
+#diag .admin-block>p:last-child{margin-bottom:0}
+#diag :is(#networkSettings,#logsClear){border-color:transparent;background:transparent}
+#diag :is(#networkSettings,#logsClear):hover{background:var(--soft)}
+#diag #version{font-size:12px;vertical-align:middle;margin-left:4px}
+#diag .diagactions:has(#logsState) strong{flex-basis:auto}
+#diag .log-toggle{padding:0;border:none}
+.retention{gap:5px}
+#diag #logDays{width:68px;padding:6px}
+#diag .help{margin:6px 0 0}
+#diag .help summary{color:var(--ink);font-size:13px}
+#diag .log-table-wrap{max-height:min(42dvh,450px)}
+#diag #logsState,#diag #updateStage{font-size:12px}
+@media(max-width:640px){
+ .admin-block,#securityPage .settings-section{padding:12px}
+ #securityPage .settings-section>summary{padding:4px 0}
+ #securityPage .form-grid{grid-template-columns:1fr}
+ .session-row{flex-wrap:wrap}
+ #securitySummary{grid-template-columns:1fr 1fr;flex-basis:100%}
+ #diag .grow{display:none}
+ #diag .diagactions strong{flex-basis:100%}
+ #diag .log-toolbar,.retention{gap:6px}
+ #diag .log-toolbar :is(a,button){padding-inline:8px}
+ #diag #updateStage{flex-basis:100%}
+}
+
+@media(max-width:760px){
+ #settingsMenu{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+ .admin-shell{display:flex;flex-direction:column;overflow:hidden}
+ .admin-rail{display:flex;align-items:center;flex:none;gap:5px;overflow-x:auto;padding:8px;scrollbar-width:thin}
+ .admin-rail h2{display:none}
+ .admin-rail .settings-menu,.admin-rail .settings-foot{display:contents}
+ .admin-rail button,.admin-rail .settings-foot button{flex:none;width:auto;white-space:nowrap;min-height:34px;padding:7px 12px;font-size:12px}
+ .admin-page{min-height:0;flex:1;overflow:hidden}
+ .admin-body{padding:12px;scrollbar-gutter:auto}
+ .admin-page>.admin-head{padding:10px 14px}
+ .admin-head h2{font-size:17px}
+ #adminPanels>dialog{padding:12px}
+ .catalog-actions{gap:6px}.catalog-actions button{flex:1 0 auto;padding:7px 5px;font-size:12px;white-space:nowrap}
+}
