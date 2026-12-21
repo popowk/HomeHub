@@ -12,7 +12,7 @@ async function checkSettings(browser){
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
- let reads=0,conflict=false,dailyChecks=false,snapshot=null;
+ let reads=0,conflict=false,dailyChecks=false,snapshot=null,deviceChanged=false;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
@@ -45,15 +45,19 @@ async function checkSettings(browser){
   if(u.pathname==='/api/history'){
    const kind=u.searchParams.get('kind'),devices=kind==='services';
    if(method==='POST'){
-    assert.equal(request.headers()['if-match'],'history1');
     const {action}=request.postDataJSON();
-    if(action==='preview')return route.fulfill({json:{changes:devices?['设备 移除 1']:JSON.stringify(snapshot)===JSON.stringify(catalog)?[]:['网站 修改 1']}});
-    if(devices){assert.equal(action,'restore');return route.fulfill({json:{services:[box],revision:'a'.repeat(64)}})}
-    if(action==='backup')snapshot=structuredClone(catalog);
-    else{assert.equal(action,'restore');catalog=structuredClone(snapshot)}
+    if(kind==='all'){
+     assert.equal(action,'backup');snapshot=structuredClone(catalog);
+     return route.fulfill({json:{failed:[]}})
+    }
+    assert.equal(request.headers()['if-match'],'history1');
+    if(action==='preview')return route.fulfill({json:{changes:devices&&deviceChanged?['设备 移除 1']:kind==='runtime'&&deviceChanged?['日志期限变化']:kind==='bookmarks'&&JSON.stringify(snapshot)!==JSON.stringify(catalog)?['网站 修改 1']:[]}});
+    assert.equal(action,'restore');
+    if(devices)return route.fulfill({json:{services:[box],revision:'a'.repeat(64)}});
+    assert.equal(kind,'bookmarks');catalog=structuredClone(snapshot);
     return route.fulfill({json:{}})
    }
-   return route.fulfill({json:{revision:'history1',items:devices||snapshot&&kind==='bookmarks'?[{reason:devices?'daily':'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}})
+   return route.fulfill({json:{revision:'history1',items:snapshot?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}})
   }
   if(u.pathname==='/api/bookmarks/checks'){
    if(method==='POST'){
@@ -184,11 +188,11 @@ async function checkSettings(browser){
   assert.equal(await retained.evaluate(node=>node.isConnected),true);
   assert.equal(reads,prevReads);conflict=false;
   await page.locator('#filterBook').fill('');
-  await page.locator('#menuBackups').click();
-  const backupPage=page.locator('#adminPanels > section#backupPage');
+  await page.locator('#diagnostics').click();
+  const backupPage=page.locator('#adminPanels > section#diag > #backupPage');
   await backupPage.waitFor();
-  assert.equal(await page.locator('#menuBackups').getAttribute('aria-current'),'page');
-  assert.equal(await page.locator('#adminTitle').innerText(),'备份与恢复');
+  assert.equal(await page.locator('#diagnostics').getAttribute('aria-current'),'page');
+  assert.equal(await page.locator('#adminTitle').innerText(),'系统维护');
   assert.equal(await page.locator('dialog:modal').count(),1);
   assert.equal(await page.locator('#backupDialog,#backupClose,#showBackups').count(),0);
   await page.locator('#snapshotNow').click();
@@ -199,8 +203,9 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#confirmRestore').count(),0);
   await page.locator('#versionFilter').selectOption('daily');
   assert.equal(await page.locator('#backupRows .versionRow').count(),0);
-  await page.locator('#historyKinds [data-kind=site]').click();
-  await page.locator('#backupMessage').filter({hasText:'暂无备份'}).waitFor();
+  await page.locator('#versionFilter').selectOption('manual');
+  assert.equal(await page.locator('#backupRows .versionScope').innerText(),'全部配置');
+  assert.equal(await page.locator('#historyKinds,#menuBackups').count(),0);
   await page.locator('#menuCatalog').click();
   await page.locator('#showChecks').click();
   await page.locator('#checkMessage').filter({hasText:'疑似失效 1 个'}).waitFor();
@@ -216,7 +221,7 @@ async function checkSettings(browser){
   await page.locator('#bulkBar').waitFor({state:'hidden'});
   assert.equal(catalog.items[1].visibility,'hidden');
   assert.equal(catalog.items[2].visibility,undefined);
-  await page.locator('#menuBackups').click();
+  await page.locator('#diagnostics').click();
   const previewButton=page.locator('#backupRows .versionRow button');
   await previewButton.click();await page.locator('.versionReview').filter({hasText:'网站 修改 1'}).waitFor();
   await page.locator('.reviewActions:visible').getByText('取消').click();
@@ -288,7 +293,7 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#externalEntryDetails').count(),0);
   assert.equal(entryReads,0);
   await page.locator('#closeSettings').click();
-  await atSettings();await page.getByRole('button',{name:'诊断与更新',exact:true}).click();
+  await atSettings();await page.getByRole('button',{name:'系统维护',exact:true}).click();
   await page.locator('#logCapture:not([disabled])').waitFor();
   assert.equal(await page.locator('#logCapture').isChecked(),true);
   assert.equal(await page.locator('#diag a[download]').count(),1);
@@ -327,12 +332,16 @@ async function checkSettings(browser){
   await page.locator('#batchServiceStatus').filter({hasText:'新增 1 台 · 跳过重复 1 台'}).waitFor();
   await page.locator('#appendServices').click();
   assert.equal(await list.count(),3);assert.equal(config.length,2);
-  await page.locator('#menuBackups').click();
+  deviceChanged=true;
+  await page.locator('#diagnostics').click();
   await page.locator('#keepDraft').click();assert.equal(await list.count(),3);
-  await page.locator('#menuBackups').click();await page.locator('#leaveDraft').click();
+  await page.locator('#diagnostics').click();await page.locator('#leaveDraft').click();
   await backupPage.waitFor();
-  assert.equal(await page.locator('#historyKinds [aria-pressed=true]').getAttribute('data-kind'),'services');
-  await previewButton.click();await page.locator('#confirmRestore').click();
+  await previewButton.click();await page.locator('.versionReview').filter({hasText:'设备 移除 1'}).waitFor();
+  const scope=page.getByLabel('恢复范围');await scope.selectOption('runtime');
+  assert.equal(await page.locator('#confirmRestore').innerText(),'确认恢复');
+  await scope.selectOption('services');
+  await page.locator('#confirmRestore').click();
   await page.locator('#message').filter({hasText:'已载入备份'}).waitFor();
   assert.equal(await list.count(),1);assert.equal(config.length,2);
   await page.locator('#cancel').click();

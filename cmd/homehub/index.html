@@ -264,7 +264,19 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 #securitySummary strong{display:block;margin-top:5px;font-size:15px;color:var(--ink)}
 #securityPage input{min-width:0;width:100%;font:inherit}
 #securityPage label{font-size:13px}
-#diag .log-toolbar{margin:0}
+#diag{font-size:14px;min-width:0}
+#diag .diagactions>strong,.versionTools>strong{font-size:15px}
+#diag .log-toolbar{margin:12px 0 0;font-size:13px}
+#diag .log-filters>*{min-width:0;max-width:100%;font-size:13px}
+#diag .log-filters input{flex:1 1 130px}
+#diag .log-table-wrap{max-width:100%}
+#diag :is(button,.action,select){font-size:13px;min-height:33px;padding:6px 10px}
+#diag #logsState{color:var(--muted)}
+#diag .admin-block>p:last-child{margin-bottom:0}
+#diag :is(#networkSettings,#logsClear){border-color:transparent;background:transparent}
+#diag :is(#networkSettings,#logsClear):hover{background:var(--soft)}
+#diag #version{font-size:12px;vertical-align:middle;margin-left:4px}
+#diag .diagactions:has(#logsState) strong{flex-basis:auto}
 #diag .log-toggle{padding:0;border:none}
 .retention{gap:5px}
 #diag #logDays{width:68px;padding:6px}
@@ -299,24 +311,22 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  #adminPanels>dialog{padding:12px}
  .catalog-actions{gap:6px}.catalog-actions button{flex:1 0 auto;padding:7px 5px;font-size:12px;white-space:nowrap}
 }
-#backupPage{font-size:14px}
-.versionToolbar,.versionTools,.reviewActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.versionToolbar{justify-content:space-between;margin-bottom:16px}
-#historyKinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
-#historyKinds button{background:transparent;border-color:transparent;color:var(--muted);font-size:13px;padding:7px 11px;min-height:34px}
-#historyKinds button:is(:hover,[aria-pressed=true]){color:var(--accent)}
-#historyKinds button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 4px #12284c15;font-weight:600}
+.versionTools,.reviewActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#diag #moreVersions{display:block;margin:4px auto 0;border:none;background:transparent;color:var(--accent)}
+#diag #moreVersions[hidden]{display:none}
+.versionScope{font-weight:500}
+.versionRow time,.versionRow .badge{font-size:12px}
+#diag .versionReview select{display:block;width:auto;max-width:100%;margin:0 0 8px}
 #settingsMenu :is(#snapshotNow,#confirmRestore){background:#365fd3;color:white;border-color:#365fd3}
 #backupPage button:disabled{opacity:.55;cursor:wait}
-#backupPage .versionList{padding:0 18px}
-.versionTools{padding:14px 0}
-#historyNote,#backupMessage,.versionSize{font-size:12px;color:var(--muted)}
+.versionTools{margin-bottom:8px}
+#versionCount,#backupMessage,.versionRow time{font-size:12px;color:var(--muted)}
 #versionFilter{margin-left:auto;font-size:13px;padding:6px 8px;width:auto}
 #backupMessage:not(:empty){padding:0 0 13px}
 #backupMessage[data-tone=success]{color:var(--good)}
 #backupMessage[data-tone=error]{color:var(--bad)}
 #backupMessage button{margin-left:8px;padding:3px 9px;min-height:28px}
-.versionRow{display:grid;grid-template-columns:minmax(152px,1.4fr) minmax(76px,1fr) minmax(60px,1fr) 82px;gap:10px;align-items:center;border-top:1px solid var(--line);padding:11px 0;font-size:13px;font-variant-numeric:tabular-nums}
+.versionRow{display:grid;grid-template-columns:minmax(95px,1fr) minmax(70px,.65fr) minmax(144px,1.25fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0;font-size:13px;font-variant-numeric:tabular-nums}
 .versionRow .badge{justify-self:start}
 .versionRow .badge[data-reason=manual]{background:var(--soft);color:var(--accent)}
 .versionRow .badge[data-reason=daily]{color:var(--good)}
@@ -328,24 +338,15 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 .versionReview strong{display:block;margin-bottom:4px}
 .reviewActions{justify-content:flex-end;gap:8px}
 .reviewActions button,.deviceGuard button{padding:6px 11px;font-size:13px}
-@media(max-width:930px){
- #historyKinds{flex:1 1 440px}
- #historyKinds button{padding-inline:4px}
- .versionToolbar{margin-bottom:10px}
- #snapshotNow{margin-left:auto}
- #historyNote{order:3;flex-basis:100%}
-}
-@media(max-width:610px){
- #backupPage .versionList{padding:0 12px}
- #historyKinds{grid-template-columns:repeat(2,minmax(0,1fr))}
- #historyKinds button{font-size:12px}
- .versionRow{grid-template-columns:minmax(0,1fr) auto auto;gap:5px 9px}
- .versionRow time{flex-direction:column;gap:2px;font-size:12px}
- .versionSize{display:none}
- .versionRow button{font-size:12px;padding-inline:8px}
- #versionFilter{font-size:12px}
- .versionTools{gap:6px;padding:10px 0}
+@media(max-width:680px){
+ #versionCount{display:none}
+ .versionTools{gap:4px}
+ #diag :is(#versionFilter,#snapshotNow,.versionRow button){font-size:12px;padding-inline:6px}
+ .versionRow{grid-template-columns:minmax(0,1fr) auto auto;gap:3px 6px}
+ .versionRow time{grid-area:2/1/3/3}
+ .versionRow button{grid-area:1/3/3/4}
  .versionReview{padding:10px}
+ #diag .log-filters input{flex-basis:100%}
 }
 
 #bulkCount,#checkMessage{color:var(--muted);font-size:12px}
@@ -392,7 +393,7 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <div class="settings-menu">
 <button id="menuCatalog" aria-current="page">网站与分类</button>
 <button id="menuSite" type="button">站点设置</button>
-<button id="menuServices" type="button">设备管理</button><button id="menuRuntime" type="button">运行与监控</button><button id="ddnsPanel" type="button" hidden>动态域名</button><button id="menuSecurity">账户与安全</button><button id="menuBackups" type="button">备份与恢复</button><button id="diagnostics">诊断与更新</button>
+<button id="menuServices" type="button">设备管理</button><button id="menuRuntime" type="button">运行与监控</button><button id="ddnsPanel" type="button" hidden>动态域名</button><button id="menuSecurity">账户与安全</button><button id="diagnostics">系统维护</button>
 </div>
 <form class="settings-foot" method="post" action="/logout"><button>退出登录</button></form>
 </aside>
@@ -511,28 +512,6 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 <p id="batchServiceStatus" role="status"></p>
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
-<section id="backupPage" hidden>
- <div class="versionToolbar">
-  <div id="historyKinds" role="group" aria-label="备份内容">
-   <button type="button" data-kind="bookmarks">网站与分类</button>
-   <button type="button" data-kind="site">站点与布局</button>
-   <button type="button" data-kind="services">设备清单</button>
-   <button type="button" data-kind="runtime">运行与监控</button>
-  </div>
-  <button id="snapshotNow" type="button" disabled>立即备份</button>
- </div>
- <div class="admin-block versionList">
-  <div class="versionTools">
-   <strong id="versionCount">历史版本</strong>
-   <span id="historyNote"></span>
-   <select id="versionFilter" aria-label="备份来源">
-    <option value="">全部来源</option><option value="daily">每日自动</option><option value="manual">手动备份</option><option value="change">修改前</option>
-   </select>
-  </div>
-  <div id="backupMessage" role="status"></div>
-  <div id="backupRows"></div>
- </div>
-</section>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
@@ -575,30 +554,44 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
  </details>
  <p id="runtimeMessage" role="status"></p><div class="diagactions"><button id="runtimeSave">保存监控设置</button></div>
 </dialog>
-<dialog id="diag">
+<section id="diag" hidden>
  <section class="admin-block">
   <div class="diagactions">
-   <strong>HomeHub <span id="version"></span></strong><span id="updateStage" role="status"></span>
+   <strong>HomeHub <span id="version" class="badge"></span></strong><span id="updateStage" role="status"></span>
    <span class="grow"></span><button id="networkSettings">下载加速</button><button id="checkUpdate">检查更新</button><button id="applyUpdate" hidden>立即更新</button>
   </div>
   <p id="updateResult" role="status"></p>
  </section>
+ <section class="admin-block" id="backupPage">
+  <div class="versionTools">
+   <strong>备份与恢复</strong><span id="versionCount"></span>
+   <select id="versionFilter" aria-label="备份来源">
+    <option value="">全部来源</option><option value="daily">每日自动</option><option value="manual">手动备份</option><option value="change">修改前</option>
+   </select>
+   <button id="snapshotNow" type="button" disabled>立即备份</button>
+  </div>
+  <div id="backupMessage" role="status"></div>
+  <div id="backupRows"></div>
+  <button id="moreVersions" type="button" hidden>展开全部</button>
+ </section>
  <section class="admin-block">
+  <div class="diagactions">
+   <strong>诊断日志</strong><span id="logsState" role="status" title="最多 500 条，文件合计上限 512 KiB"></span>
+   <span class="grow"></span><button id="logsRefresh">刷新</button>
+   <a class="action" href="/api/diagnostics.zip" download title="包含运行信息和最近 500 条日志，分享前请检查设备 ID">导出诊断包</a>
+  </div>
   <div class="log-toolbar">
    <label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label>
    <label class="retention">保留 <input id="logDays" aria-label="日志保留天数" type="number" min="1" max="30" step="1" required disabled> 天</label>
    <button id="saveDays" hidden>保存期限</button>
-   <span class="grow"></span><button id="logsRefresh">刷新</button>
-   <a class="action" href="/api/diagnostics.zip" download title="包含运行信息和最近 500 条日志，分享前请检查设备 ID">导出诊断包</a>
-   <button id="logsClear" class="danger">清空日志</button>
+   <span class="grow"></span><button id="logsClear" class="danger">清空日志</button>
   </div>
   <p id="retentionStatus" role="status"></p>
-  <p id="logsState" role="status"></p>
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div><details class="help"><summary>标记故障</summary>
   <div class="log-filters"><select id="reportIssue" aria-label="故障类型"><option value="frame_refused">浏览器提示拒绝连接</option><option value="blank_page">页面白屏</option><option value="login_forbidden">登录 Forbidden</option><option value="redirect_loop">循环跳转</option><option value="other">其他问题</option></select><button id="reportIssueButton">标记当前故障</button></div></details>
   <details class="help"><summary>运行详情</summary><pre id="diagData" class="diagpre"></pre></details>
  </section>
-</dialog>
+</section>
 <dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
@@ -715,14 +708,14 @@ function ensureFrame(s){
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f);
  document.dispatchEvent(new CustomEvent('deviceframe',{detail:{id:s.id,frame:f}}))
 }
-const adminViews={menuBackups:'backupPage',menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
+const adminViews={menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
 let currentPane=null;
 function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
  if(next===currentPane){$('adminBody').scrollTop=0;return}
  const prev=currentPane;currentPane=next;
  if(prev===$('securityPage')){$('passwordDetails').open=false}
- if(prev===$('backupPage'))clearBackups();
+ if(prev===$('diag'))clearBackups();
  if(prev instanceof HTMLDialogElement)prev.close();else if(prev)prev.hidden=true;
  clearPasswordFields();
  $('catalogPage').hidden=!!next;
@@ -1219,22 +1212,18 @@ $('addService').onclick=()=>{
  editRows(s).querySelector('[data-field=name]').focus()
 };
 $('exportJson').onclick=()=>{delete $('config').dataset.edited;$('config').value=JSON.stringify(draft,null,2)};
-const historyMsg=$('backupMessage'),historyKinds=[...$('historyKinds').querySelectorAll('button')];
+const historyMsg=$('backupMessage');
+const sections={bookmarks:'网站与分类',site:'站点与布局',services:'设备清单',runtime:'运行与监控'};
 const reasonLabels={daily:'每日自动',manual:'手动备份',change:'修改前'};
-let backupView=0,backupRev='',backupKind='bookmarks',backupItems=[],savingSnapshot=false;
+let backupView=0,backupItems=[],savingSnapshot=false,expandedHistory=false;
 function clearBackups(){
- backupView++;backupRev='';backupItems=[];$('backupRows').replaceChildren();historyMsg.replaceChildren()
+ backupView++;backupItems=[];$('backupRows').replaceChildren();historyMsg.replaceChildren();$('moreVersions').hidden=true
 }
 function backupStatus(text='',tone=''){
  historyMsg.textContent=text;historyMsg.dataset.tone=tone
 }
-function selectHistory(kind){
- backupKind=kind;
- for(const btn of historyKinds)btn.setAttribute('aria-pressed',String(btn.dataset.kind===kind));
- $('versionFilter').value='';$('adminBody').scrollTop=0;refreshBackups()
-}
-$('menuBackups').onclick=()=>{
- if(writing||savingSnapshot||currentPane===$('backupPage'))return;
+$('diagnostics').onclick=()=>{
+ if(writing||savingSnapshot||currentPane===$('diag'))return;
  if($('editor').open){
   if($('editor').inert)return;
   const dirty=draft.some(s=>accountEdits.has(s))||JSON.stringify(draft)!==JSON.stringify([...draftBase.values()])||$('config').dataset.edited;
@@ -1242,17 +1231,21 @@ $('menuBackups').onclick=()=>{
    $('deviceGuard').hidden=false;$('keepDraft').focus();$('deviceGuard').scrollIntoView({block:'nearest'});return
   }
  }
- openBackupPage()
+ openMaintenance()
 };
-function openBackupPage(){
- const kind=$('editor').open?'services':$('sitePanel').open?'site':$('runtimeDialog').open?'runtime':'bookmarks';
- adminPage('menuBackups');selectHistory(kind)
+function openMaintenance(){
+ adminPage('diagnostics');
+ $('updateResult').textContent='';$('logSearch').value='';$('versionFilter').value='';expandedHistory=false;
+ const s=$('logService');s.replaceChildren(new Option('全部设备',''));
+ for(const x of services)s.add(new Option(x.name,x.id));
+ if(active)s.value=active;
+ refreshBackups();readCaptureSetting().then(refreshLogs)
 }
 $('config').oninput=()=>{$('config').dataset.edited='true'};
 $('keepDraft').onclick=()=>{$('deviceGuard').hidden=true;$('save').focus()};
-$('leaveDraft').onclick=()=>{if(!$('editor').inert)openBackupPage()};
-for(const btn of historyKinds)btn.onclick=()=>{if(!savingSnapshot&&backupKind!==btn.dataset.kind)selectHistory(btn.dataset.kind)};
-$('versionFilter').onchange=()=>{backupView++;backupStatus();renderVersions()};
+$('leaveDraft').onclick=()=>{if(!$('editor').inert)openMaintenance()};
+$('versionFilter').onchange=()=>{expandedHistory=false;renderVersions()};
+$('moreVersions').onclick=()=>{expandedHistory=!expandedHistory;renderVersions();if(!expandedHistory)$('backupPage').scrollIntoView({block:'nearest'})};
 function versionTime(iso){
  const date=new Date(iso);
  return [date.toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}),date.toLocaleTimeString('zh-CN',{hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'})]
@@ -1260,36 +1253,48 @@ function versionTime(iso){
 function renderVersions(){
  const root=$('backupRows'),filter=$('versionFilter').value;
  const rows=backupItems.filter(item=>!filter||item.reason===filter);
- root.replaceChildren();$('versionCount').textContent='历史版本 · '+rows.length;
- if(!rows.length){if(!historyMsg.textContent)backupStatus(filter?'暂无此类备份':'暂无备份');return}
- for(const item of rows){
+ backupView++;root.replaceChildren();
+ $('versionCount').textContent=rows.length+' 份';
+ $('moreVersions').hidden=rows.length<=3;
+ $('moreVersions').textContent=expandedHistory?'收起':'展开全部 '+rows.length+' 份';
+ if(!rows.length){root.append(adminNode('p',filter?'暂无此类备份':'暂无备份'));return}
+ for(const item of expandedHistory?rows:rows.slice(0,3)){
   const row=adminNode('div','','versionRow'),[day,clock]=versionTime(item.created);
   const time=adminNode('time',day);time.dateTime=item.created;time.append(adminNode('span',clock));
   const reason=adminNode('span',reasonLabels[item.reason],'badge');reason.dataset.reason=item.reason;
-  const size=item.size<1024?item.size+' B':(item.size/1024).toFixed(1)+' KB';
+  const names=item.parts.map(p=>sections[p.kind]);
+  const scope=adminNode('span',names.length===Object.keys(sections).length?'全部配置':names.length===1?names[0]:names.length+' 项配置','versionScope');
+  scope.title=names.join('、');
   const action=adminAction('查看差异',()=>previewVersion(item,row,action));
-  action.setAttribute('aria-expanded','false');action.setAttribute('aria-label','查看差异 '+day+' '+clock);
-  row.append(time,reason,adminNode('span',size,'versionSize'),action);root.append(row)
+  action.setAttribute('aria-expanded','false');action.setAttribute('aria-label','查看差异 '+scope.textContent+' '+day+' '+clock);
+  row.append(scope,reason,time,action);root.append(row)
  }
 }
 async function refreshBackups(message='',tone='success'){
  clearBackups();
  const view=backupView;
  backupStatus('正在读取…');$('snapshotNow').disabled=$('versionFilter').disabled=true;
- $('versionCount').textContent='历史版本';
- $('historyNote').textContent='保留上限 · 每日 7 份 · 手动 5 份 · 修改前 '+(backupKind==='services'?5:15)+' 份';
+ $('versionCount').textContent='';
  try{
-  const out=await fetchJSON('/api/history?kind='+backupKind);
+  const groups=new Map();
+  const histories=await Promise.all(Object.keys(sections).map(async kind=>[kind,await fetchJSON('/api/history?kind='+kind)]));
   if(view!==backupView)return;
-  backupItems=out.items;backupRev=out.revision;
+  for(const [kind,{items,revision}] of histories)for(const item of items){
+   // Only snapshots made in the same server operation share an exact ID.
+   if(!groups.has(item.id))groups.set(item.id,{...item,parts:[]});
+   groups.get(item.id).parts.push({kind,revision,id:item.id})
+  }
+  backupItems=[...groups.values()].sort((a,b)=>b.id.localeCompare(a.id));
   backupStatus(message,tone);renderVersions();$('snapshotNow').disabled=$('versionFilter').disabled=false
  }catch{
   if(view!==backupView)return;
   backupStatus('备份读取失败','error');historyMsg.append(adminAction('重试',()=>refreshBackups()))
  }
 }
-function historyRequest(action,id=''){
- return fetchJSON('/api/history?kind='+backupKind,{method:'POST',headers:{'Content-Type':'application/json','If-Match':backupRev},body:JSON.stringify({action,id})})
+function historyRequest(action,{kind='all',revision,id=''}={}){
+ const headers={'Content-Type':'application/json'};
+ if(revision)headers['If-Match']=revision;
+ return fetchJSON('/api/history?kind='+kind,{method:'POST',headers,body:JSON.stringify({action,id})})
 }
 function closeReview(){
  backupView++;
@@ -1297,37 +1302,44 @@ function closeReview(){
  $('backupRows').querySelector('[aria-expanded=true]')?.setAttribute('aria-expanded','false')
 }
 async function previewVersion(item,row,button){
- if(savingSnapshot||!backupRev)return;
+ if(savingSnapshot)return;
  const open=button.getAttribute('aria-expanded')==='true';
  closeReview();backupStatus();
  if(open)return;
  const view=backupView,box=adminNode('div','正在比较…','versionReview');
  button.setAttribute('aria-expanded','true');box.setAttribute('role','status');row.after(box);
  try{
-  const {changes}=await historyRequest('preview',item.id);
+  const previews=await Promise.all(item.parts.map(async part=>({...part,...await historyRequest('preview',part)})));
   if(view!==backupView)return;
-  const device=backupKind==='services';
-  const label=historyKinds.find(b=>b.dataset.kind===backupKind).textContent;
-  box.replaceChildren(adminNode('strong',label+' · '+versionTime(item.created).join(' ')));
-  if(!changes.length){box.append(adminNode('span','与当前配置一致，无需恢复。'));return}
-  for(const change of changes)box.append(adminNode('div',change));
-  box.append(adminNode('p',device?'载入设备管理，核对后保存才生效。':'确认后将先备份当前配置，再恢复所选版本。'));
-  const actions=adminNode('div','','reviewActions');
-  const apply=adminAction(device?'载入草稿':'确认恢复',()=>writeSnapshot(item.id));
-  apply.id='confirmRestore';
-  actions.append(adminAction('取消',()=>{closeReview();button.focus()}),apply);box.append(actions)
+  const changed=previews.filter(p=>p.changes.length);
+  box.replaceChildren();
+  if(!changed.length){box.append(adminNode('span','与当前配置一致，无需恢复。'));return}
+  for(const part of changed)box.append(adminNode('div',sections[part.kind]+' · '+part.changes.join('，')));
+  const actions=adminNode('div','','reviewActions'),note=adminNode('p','');
+  const choice=adminNode('select','');choice.setAttribute('aria-label','恢复范围');
+  for(const part of changed)choice.add(new Option(sections[part.kind],part.kind));
+  if(changed.length>1)box.append(choice);
+  const selected=()=>changed[choice.selectedIndex];
+  const apply=adminAction('',()=>writeSnapshot(selected()));apply.id='confirmRestore';
+  choice.onchange=()=>{
+   const device=selected().kind==='services';
+   note.textContent=device?'载入设备管理，核对后保存才生效。':'仅恢复「'+sections[selected().kind]+'」，恢复前自动备份当前配置。';
+   apply.textContent=device?'载入草稿':'确认恢复'
+  };
+  choice.onchange();actions.append(adminAction('取消',()=>{closeReview();button.focus()}),apply);box.append(note,actions)
  }catch(e){
   if(view!==backupView)return;
   if(e.status===409||e.status===404){await refreshBackups('备份或配置已变化，请重新核对。','error');return}
   box.textContent=e.status===422?'备份无效或与当前证书设置不兼容。':'读取失败，请稍后重试。'
  }finally{if(view===backupView)box.scrollIntoView({block:'nearest'})}
 }
-async function writeSnapshot(id=''){
- if(!backupRev||savingSnapshot)return;
- const kind=backupKind,label=historyKinds.find(b=>b.dataset.kind===kind).textContent;
+async function writeSnapshot(part){
+ if(savingSnapshot)return;
+ const {kind,id}=part||{};
  savingSnapshot=true;$('settingsMenu').inert=true;closeReview();backupStatus('处理中…');
  try{
-  const out=await historyRequest(id?'restore':'backup',id);
+  const out=await historyRequest(id?'restore':'backup',part);
+  if(out.failed?.length){await refreshBackups('未备份：'+out.failed.map(k=>sections[k]).join('、'),'error');return}
   if(id&&kind==='services'){
    if(servicesRevision!==out.revision){await load();if(servicesRevision!==out.revision){backupStatus('设备清单有变化，请重新打开设置。','error');return}}
    openDeviceEditor();
@@ -1336,8 +1348,9 @@ async function writeSnapshot(id=''){
   }
   if(id&&kind==='bookmarks'){await readBooks();loadDirectLinks()}
   if(id&&kind==='site'){applySite(await fetchJSON('/api/site-settings'));fitTabs()}
-  $('versionFilter').value='';$('adminBody').scrollTop=0;
-  await refreshBackups(id?'已恢复「'+label+'」':'已备份「'+label+'」')
+  if(kind==='runtime')await readCaptureSetting();
+  $('versionFilter').value='';expandedHistory=false;$('adminBody').scrollTop=0;
+  await refreshBackups(id?'已恢复「'+sections[kind]+'」':'已备份全部四项配置')
  }catch(e){
   $('adminBody').scrollTop=0;
   if(e.status===409||e.status===404)await refreshBackups('配置或备份已更新，请重新核对。','error');
@@ -1905,6 +1918,7 @@ async function saveLogSettings(days){
    captureEnabled=wanted;
    if(wanted)recordBrowser('capture','','enabled');else browserQueue=[]
   }
+  if(currentPane===$('diag'))refreshBackups();
   await refreshLogs()
  }catch(e){capture.checked=captureEnabled;$('retentionStatus').textContent=e.message}
  finally{field.disabled=capture.disabled=$('saveDays').disabled=false}
@@ -1926,9 +1940,8 @@ function paintLogs(){
 }
 async function refreshLogs(){
  if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
- try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');showDiagnostics(d.report);logEvents=d.events||[];paintLogs();$('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · 最近 '+logEvents.length+' 条 · 最多 500 条，文件合计上限 512 KiB'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
+ try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');showDiagnostics(d.report);logEvents=d.events||[];paintLogs();$('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · '+logEvents.length+' 条'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
 }
-$('diagnostics').onclick=async()=>{if(currentPane===$('diag'))return;$('updateResult').textContent='';const s=$('logService');s.replaceChildren(new Option('全部设备',''));for(const x of services)s.add(new Option(x.name,x.id));if(active)s.value=active;$('logSearch').value='';adminPage('diagnostics');await readCaptureSetting();refreshLogs()};
 $('logsRefresh').onclick=refreshLogs;
 $('logsClear').onclick=async()=>{
  if(logsLoading||logsClearing)return;
@@ -1945,7 +1958,7 @@ $('logsClear').onclick=async()=>{
 };
 $('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;$('logSearch').oninput=paintLogs;
 $('reportIssueButton').onclick=async()=>{if(!captureEnabled){$('logsState').textContent='请先开启详细日志。';return}recordBrowser('user_report',$('logService').value||active,$('reportIssue').value);await refreshLogs()};
-setInterval(()=>{if($('diag').open&&!document.hidden)refreshLogs()},5000);
+setInterval(()=>{if(currentPane===$('diag')&&!document.hidden)refreshLogs()},5000);
 $('moreMenu').addEventListener('click',e=>{if(e.target.closest('button,a'))$('moreMenu').open=false});
 
 let books=[],categories=[],revision='',editing=-1,editGroupIndex=-1,lookup=0,lastAuto='',timer,writing=false;
