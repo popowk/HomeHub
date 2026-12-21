@@ -47,6 +47,7 @@ type Service struct {
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
+ scheduleMu sync.Mutex
  checks bookmarkChecks
  bookMu,fillMu sync.Mutex
  ddns ddnsSession
@@ -338,6 +339,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/layout":a.layoutAPI(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)
+ case "/api/history/settings":a.backupSettingsAPI(w,r)
  case "/api/history":a.historyAPI(w,r)
  case "/api/bookmarks/checks":a.checksAPI(w,r)
  case "/api/bookmarks/order":a.orderBookmarks(w,r)
@@ -384,7 +386,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.Method=="GET"{
    a.mu.RLock();defer a.mu.RUnlock()
    w.Header().Set(serviceRevisionHeader,serviceRevision(a.services))
-   meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
+   meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"lan_managed":a.appLANManagedByEnv(),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
    if nw!=nil{
     meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()
     meta["ddns_panel"]=false;delete(meta,"device_routes");delete(meta,"device_prefill")

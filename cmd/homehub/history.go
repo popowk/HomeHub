@@ -142,7 +142,11 @@ func (a *App) snapshot(kind, reason string, raw []byte, now time.Time) error {
 		return err
 	}
 	stamp := now.UTC().Format(snapshotTime)
-	keep := map[string]int{"daily": 7, "change": 15, "manual": 5}[reason]
+	policy, err := a.backupPolicy()
+	if err != nil {
+		return err
+	}
+	keep := map[string]int{"daily": policy.Automatic, "change": policy.Changes, "manual": policy.Manual}[reason]
 	if keep == 0 {
 		return badSnapshot
 	}
@@ -151,8 +155,11 @@ func (a *App) snapshot(kind, reason string, raw []byte, now time.Time) error {
 		if row.Reason != reason {
 			continue
 		}
-		if reason == "daily" && row.ID[:8] == stamp[:8] {
-			return nil
+		if reason == "daily" {
+			created, _ := time.Parse(time.RFC3339Nano, row.Created)
+			if created.In(backupZone).Format(time.DateOnly) == now.In(backupZone).Format(time.DateOnly) {
+				return nil
+			}
 		}
 		old = append(old, row.ID)
 	}
@@ -210,34 +217,30 @@ func (a *App) snapshotSet(now time.Time, reason string) []string {
 	}
 	return failed
 }
-func (a *App) dailySnapshots(now time.Time) {
-	a.snapshotSet(now, "daily")
-}
-func (a *App) historyLoop() {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	a.dailySnapshots(time.Now())
-	for now := range ticker.C {
-		a.dailySnapshots(now)
-	}
-}
-func (a *App) readSnapshot(kind, id string) ([]byte, error) {
+func (a *App) snapshotPath(kind, id string) (string, error) {
 	if st, e := os.Lstat(a.backupDir()); e != nil || !st.IsDir() {
-		return nil, badSnapshot
+		return "", badSnapshot
 	}
 	dir := a.historyDir(kind)
 	if kind == "services" && backupNameRE.MatchString(id) {
 		dir = a.backupDir()
 	} else if !snapshotRE.MatchString(id) {
-		return nil, badSnapshot
+		return "", badSnapshot
 	}
 	if st, e := os.Lstat(dir); e != nil || !st.IsDir() {
-		return nil, badSnapshot
+		return "", badSnapshot
 	}
 	path := filepath.Join(dir, id)
 	st, e := os.Lstat(path)
 	if e != nil || !st.Mode().IsRegular() || st.Size() > 2<<20 {
-		return nil, badSnapshot
+		return "", badSnapshot
+	}
+	return path, nil
+}
+func (a *App) readSnapshot(kind, id string) ([]byte, error) {
+	path, err := a.snapshotPath(kind, id)
+	if err != nil {
+		return nil, err
 	}
 	return os.ReadFile(path)
 }
@@ -439,7 +442,9 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 	// section revision and must go through the scoped handler below.
 	if kind == "all" && in.Action == "backup" && in.ID == "" {
 		w.Header().Set("Content-Type", "application/json")
+		a.scheduleMu.Lock()
 		failed := a.snapshotSet(time.Now(), "manual")
+		a.scheduleMu.Unlock()
 		if len(failed) == 0 {
 			a.event("config_backup", "", 200, 0, "all")
 		}
@@ -476,6 +481,13 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 	switch in.Action {
 	case "backup":
 		err = a.snapshot(kind, "manual", current, time.Now())
+	case "delete":
+		path, e := a.snapshotPath(kind, in.ID)
+		if e != nil {
+			w.WriteHeader(404)
+			return
+		}
+		err = os.Remove(path)
 	case "preview", "restore":
 		data, e := a.readSnapshot(kind, in.ID)
 		if e != nil {

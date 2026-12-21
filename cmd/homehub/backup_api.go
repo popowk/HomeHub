@@ -32,7 +32,7 @@ func (a *App) listBackups(w http.ResponseWriter,r *http.Request){
   out=append(out,backupInfo{name,ts.UTC().Format(time.RFC3339Nano),info.Size()})
  }
  sort.Slice(out,func(i,j int)bool{return out[i].ID>out[j].ID})
- if len(out)>5{out=out[:5]}
+
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(out)
 }
 func (a *App) readBackup(w http.ResponseWriter,r *http.Request){

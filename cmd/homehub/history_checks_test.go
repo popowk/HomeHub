@@ -17,8 +17,8 @@ func TestHistorySections(t *testing.T) {
 	a, c := navFixture(t)
 	now := time.Now().AddDate(0, 0, -10)
 	for i := 0; i < 10; i++ {
-		a.dailySnapshots(now.AddDate(0, 0, i))
-		a.dailySnapshots(now.AddDate(0, 0, i))
+		a.snapshotSet(now.AddDate(0, 0, i), "daily")
+		a.snapshotSet(now.AddDate(0, 0, i), "daily")
 	}
 	for _, kind := range historyKinds {
 		path := "/api/history?kind=" + kind
@@ -264,5 +264,134 @@ func TestManualSnapshotSet(t *testing.T) {
 	}
 	if w := navRequest(a, c, path, write, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"failed":["site"]}` {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestBackupScheduleAndDeletion(t *testing.T) {
+	a, c := navFixture(t)
+	const settings = "/api/history/settings"
+	const history = "/api/history?kind=site"
+	var initial struct {
+		Settings backupSettings
+		Revision string
+	}
+	if w := navRequest(a, nil, settings, "", ""); w.Code != 401 {
+		t.Fatal("no auth", w.Code)
+	}
+	if w := navRequest(a, c, settings, "", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &initial) != nil || initial.Settings != defaultBackups() || initial.Revision != initial.Settings.revision() {
+		t.Fatal("defaults", w.Code)
+	}
+	p := initial.Settings
+	save := func(rev string, want int) {
+		t.Helper()
+		body, _ := json.Marshal(p)
+		if w := navRequest(a, c, settings, string(body), rev); w.Code != want {
+			t.Fatal("settings", w.Code, w.Body.String())
+		}
+	}
+	p.Clock = "25:00"
+	save(initial.Revision, 400)
+	p.Clock = "09:15"
+	p.Automatic = 0
+	save(initial.Revision, 400)
+	p.Automatic = 2
+	p.Manual = 61
+	save(initial.Revision, 400)
+	p.Manual = 1
+	p.Changes = 2
+	p.Devices = 2
+	p.Frequency = "weekly"
+	save("", 409)
+	save(initial.Revision, 200)
+	save(initial.Revision, 409)
+	if stored, err := (&App{file: a.file}).backupPolicy(); err != nil || stored != p {
+		t.Fatal("not persisted")
+	}
+	monday := time.Date(2026, 12, 21, 1, 15, 0, 0, time.UTC)
+	rows := func(n int) []snapshotInfo {
+		t.Helper()
+		list, err := a.snapshots("site")
+		if err != nil || len(list) != n {
+			t.Fatalf("expected %d, got %v, %v", n, list, err)
+		}
+		return list
+	}
+	a.scheduledBackup(monday.Add(-time.Minute))
+	rows(0)
+	a.scheduledBackup(monday)
+	item := rows(1)[0]
+	a.scheduledBackup(monday.AddDate(0, 0, 1))
+	rows(1)
+	var h struct{ Revision string }
+	if w := navRequest(a, c, history, "", ""); json.Unmarshal(w.Body.Bytes(), &h) != nil {
+		t.Fatal(w.Code)
+	}
+	del := fmt.Sprintf(`{"action":"delete","id":%q}`, item.ID)
+	if navRequest(a, nil, history, del, h.Revision).Code != 401 || navRequest(a, c, history, del, "stale").Code != 409 {
+		t.Fatal("unguarded deletion")
+	}
+	if navRequest(a, c, history, `{"action":"delete","id":"../services.json"}`, h.Revision).Code != 404 {
+		t.Fatal("accepted path")
+	}
+	rows(1)
+	if navRequest(a, c, history, del, h.Revision).Code != 200 || navRequest(a, c, history, del, h.Revision).Code != 404 {
+		t.Fatal("delete failed")
+	}
+	(&App{file: a.file}).scheduledBackup(monday.Add(time.Hour))
+	rows(0)
+	if _, err := a.readSnapshot("runtime", item.ID); err != nil {
+		t.Fatal("removed another section")
+	}
+	for i := 1; i <= 3; i++ {
+		a.scheduledBackup(monday.AddDate(0, 0, 7*i))
+	}
+	rows(2)
+	rev := p.revision()
+	p.Frequency = "off"
+	save(rev, 200)
+	a.scheduledBackup(monday.AddDate(0, 0, 28))
+	if rows(2)[0].Created != monday.AddDate(0, 0, 21).Format(time.RFC3339Nano) {
+		t.Fatal("disabled schedule")
+	}
+	for i := 0; i < 3; i++ {
+		if failed := a.snapshotSet(monday.Add(time.Duration(i)*time.Minute), "manual"); len(failed) > 0 {
+			t.Fatal(failed)
+		}
+		if err := a.backupConfig([]byte("[]")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows(3)
+	if a.backupCount() != 2 {
+		t.Fatal("device change limit")
+	}
+}
+
+func TestDeleteLegacySnapshotAndRejectSymlink(t *testing.T) {
+	a, c := navFixture(t)
+	if err := a.backupConfig([]byte("[]")); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/history?kind=services"
+	var h struct {
+		Revision string
+		Items    []snapshotInfo
+	}
+	if w := navRequest(a, c, path, "", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &h) != nil || len(h.Items) != 1 {
+		t.Fatal(w.Code)
+	}
+	id := h.Items[0].ID
+	body := fmt.Sprintf(`{"action":"delete","id":%q}`, id)
+	if w := navRequest(a, c, path, body, h.Revision); w.Code != 200 || a.backupCount() != 0 {
+		t.Fatal(w.Code)
+	}
+	if err := os.Symlink(a.file, filepath.Join(a.backupDir(), id)); err != nil {
+		t.Skip(err)
+	}
+	if w := navRequest(a, c, path, body, h.Revision); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if _, err := os.Stat(a.file); err != nil {
+		t.Fatal(err)
 	}
 }
