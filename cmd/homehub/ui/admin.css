@@ -57,8 +57,8 @@ dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
 .admin-rail button{min-height:40px;border-radius:9px}
 .admin-rail .settings-foot{padding-top:12px}
 .catalog-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-dialog :is(#manageBookmarks,#save,#runtimeSave,#saveGroup,#saveBook,#siteSave,#saveBackupOptions,#changePassword,#saveDays,#checkUpdate,#networkSave,#appLANSave,#notifyForm [type=submit],#metricsSave){background:#345fd1;color:white;border:1px solid #345fd1;border-radius:8px;min-height:36px;font-weight:550}
-dialog :is(#manageBookmarks,#save,#runtimeSave,#saveGroup,#saveBook,#siteSave,#saveBackupOptions,#changePassword,#saveDays,#checkUpdate,#networkSave,#appLANSave,#notifyForm [type=submit],#metricsSave):enabled:hover{background:#264eb6}
+dialog button[data-primary]{background:#345fd1;color:white;border:1px solid #345fd1;border-radius:8px;min-height:36px;font-weight:550}
+dialog button[data-primary]:enabled:hover{background:#264eb6}
 dialog :is(input:not([type=checkbox],[type=range],[type=radio],[type=file]),select,textarea){border-radius:8px;min-height:36px;max-width:100%;color:var(--ink);background-color:var(--bg);border:1px solid var(--line);padding:7px 10px}
 dialog summary{cursor:pointer;font-weight:550}
 dialog summary::marker{color:var(--muted)}

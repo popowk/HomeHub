@@ -25,6 +25,8 @@ function openMaintenance(){
  const s=$('logService');s.replaceChildren(new Option('全部设备',''));
  for(const x of services)s.add(new Option(x.name,x.id));
  if(active)s.value=active;
+ // Reapply the reset filters even if the server returns the same events.
+ paintLogs();
  refreshBackups();readCaptureSetting().then(refreshLogs)
 }
 $('config').oninput=()=>{$('config').dataset.edited='true'};
@@ -106,7 +108,7 @@ function renderVersions(){
 async function refreshBackups(message='',tone='success'){
  clearBackups();
  const view=backupView;
- backupStatus('正在读取…');$('snapshotNow').disabled=$('versionFilter').disabled=true;
+ $('backupSummary').hidden=true;backupStatus('正在读取…');$('snapshotNow').disabled=$('versionFilter').disabled=true;
  $('versionCount').textContent='';
  try{
   const groups=new Map();

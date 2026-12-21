@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -81,5 +83,52 @@ func TestIconRefreshFallback(t *testing.T) {
 	backdate(iconLifetime + time.Second)
 	if get(png+"2") != png+"2" || calls != 4 {
 		t.Fatal("no retry")
+	}
+}
+
+func TestIconCoalescingAndRevalidation(t *testing.T) {
+	a, _ := navFixture(t)
+	const png = "\x89PNG\r\n\x1a\nfixture"
+	var calls atomic.Int32
+	var arrivals sync.WaitGroup
+	for range 10 {
+		arrivals.Add(1)
+		go func() {
+			defer arrivals.Done()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", "http://hub/site-icon/fixture", nil)
+			a.cachedIcon(w, req, "fixture", func(context.Context) []byte {
+				calls.Add(1)
+				return []byte(png)
+			})
+			if w.Body.String() != png {
+				t.Error("unexpected icon")
+			}
+		}()
+	}
+	arrivals.Wait()
+	if calls.Load() != 1 {
+		t.Fatal("duplicate icon fetch", calls.Load())
+	}
+
+	c, _, err := a.bookmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := c.sections(false, false)[0].Items[0].IconKey()
+	if e := writePrivate(filepath.Join(a.dataPath("site-icons"), key), []byte(png)); e != nil {
+		t.Fatal(e)
+	}
+	req := httptest.NewRequest("GET", "https://hub.local/site-icon/"+key, nil)
+	w := httptest.NewRecorder()
+	a.serveBookmarkIcon(w, req, false)
+	if w.Header().Get("ETag") == "" || w.Body.String() != png {
+		t.Fatal("missing public validator")
+	}
+	req.Header.Set("If-None-Match", w.Header().Get("ETag"))
+	w = httptest.NewRecorder()
+	a.serveBookmarkIcon(w, req, false)
+	if w.Code != 304 || w.Body.Len() != 0 {
+		t.Fatal("revalidation", w.Code)
 	}
 }

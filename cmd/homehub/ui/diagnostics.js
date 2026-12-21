@@ -86,7 +86,16 @@ function paintLogs(){
 }
 async function refreshLogs(){
  if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
- try{await flushBrowser();const d=await fetchJSON('/api/diagnostics');showDiagnostics(d.report);const events=d.events||[];if(!logEvents.length||JSON.stringify(events)!==JSON.stringify(logEvents)){logEvents=events;paintLogs()}$('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · '+logEvents.length+' 条'}catch(e){$('logsState').textContent=e.message}finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
+ try{
+  await flushBrowser();
+  const d=await fetchJSON('/api/diagnostics'),events=d.events||[];
+  showDiagnostics(d.report);
+  if(events.length!==logEvents.length||JSON.stringify(events)!==JSON.stringify(logEvents)){
+   logEvents=events;paintLogs()
+  }
+  $('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · '+logEvents.length+' 条'
+ }catch(e){$('logsState').textContent=e.message}
+ finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
 }
 $('logsRefresh').onclick=refreshLogs;
 $('logsClear').onclick=async()=>{

@@ -87,13 +87,15 @@ function render(keepNative){
    }
    }
    // Stretch the original control, preserving trusted clicks, keyboard use and prefill.
-   const primary=actions.querySelector('.open-device:not(.setup-proxy)');
-   if(primary&&!nativePanel&&route!=='blocked'&&!localAssistant(s)){
+   const primary=actions.querySelector('.open-device:not(.setup-proxy)')||
+    (nativePanel?actions.querySelector('a:not([hidden])'):null);
+   if(primary&&(nativePanel||route!=='blocked')){
     primary.setAttribute('aria-label',primary.textContent);
-    primary.title=primary.textContent+' · '+s.name;
+    primary.title=primary.title||primary.textContent+' · '+s.name;
+    primary.setAttribute('aria-description',s.name);
     primary.classList.add('card-target');
     name.replaceWith(primary);primary.replaceChildren(name);
-    if(external!==primary&&external.parentNode===actions)head.append(external)
+    if(!nativePanel&&external!==primary&&external.parentNode===actions)head.append(external)
    }
    tile.append(head,addr,metric);
    if(actions.childElementCount)tile.append(actions);

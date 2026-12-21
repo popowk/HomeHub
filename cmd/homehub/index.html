@@ -40,7 +40,7 @@
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
-<div class="catalog-actions"><button id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
+<div class="catalog-actions"><button data-primary id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
 <div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
 <div class="toolRow" id="healthBar" hidden>
 <button id="runChecks" title="检查访客可见的标准端口网站" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
@@ -68,7 +68,7 @@
     <label id="passwordOTPRow" class="wide" hidden>动态验证码<input id="passwordOTP" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled></label>
    </div>
    <p id="passwordImpact">保存后，所有设备都需用新密码重新登录。</p>
-   <button id="changePassword" type="submit">保存新密码</button>
+   <button data-primary id="changePassword" type="submit">保存新密码</button>
   </form>
   <p id="passwordMessage" role="status"></p><a id="passwordSignIn" class="action" href="/login?reason=session" hidden>重新登录</a>
  </details>
@@ -105,7 +105,7 @@
   <label>网站关键词<input name="keywords" maxlength="256" placeholder="用英文逗号分隔"></label>
   <label>网站描述<textarea name="description" maxlength="512" rows="3"></textarea></label>
  </details>
- <div class="site-save"><button id="siteSave" type="submit">保存设置</button><span id="siteMessage" role="status"></span></div>
+ <div class="site-save"><button data-primary id="siteSave" type="submit">保存设置</button><span id="siteMessage" role="status"></span></div>
 </form></dialog>
 <dialog id="bookEditor" aria-labelledby="bookHeading">
 <div class="admin-head"><h2 id="bookHeading">添加网站</h2><button type="button" id="closeBook" aria-label="关闭网站编辑">×</button></div>
@@ -121,7 +121,7 @@
 </div>
 <p id="bookScope"></p>
 <p id="bookStatus" role="status"></p>
-<div class="diagactions"><button type="button" class="danger" id="removeBook" hidden>删除网站</button><span class="grow"></span><button type="button" id="recognize">自动获取</button><button id="saveBook" class="active">保存</button></div>
+<div class="diagactions"><button type="button" class="danger" id="removeBook" hidden>删除网站</button><span class="grow"></span><button type="button" id="recognize">自动获取</button><button data-primary id="saveBook">保存</button></div>
 </form></dialog>
 <dialog id="groupEditor" aria-labelledby="groupHeading">
 <div class="admin-head"><h2 id="groupHeading">添加分类</h2><button type="button" id="closeGroup" aria-label="关闭分类编辑">×</button></div>
@@ -132,13 +132,13 @@
 <label>显示范围<select id="groupAudience"></select></label>
 </div>
 <p id="groupScope"></p><p id="groupStatus" role="status"></p>
-<div class="diagactions"><button type="button" class="danger" id="removeGroup">删除分类</button><span class="grow"></span><button class="active" id="saveGroup">保存</button></div></form>
+<div class="diagactions"><button type="button" class="danger" id="removeGroup">删除分类</button><span class="grow"></span><button data-primary id="saveGroup">保存</button></div></form>
 </dialog>
 <dialog id="allDevices"><div class="admin-head"><h2>全部设备</h2><button id="closeDevices">关闭</button></div><input type="search" id="deviceQuery" placeholder="搜索设备、分组或地址" aria-label="搜索设备"><div id="deviceChoices"></div></dialog>
 <dialog id="editor">
 <div id="deviceTools"><div class="device-tools">
 <input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
-<button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button id="save">保存</button>
+<button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button data-primary id="save">保存</button>
 </div><p id="message" role="status"></p></div>
 <div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
@@ -151,7 +151,7 @@
 <p id="batchServiceStatus" role="status"></p>
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
-<dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
+<dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button data-primary id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
  <div id="appLANFields" hidden>
@@ -167,7 +167,7 @@
  </div>
  <p id="appLANMessage" role="status"></p>
  <p id="appLANCode" hidden></p>
- <div class="diagactions"><a id="appLANEntry" class="action" hidden>打开局域网入口</a><button id="appLANSave" hidden>保存</button><button id="appLANClose">关闭</button></div>
+ <div class="diagactions"><a id="appLANEntry" class="action" hidden>打开局域网入口</a><button data-primary id="appLANSave" hidden>保存</button><button id="appLANClose">关闭</button></div>
 </dialog>
 <dialog id="runtimeDialog" aria-labelledby="runtimeTitle">
  <h2 id="runtimeTitle">运行与监控</h2>
@@ -186,18 +186,18 @@
    </div>
    <label id="clearSignRow" hidden><input id="clearSign" type="checkbox"> 移除已有签名</label>
    <label><input type="checkbox" id="notifyRestricted"> 同时提醒 401、403 等访问限制</label>
-   <div class="settings-actions"><button type="submit" class="active">保存通知</button><button type="button" id="removeNotify" class="danger" hidden>清除配置</button></div>
+   <div class="settings-actions"><button data-primary type="submit">保存通知</button><button type="button" id="removeNotify" class="danger" hidden>清除配置</button></div>
   </form>
   <button type="button" id="testNotify" hidden>发送测试通知</button>
   <p id="notifyResult" role="status"></p>
  </details>
- <p id="runtimeMessage" role="status"></p><div class="diagactions"><button id="runtimeSave">保存监控设置</button></div>
+ <p id="runtimeMessage" role="status"></p><div class="diagactions"><button data-primary id="runtimeSave">保存监控设置</button></div>
 </dialog>
 <section id="diag" hidden>
  <section class="admin-block">
   <div class="diagactions">
    <strong>HomeHub <span id="version" class="badge"></span></strong><span id="updateStage" role="status"></span>
-   <span class="grow"></span><button id="networkSettings">下载加速</button><button id="checkUpdate">检查更新</button><button id="applyUpdate" hidden>立即更新</button>
+   <span class="grow"></span><button id="networkSettings">下载加速</button><button data-primary id="checkUpdate">检查更新</button><button id="applyUpdate" hidden>立即更新</button>
   </div>
   <p id="updateResult" role="status"></p>
  </section>
@@ -224,7 +224,7 @@
     <label>配置修改前（份）<input type="number" name="changes" min="1" max="60" required></label>
     <label>设备修改前（份）<input type="number" name="devices" min="1" max="60" required></label>
    </fieldset>
-   <div class="reviewActions"><span>每类保留 1–60 份，下次同类备份时清理超额版本。</span><button type="button" id="cancelBackupOptions">取消</button><button id="saveBackupOptions" type="submit" disabled>保存</button></div>
+   <div class="reviewActions"><span>每类保留 1–60 份，下次同类备份时清理超额版本。</span><button type="button" id="cancelBackupOptions">取消</button><button data-primary id="saveBackupOptions" type="submit" disabled>保存</button></div>
    <div id="policyMessage" role="status"></div>
   </form>
   <div id="backupMessage" role="status"></div>
@@ -240,14 +240,14 @@
   <div class="log-toolbar">
    <label class="log-toggle"><input id="logCapture" type="checkbox" disabled> 详细日志</label>
    <label class="retention">保留 <input id="logDays" aria-label="日志保留天数" type="number" min="1" max="30" step="1" required disabled> 天</label>
-   <button id="saveDays" hidden>保存期限</button>
+   <button data-primary id="saveDays" hidden>保存期限</button>
    <span class="grow"></span><button id="logsClear" class="danger">清空日志</button>
   </div>
   <p id="retentionStatus" role="status"></p>
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div>
  </section>
 </section>
-<dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
+<dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
