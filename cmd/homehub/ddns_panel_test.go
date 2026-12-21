@@ -214,3 +214,34 @@ func TestManagedDDNSPreservesExistingAccount(t *testing.T) {
 		t.Fatal("credential created")
 	}
 }
+
+func TestDDNSPortalDomain(t *testing.T) {
+	t.Setenv("HOMEHUB_DDNS_GO", "managed")
+	a := &App{origin: "http://192.168.2.3:8098", key: []byte("unit")}
+	r := httptest.NewRequest("GET", "http://hub.example/ddns/", nil)
+	r.RemoteAddr = "127.0.0.1:12345"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	r.Header.Set("Referer", "https://hub.example/hub")
+	r.Header.Set("Accept", "text/html")
+	r.Header.Set("Sec-Fetch-Dest", "iframe")
+	if !a.ddnsEnabled(r) || a.ddnsRoute(r) != "/" {
+		t.Fatal("missing panel behind HTTPS proxy")
+	}
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatal("anonymous panel", w.Code)
+	}
+	r.Header.Set("Referer", "https://other.example/hub")
+	if a.ddnsRoute(r) != "" {
+		t.Fatal("foreign frame")
+	}
+	r.RemoteAddr = "203.0.113.8:12345"
+	if a.ddnsEnabled(r) {
+		t.Fatal("untrusted forwarding")
+	}
+	r.Header.Del("X-Forwarded-Proto")
+	if a.ddnsEnabled(r) {
+		t.Fatal("public HTTP")
+	}
+}

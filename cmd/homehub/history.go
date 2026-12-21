@@ -190,18 +190,28 @@ func (a *App) saveSection(kind string, next []byte) error {
 	}
 	return writePrivate(a.dataPath(kind+".json"), next)
 }
-func (a *App) dailySnapshots(now time.Time) {
+
+// A shared timestamp groups sections without introducing a second file format.
+// Keep each lock independent, and report partial failures rather than treating
+// the whole set as complete when a write failed.
+func (a *App) snapshotSet(now time.Time, reason string) []string {
+	failed := []string{}
 	for _, kind := range historyKinds {
 		unlock := a.lockHistory(kind)
 		data, e := a.currentSection(kind)
 		if e == nil {
-			e = a.snapshot(kind, "daily", data, now)
+			e = a.snapshot(kind, reason, data, now)
 		}
 		unlock()
 		if e != nil {
+			failed = append(failed, kind)
 			a.event("backup_failed", "", 500, 0, kind)
 		}
 	}
+	return failed
+}
+func (a *App) dailySnapshots(now time.Time) {
+	a.snapshotSet(now, "daily")
 }
 func (a *App) historyLoop() {
 	ticker := time.NewTicker(time.Hour)
@@ -424,6 +434,17 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
+	}
+	// Backup only copies the current state. Restores still require an exact
+	// section revision and must go through the scoped handler below.
+	if kind == "all" && in.Action == "backup" && in.ID == "" {
+		w.Header().Set("Content-Type", "application/json")
+		failed := a.snapshotSet(time.Now(), "manual")
+		if len(failed) == 0 {
+			a.event("config_backup", "", 200, 0, "all")
+		}
+		json.NewEncoder(w).Encode(map[string]any{"failed": failed})
+		return
 	}
 	unlock := a.lockHistory(kind)
 	if unlock == nil {

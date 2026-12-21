@@ -336,3 +336,40 @@ func TestCatalogAudienceCacheAndDirectLinks(t *testing.T) {
 		t.Fatal("stale icon retained")
 	}
 }
+
+func TestWebKitDeviceFill(t *testing.T) {
+	a, c := navFixture(t)
+	if w := navRequest(a, c, "/api/device-login", `{"id":"box","url":"https://192.168.2.88","password":"fixture-password"}`, ""); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, tc := range []struct {
+		ref, dest, mode, site, user string
+		want                        int
+	}{
+		{"/hub", "document", "navigate", "same-origin", "", 200},
+		{"/?device=box", "document", "navigate", "same-origin", "", 200},
+		{"/?device=other", "document", "navigate", "same-origin", "", 403},
+		{"/hub", "document", "navigate", "same-origin", "?0", 403},
+		{"/hub", "iframe", "navigate", "same-origin", "", 403},
+		{"/hub", "empty", "cors", "same-origin", "", 403},
+		{"/hub", "document", "navigate", "cross-site", "", 403},
+		{"/hub", "document", "navigate", "", "", 403},
+		{"/hub", "", "", "", "", 403},
+	} {
+		r := httptest.NewRequest("POST", a.origin+"/device-fill", strings.NewReader("id=box"))
+		r.AddCookie(c)
+		r.Header.Set("Referer", a.origin+tc.ref)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+		r.Header.Set("Accept", "text/html,application/xhtml+xml")
+		for key, val := range map[string]string{"Dest": tc.dest, "Mode": tc.mode, "Site": tc.site, "User": tc.user} {
+			if val != "" {
+				r.Header.Set("Sec-Fetch-"+key, val)
+			}
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != tc.want || strings.Contains(w.Body.String(), "fixture-password") != (tc.want == 200) {
+			t.Errorf("%+v: got %d", tc, w.Code)
+		}
+	}
+}

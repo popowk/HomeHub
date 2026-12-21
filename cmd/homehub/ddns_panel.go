@@ -17,7 +17,19 @@ import (
 const ddnsOrigin = "http://127.0.0.1:9876"
 
 func (a *App) ddnsEnabled(r *http.Request) bool {
-	return (os.Getenv("HOMEHUB_DDNS_GO") == "1" || managedDDNS()) && a.localDeviceEntry(r) && (a.allowLANHTTPAdapt(r) || r.TLS != nil)
+	if (os.Getenv("HOMEHUB_DDNS_GO") != "1" && !managedDDNS()) || workspaceFrom(r) != nil {
+		return false
+	}
+	// Match the portal's validated HTTPS ingress. ServeHTTP checks the session
+	// and ddnsRoute separately enforces the admin frame and form origins.
+	origin, reason := a.publicOrigin(r)
+	if reason != "" {
+		return false
+	}
+	if origin != "" || (r.TLS != nil && !forwardingMetadata(r.Header) && normalizedOrigin("https://"+r.Host, false) == a.expectedOrigin(r)) {
+		return true
+	}
+	return a.localDeviceEntry(r) && a.allowLANHTTPAdapt(r)
 }
 
 func (a *App) ddnsRoute(r *http.Request) string {

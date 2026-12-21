@@ -237,3 +237,32 @@ func TestBackupDifferencesAndVisibility(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestManualSnapshotSet(t *testing.T) {
+	a, c := navFixture(t)
+	const path = "/api/history?kind=all"
+	const write = `{"action":"backup"}`
+	if w := navRequest(a, nil, path, write, ""); w.Code != 401 {
+		t.Fatal("anonymous", w.Code)
+	}
+	if w := navRequest(a, c, path, `{"action":"restore"}`, ""); w.Code != 400 {
+		t.Fatal("bulk restore", w.Code)
+	}
+	if w := navRequest(a, c, path, write, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"failed":[]}` {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	id := ""
+	for _, kind := range historyKinds {
+		rows, e := a.snapshots(kind)
+		if e != nil || len(rows) != 1 || rows[0].Reason != "manual" || (id != "" && rows[0].ID != id) {
+			t.Fatal(kind, rows, e)
+		}
+		id = rows[0].ID
+	}
+	if err := os.WriteFile(a.dataPath("site.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w := navRequest(a, c, path, write, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"failed":["site"]}` {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

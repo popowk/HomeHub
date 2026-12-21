@@ -9,6 +9,7 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"strings"
@@ -134,14 +135,30 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "设备已变化", 409)
 }
 
+// WebKit can omit Sec-Fetch-User even on a click. Require a same-origin
+// document navigation in that case. The exact source page is checked below.
+func (a *App) fillNavigation(r *http.Request) bool {
+	h := r.Header
+	media, _, err := mime.ParseMediaType(h.Get("Content-Type"))
+	if err != nil || media != "application/x-www-form-urlencoded" || !strings.Contains(h.Get("Accept"), "text/html") {
+		return false
+	}
+	dest, mode := h.Get("Sec-Fetch-Dest"), h.Get("Sec-Fetch-Mode")
+	user, site := h.Get("Sec-Fetch-User"), h.Get("Sec-Fetch-Site")
+	if dest == "" && mode == "" && user == "" && site == "" {
+		// Browsers omit fetch metadata over plain LAN HTTP.
+		return !a.requestUsesSecureCookies(r) && r.TLS == nil
+	}
+	if dest != "document" || mode != "navigate" || (site != "" && site != "same-origin") {
+		return false
+	}
+	return user == "?1" || (user == "" && site == "same-origin")
+}
+
 // Only a deliberate full-page launch from the signed-in dashboard or its active device tab. In particular,
 // this is not a JSON credential endpoint for arbitrary embedded device scripts.
 func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
-	h := r.Header
-	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" ||
-		!strings.Contains(h.Get("Accept"), "text/html") || h.Get("Content-Type") != "application/x-www-form-urlencoded" ||
-		(h.Get("Sec-Fetch-Dest") != "" && (h.Get("Sec-Fetch-Dest") != "document" || h.Get("Sec-Fetch-Mode") != "navigate" || h.Get("Sec-Fetch-User") != "?1")) ||
-		(a.requestUsesSecureCookies(r) && h.Get("Sec-Fetch-Dest") == "") {
+	if a.disableSharedProxy || r.Method != "POST" || r.URL.RawQuery != "" || !a.fillNavigation(r) {
 		http.Error(w, "请从书签或设备页打开预填登录", 403)
 		return
 	}
