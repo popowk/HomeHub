@@ -462,7 +462,10 @@ async function checkSettings(browser){
   }
   await openDevice();
   assert.equal(await page.locator('header .bar :is(a,button)').count(),1);
-  assert.equal(await page.locator('header #external').innerText(),'独立打开');
+  const standalone=page.locator('header .bar').getByRole('link',{name:'独立打开',exact:true});
+  assert.equal(await standalone.locator('span').innerText(),'独立打开');
+  assert.equal(await standalone.getAttribute('target'),'_blank');
+  assert.equal(await standalone.getAttribute('href'),launch);
   assert.equal(await page.locator('#moreMenu,#reload,#fullscreen,#probe').count(),0);
   await page.locator('#fillStatus').filter({hasText:'已预填'}).waitFor();
   assert.equal(await pass.inputValue(),'fixture-only');
