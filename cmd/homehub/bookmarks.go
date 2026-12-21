@@ -41,8 +41,22 @@ type bookmark struct {
 }
 
 type bookmarkSection struct {
+	Icon  string
 	Name  string
 	Items []bookmark
+}
+
+var categorySymbols = map[string]int{
+	"新媒体后台": 0, "违规词检测": 1, "素材搜集": 2, "AI工具": 3,
+	"客资&投流": 4, "Tmd.Pet": 5, "个人&娱乐": 6, "各种VPS": 7,
+	"IP检测工具": 8, "站长工具": 9, "软件网站": 10,
+}
+
+func (s bookmarkSection) Symbol() int {
+	if i, ok := categorySymbols[s.Name]; ok {
+		return i
+	}
+	return 11
 }
 
 func (b bookmark) Domain() string {
@@ -96,6 +110,7 @@ func publicLink(raw string) bool {
 }
 
 type bookmarkGroup struct {
+	Icon       string `json:"icon,omitempty"`
 	Name       string `json:"name"`
 	Visibility string `json:"visibility,omitempty"`
 	Hub        bool   `json:"hub,omitempty"`
@@ -152,6 +167,10 @@ func parseCatalog(raw []byte) (bookmarkCatalog, error) {
 		if _, ok := groups[g.Name]; ok || g.Name == "" || len(g.Name) > 128 || !validAudience(g.Visibility) || strings.IndexFunc(g.Name, unicode.IsControl) >= 0 || g.Hub && g.Visibility != "signed" && g.Visibility != "hidden" {
 			return c, bad
 		}
+		g.Icon = strings.TrimSpace(g.Icon)
+		if len([]rune(g.Icon)) > 4 || strings.IndexFunc(g.Icon, unicode.IsControl) >= 0 {
+			return c, bad
+		}
 		groups[g.Name] = *g
 	}
 	seen := map[string]bool{}
@@ -188,7 +207,7 @@ func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
 	}
 	for _, g := range c.Groups {
 		if g.Hub == hub && (!hub || signed) && visibleTo(g.Visibility, signed) && len(items[g.Name]) > 0 {
-			result = append(result, bookmarkSection{Name: g.Name, Items: items[g.Name]})
+			result = append(result, bookmarkSection{Name: g.Name, Icon: g.Icon, Items: items[g.Name]})
 		}
 	}
 	return result

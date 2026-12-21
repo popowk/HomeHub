@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,'../cmd/homehub',name),'utf8');
-const html=read('index.html'),bridge=read('query_workspace.js');
+const html=require('./hub-page.cjs'),bridge=read('query_workspace.js');
 module.exports=async function rootTabs(browser){
  const ctx=await browser.newContext(),origin='https://single.test';
  const services=[{id:'ha',name:'Home Assistant',url:'http://192.168.2.4/',mode:'auto'},

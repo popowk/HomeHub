@@ -22,7 +22,9 @@ func (b bookmark) IconKey() string {
 }
 
 var iconSlots = make(chan struct{}, 6)
-var iconLocks [64]sync.Mutex
+var iconFlights sync.Map // cache file -> completion channel
+const iconLifetime = 7 * 24 * time.Hour
+const iconRetry = 30 * time.Minute
 
 func imageType(data []byte) string {
 	switch kind := http.DetectContentType(data); kind {
@@ -103,46 +105,117 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 			public = false
 		}
 	}
+	if public {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
 	a.cachedIcon(w, r, key, func(ctx context.Context) []byte { return fetchIcon(ctx, site, public) })
 }
 
 func (a *App) cachedIcon(w http.ResponseWriter, r *http.Request, key string, fetch func(context.Context) []byte) {
 	dir := a.dataPath("site-icons")
 	file := filepath.Join(dir, key)
-	lock := &iconLocks[(int(key[len(key)-2])*13+int(key[len(key)-1]))%len(iconLocks)]
-	lock.Lock()
-	defer lock.Unlock()
-	info, _ := os.Stat(file)
-	var data []byte
-	if info != nil && info.Size() <= iconLimit {
-		data, _ = os.ReadFile(file)
-	}
-	ttl := 7 * 24 * time.Hour
-	if len(data) == 0 {
-		ttl = 30 * time.Minute
-	}
-	if info == nil || time.Since(info.ModTime()) >= ttl {
-		select {
-		case iconSlots <- struct{}{}:
-		case <-r.Context().Done():
+	for {
+		data, kind, ready := readIcon(file, strings.HasPrefix(key, "dev-"))
+		if ready {
+			respondIcon(w, r, data, kind)
 			return
 		}
-		fresh := fetch(r.Context())
-		<-iconSlots
-		if len(fresh) > 0 {
-			data = fresh
+		done := make(chan struct{})
+		other, busy := iconFlights.LoadOrStore(file, done)
+		if busy {
+			// A valid older copy is usable while one request refreshes it.
+			if kind != "" {
+				respondIcon(w, r, data, kind)
+				return
+			}
+			select {
+			case <-other.(chan struct{}):
+				if r.Context().Err() != nil {
+					return
+				}
+				continue
+			case <-r.Context().Done():
+				return
+			}
 		}
-		if r.Context().Err() == nil && os.MkdirAll(dir, 0700) == nil {
-			_ = writePrivate(file, data)
+		defer func() { iconFlights.Delete(file); close(done) }()
+		// A previous writer may have finished between the read and registration.
+		data, kind, ready = readIcon(file, strings.HasPrefix(key, "dev-"))
+		if !ready {
+			select {
+			case iconSlots <- struct{}{}:
+			case <-r.Context().Done():
+				return
+			}
+			fresh := fetch(r.Context())
+			<-iconSlots
+			clean, mime := safeIcon(fresh, strings.HasPrefix(key, "dev-"))
+			if mime != "" {
+				data, kind = clean, mime
+			}
+			if r.Context().Err() == nil && os.MkdirAll(dir, 0700) == nil {
+				if mime == "" && kind != "" {
+					// Keep the good file; a failed refresh only postpones retry by 30 minutes.
+					retry := time.Now().Add(iconRetry - iconLifetime)
+					_ = os.Chtimes(file, retry, retry)
+				} else {
+					_ = writePrivate(file, data)
+				}
+			}
 		}
+		respondIcon(w, r, data, kind)
+		return
 	}
-	if strings.HasPrefix(key, "dev-") && imageType(data) == "" && len(data) > 0 {
+}
+
+func safeIcon(data []byte, device bool) ([]byte, string) {
+	if len(data) == 0 || len(data) > iconLimit {
+		return nil, ""
+	}
+	if kind := imageType(data); kind != "" {
+		return data, kind
+	}
+	if device {
 		if svg := deviceVector(data); len(svg) > 0 {
-			writeIcon(w, svg, "image/svg+xml")
+			return svg, "image/svg+xml"
+		}
+	}
+	return nil, ""
+}
+
+func readIcon(file string, device bool) ([]byte, string, bool) {
+	st, err := os.Lstat(file)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > iconLimit {
+		return nil, "", false
+	}
+	age := time.Since(st.ModTime())
+	if st.Size() == 0 {
+		return nil, "", age >= 0 && age < iconRetry
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, "", false
+	}
+	data, kind := safeIcon(data, device)
+	return data, kind, kind != "" && age >= 0 && age < iconLifetime
+}
+
+func respondIcon(w http.ResponseWriter, r *http.Request, data []byte, kind string) {
+	if kind == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// Only public site icons can be reused. Device and private icons stay no-store.
+	if w.Header().Get("Cache-Control") == "private, no-cache" {
+		hash := sha256.Sum256(data)
+		tag := `"` + hex.EncodeToString(hash[:]) + `"`
+		w.Header().Set("ETag", tag)
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 	}
-	sendIcon(w, data)
+	writeIcon(w, data, kind)
 }
 
 func sendIcon(w http.ResponseWriter, data []byte) {

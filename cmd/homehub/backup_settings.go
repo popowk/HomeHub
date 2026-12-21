@@ -59,6 +59,28 @@ func (p backupSettings) revision() string {
 	b, _ := json.Marshal(p)
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
+
+// Only today's completed marker suppresses a run. If a run is overdue,
+// the scheduler will catch up on its next tick instead of skipping a day.
+func (p backupSettings) nextRun(now time.Time, last string) string {
+	if p.Frequency == "off" {
+		return ""
+	}
+	local := now.In(backupZone)
+	clock, _ := time.Parse("15:04", p.Clock)
+	next := time.Date(local.Year(), local.Month(), local.Day(), clock.Hour(), clock.Minute(), 0, 0, backupZone)
+	if last == local.Format(time.DateOnly) {
+		next = next.AddDate(0, 0, 1)
+	}
+	if p.Frequency == "weekly" {
+		next = next.AddDate(0, 0, (8-int(next.Weekday()))%7)
+	}
+	if next.Before(local) {
+		return "pending"
+	}
+	return next.Format(time.RFC3339)
+}
+
 func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	a.scheduleMu.Lock()
 	defer a.scheduleMu.Unlock()
@@ -89,7 +111,12 @@ func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		p = next
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"settings": p, "revision": p.revision()})
+	last, e := os.ReadFile(a.dataPath("backup-last-run"))
+	next := p.nextRun(time.Now(), string(last))
+	if e != nil && !os.IsNotExist(e) {
+		next = "unknown"
+	}
+	json.NewEncoder(w).Encode(map[string]any{"settings": p, "revision": p.revision(), "next": next})
 }
 
 // A completed run is recorded separately so removing its files does not

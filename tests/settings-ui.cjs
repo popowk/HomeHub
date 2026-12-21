@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const read=file=>fs.readFileSync(path.join(__dirname,'../cmd/homehub',file),'utf8');
-const html=read('index.html').replace('/* page-switch */',read('page_switch.css'));
+const html=require('./hub-page.cjs');
 
 async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
@@ -125,6 +125,12 @@ async function checkSettings(browser){
   await restricted.filter({hasText:'探测 404'}).waitFor();
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');
+  await page.evaluate(()=>{
+   const old=statusMap.get('direct');
+   statusMap.set('direct',{state:'reachable'});paintStatus();
+   if(document.querySelector('#statusFilters').getClientRects().length)throw Error('redundant filters');
+   statusMap.set('direct',old);paintStatus()
+  });
   assert.equal(await page.locator('#countUnknown').isVisible(),false);
   await page.locator('#countIssue').click();
   assert.equal(await tiles.count(),1);assert.match(await tiles.textContent(),/LAN/);
@@ -226,6 +232,8 @@ async function checkSettings(browser){
   await page.locator('#cancelBackupOptions').click();
   await page.locator('#snapshotNow').click();
   await page.locator('#backupRows .versionRow').waitFor();
+  assert.equal(await page.locator('#backupBytes').textContent(),'12.9 KiB');
+  assert.equal(await page.locator('#nextBackup').textContent(),'03:10');
   assert.equal(await page.locator('#adminBody').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   await page.locator('#backupRows .versionRow .preview').click();
   await page.locator('.versionReview').filter({hasText:'与当前配置一致'}).waitFor();
@@ -253,6 +261,9 @@ async function checkSettings(browser){
   await page.locator('#healthFilter').selectOption('missing');
   await page.locator('#bulkMode').click();await page.locator('#selectVisible').check();
   assert.equal(await children.count(),1);
+  await page.locator('#filterBook').fill('Beta');
+  assert.match(await page.locator('#bulkCount').textContent(),/筛选外 1/);
+  await page.locator('#filterBook').fill('');
   assert.equal(await page.locator('#bulkTarget option').filter({hasText:'自用'}).count(),0);
   page.once('dialog',d=>d.accept());
   await page.locator('#hideSites').click();
@@ -455,7 +466,11 @@ async function checkSettings(browser){
   const frame=page.frameLocator('#workspace iframe'),pass=frame.locator('input[type=password]');
   async function openDevice(selector='#tabs button'){
    await page.goto(entry+'/hub');
-   await page.locator(selector).click();
+   if(selector.endsWith('.tile-address')){
+    await page.locator(selector).waitFor();
+    const rect=await page.locator(selector).boundingBox();
+    await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2)
+   }else await page.locator(selector).click();
    await pass.waitFor();
    assert.equal(page.url(),entry+'/?device=dpanel');
    assert.equal(await page.getByRole('button',{name:'预填登录'}).count(),0)
@@ -475,13 +490,13 @@ async function checkSettings(browser){
   assert.equal(await frame.locator('form').evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),false);
   assert.equal(launches,1);
   device.disable_prefill=true;
-  await openDevice('.tile-actions .open-device');
+  await openDevice('.service-tile .card-target');
   assert.equal(launches,1);
   assert.equal(await pass.inputValue(),'');
   delete device.disable_prefill;
   saved.User='';
   form='<form method=post><input type=password><button>登录</button></form>';
-  await openDevice('.tile-actions .open-device');
+  await openDevice('.service-tile .tile-address');
   await page.locator('#fillStatus').filter({hasText:'已预填'}).waitFor();
   assert.equal(await pass.inputValue(),'fixture-only');
   form='<input type=password><button>登 录</button>';
