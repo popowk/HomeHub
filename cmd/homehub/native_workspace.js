@@ -34,21 +34,20 @@ function closeNativeWorkspace(){
  if(nativeView){nativeView.request?.abort();nativeView=null;clearNativeData();nativeMessage('');$('nativeWorkspace').removeAttribute('aria-busy')}
  $('nativeWorkspace').hidden=true;$('nativeLegacy').hidden=true
 }
-function nativeToolbar(s,mode){
+function nativeToolbar(s){
  document.title=s.name+' · '+(siteInfo.hubTitle||'我的书签');
  active=s.id;secondary='';discardExcept('');$('overview').hidden=true;
- const bar=document.querySelector('.bar');bar.classList.remove('is-overview');
+ const bar=document.querySelector('.bar');bar.classList.add('is-overview');
  $('workspace').classList.remove('split-view')
- $('external').hidden=true;$('external').removeAttribute('href');directLink($('directExternal'),null);
+ $('external').hidden=true;$('external').removeAttribute('href');
  for(const id of ['remote','split','closeBackground'])$(id).hidden=true;
- $('reload').disabled=mode!=='原生只读';$('probe').disabled=false;$('moreMenu').open=false;
  fitTabs();for(const b of $('tabs').children){
   const selected=b.dataset.id===s.id;b.classList.toggle('active',selected);
   if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
  }
 }
 function selectExistingDevice(s){
- closeNativeWorkspace();nativeToolbar(s,'原有访问');
+ closeNativeWorkspace();nativeToolbar(s);
  $('nativeLegacyHeading').textContent=s.name;$('nativeLegacy').hidden=false;
  const direct=nativeHostLink(s);directLink($('nativeLegacyLink'),direct?s:null);
  $('nativeLegacyStatus').textContent='原生面板未就绪。'+(direct?'下面是手动访问设备原网页。':directAvailable(s)?'当前地址与 HomeHub 共用主机，不能隔离登录会话。':'当前入口不能直连此设备。请从局域网 IP 打开 HomeHub。');
@@ -56,7 +55,7 @@ function selectExistingDevice(s){
 }
 function selectNativeWorkspace(s,kind){
  const same=nativeView?.id===s.id&&nativeView.kind===kind&&nativeView.url===s.url;
- nativeToolbar(s,'原生只读');$('nativeHeading').textContent=s.name;if(same)return;
+ nativeToolbar(s);$('nativeHeading').textContent=s.name;if(same)return;
  closeNativeWorkspace();
  const view={id:s.id,kind,url:s.url,csrf:'',request:null,detailState:''};nativeView=view;
  $('nativeWorkspace').hidden=false;$('nativeWorkspace').scrollTop=0;
@@ -305,9 +304,6 @@ nativePanel={
   if(!s){closeNativeWorkspace();document.title=siteInfo.hubTitle||'我的书签';return}
   const kind=workspaceKind(s);
   if(kind)selectNativeWorkspace(s,kind);else selectExistingDevice(s)
- },
- refresh(){
-  if(nativeView)requestNativeWorkspace(nativeView,nativeView.csrf?(nativeView.kind==='q'?'q.read':nativeView.kind==='j'?'j.libraries':nativeView.kind+'.open'):'')
  },
  canLink:nativeHostLink,
  actions(s,actions,open,external){

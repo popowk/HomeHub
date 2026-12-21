@@ -111,6 +111,7 @@ func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){
 func (a *App) backupDir()string{return filepath.Join(filepath.Dir(a.file),"backups")}
 func (a *App) backupConfig(data []byte)error{
  if len(data)>128<<10{return errors.New("previous configuration too large")}
+ policy,e:=a.backupPolicy();if e!=nil{return e}
  dir:=a.backupDir()
  if e:=os.MkdirAll(dir,0700);e!=nil{return e}
  f,e:=os.CreateTemp(dir,".backup-");if e!=nil{return e};defer os.Remove(f.Name())
@@ -120,7 +121,7 @@ func (a *App) backupConfig(data []byte)error{
  if e=os.Rename(f.Name(),name);e!=nil{return e}
  paths,e:=filepath.Glob(filepath.Join(dir,"*-services.json"));if e!=nil{return e}
  sort.Strings(paths)
- for len(paths)>5{if e=os.Remove(paths[0]);e!=nil{return e};paths=paths[1:]}
+ for len(paths)>policy.Devices{if e=os.Remove(paths[0]);e!=nil{return e};paths=paths[1:]}
  return nil
 }
 func (a *App) backupCount()int{

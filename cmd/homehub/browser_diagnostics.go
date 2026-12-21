@@ -28,7 +28,6 @@ var browserDetails=map[string]map[string]bool{
  "api_error":{"http":true,"timeout":true,"network":true,"invalid_response":true},
  "connectivity":{"online":true,"offline":true},
  "capture":{"enabled":true},
- "user_report":{"frame_refused":true,"blank_page":true,"login_forbidden":true,"redirect_loop":true,"other":true},
 }
 func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
