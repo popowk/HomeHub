@@ -18,7 +18,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -41,9 +43,10 @@ type bookmark struct {
 }
 
 type bookmarkSection struct {
-	Icon  string
-	Name  string
-	Items []bookmark
+	public bool
+	Icon   string
+	Name   string
+	Items  []bookmark
 }
 
 var categorySymbols = map[string]int{
@@ -186,16 +189,71 @@ func parseCatalog(raw []byte) (bookmarkCatalog, error) {
 	}
 	return c, nil
 }
-func (a *App) bookmarks() (bookmarkCatalog, string, error) {
-	raw, e := os.ReadFile(a.dataPath("bookmarks.json"))
-	if os.IsNotExist(e) {
+
+// Each App keeps only the current catalog. Always check the content digest:
+// manual edits and backup restores can preserve both file size and mtime.
+type catalogCache struct {
+	mu      sync.Mutex
+	current *catalogSnapshot
+}
+
+type catalogSnapshot struct {
+	revision string
+	catalog  bookmarkCatalog
+	icons    map[bool]map[string]iconSource
+}
+
+type iconSource struct {
+	site   bookmark
+	public bool
+}
+
+func (a *App) readCatalog() (*catalogSnapshot, error) {
+	raw, err := os.ReadFile(a.dataPath("bookmarks.json"))
+	if os.IsNotExist(err) {
 		raw = initialBookmarks
-	} else if e != nil {
-		return bookmarkCatalog{}, "", e
+	} else if err != nil {
+		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	c, e := parseCatalog(raw)
-	return c, hex.EncodeToString(digest[:]), e
+	rev := hex.EncodeToString(digest[:])
+	cache := &a.catalogCache
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.current != nil && cache.current.revision == rev {
+		return cache.current, nil
+	}
+	catalog, err := parseCatalog(raw)
+	if err != nil {
+		return nil, err
+	}
+	snap := &catalogSnapshot{revision: rev, catalog: catalog, icons: make(map[bool]map[string]iconSource)}
+	for _, signed := range []bool{false, true} {
+		byKey := make(map[string]iconSource)
+		for _, section := range catalog.sections(signed, false) {
+			for _, site := range section.Items {
+				key := site.IconKey()
+				if _, ok := byKey[key]; !ok {
+					byKey[key] = iconSource{site, section.public && site.Visibility == ""}
+				}
+			}
+		}
+		snap.icons[signed] = byKey
+	}
+	cache.current = snap
+	return snap, nil
+}
+
+// Callers may reorder their copy, never the shared snapshot.
+func (a *App) bookmarks() (bookmarkCatalog, string, error) {
+	snap, err := a.readCatalog()
+	if err != nil {
+		return bookmarkCatalog{}, "", err
+	}
+	c := snap.catalog
+	c.Groups = slices.Clone(c.Groups)
+	c.Items = slices.Clone(c.Items)
+	return c, snap.revision, nil
 }
 func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
 	var result []bookmarkSection
@@ -207,7 +265,7 @@ func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
 	}
 	for _, g := range c.Groups {
 		if g.Hub == hub && (!hub || signed) && visibleTo(g.Visibility, signed) && len(items[g.Name]) > 0 {
-			result = append(result, bookmarkSection{Name: g.Name, Icon: g.Icon, Items: items[g.Name]})
+			result = append(result, bookmarkSection{public: g.Visibility == "", Name: g.Name, Icon: g.Icon, Items: items[g.Name]})
 		}
 	}
 	return result

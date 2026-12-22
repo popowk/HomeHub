@@ -25,6 +25,7 @@ jobs:
         run: |
           node tests/frontend-check.cjs
           sh tests/prune-images-test.sh
+          sh tests/merged-heads-test.sh
       - name: Simulate binary update and rollback
         run: sh tests/updater-integration.sh
       - name: Container smoke test
@@ -179,6 +180,7 @@ jobs:
     permissions:
       contents: write
       packages: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

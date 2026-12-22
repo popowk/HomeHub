@@ -110,9 +110,6 @@ func decodeNativeWorkspaceAll(r io.Reader) (string, map[string]nativeWorkspaceSe
 	}
 	return origin, got, nil
 }
-func nativeWorkspaceBackend(s Service) (*nativeLaneTarget, error) {
-	return nativeWorkspaceTarget("", s)
-}
 func nativeWorkspaceTarget(kind string, s Service) (*nativeLaneTarget, error) {
 	bad := errors.New("native workspace: select a fixed literal-IP device root")
 	u, e := url.Parse(s.URL)

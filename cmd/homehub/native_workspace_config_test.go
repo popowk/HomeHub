@@ -10,7 +10,7 @@ import (
 
 func TestNativeWorkspaceExactHTTPRegistration(t *testing.T) {
 	for _, row := range []struct{ url, addr string }{{"http://192.168.2.5:8095", "192.168.2.5:8095"}, {"http://192.168.2.5:8096/", "192.168.2.5:8096"}} {
-		up, err := nativeWorkspaceBackend(Service{URL: row.url})
+		up, err := nativeWorkspaceTarget("", Service{URL: row.url})
 		if err != nil || up.existingHTTPAddress != row.addr || up.address != "" {
 			t.Fatalf("explicit HTTP target: %#v %v", up, err)
 		}
@@ -20,11 +20,11 @@ func TestNativeWorkspaceExactHTTPRegistration(t *testing.T) {
 		}
 	}
 	for _, addr := range []string{"http://localhost:8080", "http://127.0.0.1:8080", "http://203.0.113.2/app", "http://192.168.2.5:8095/other", "http://192.168.2.5:8095?", "http://user@192.168.2.5", "http://192.168.2.5:", "ftp://192.168.2.5", "https://192.168.2.5:08096"} {
-		if _, e := nativeWorkspaceBackend(Service{URL: addr}); e == nil {
+		if _, e := nativeWorkspaceTarget("", Service{URL: addr}); e == nil {
 			t.Errorf("accepted unsupported registration: %s", addr)
 		}
 	}
-	up, err := nativeWorkspaceBackend(Service{URL: "https://192.168.2.5:8096/"})
+	up, err := nativeWorkspaceTarget("", Service{URL: "https://192.168.2.5:8096/"})
 	if err != nil || up.address != "192.168.2.5:8096" || up.existingHTTPAddress != "" {
 		t.Fatalf("HTTPS changed protocol: %#v %v", up, err)
 	}

@@ -1,5 +1,6 @@
 package main
 import("crypto/sha256";"net/http";"net/http/httptest";"net/url";"strings";"testing";"time")
+func (a *App) addSession(id string,until time.Time)bool{return a.createSession(id,until)==nil}
 func TestTOTPVector(t *testing.T){
  secret:=[]byte("12345678901234567890")
  if got:=totpCode(secret,1);got!="287082"{t.Fatal(got)}

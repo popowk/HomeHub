@@ -22,20 +22,25 @@ while IFS= read -r tag;do
  if [ "$mode" = apply ];then gh release delete "$tag" --repo "$repo" --yes;fi
 done < "$tmp/plan"
 
-# Retire the merged feature branch only after a successful release.
-# Never remove a branch after it has changed or become protected.
+# Retire completed PR heads only on the current published main. Check trees
+# rather than ancestry alone: squash merges have new commit IDs.
 [ "$mode" = apply ] && [ "${GITHUB_ACTIONS:-}" = true ] &&
 [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] || exit 0
-[ "$(git show -s --format=%s HEAD)" = 'Merge pull request #61 from popowk/inline-backup-page' ] || exit 0
 [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || exit 0
 [ "$(gh api "repos/$repo/branches/main" --jq .commit.sha)" = "$GITHUB_SHA" ] || exit 0
 gh api --paginate "repos/$repo/branches?per_page=100" > "$tmp/branches"
-jq -s -r 'flatten[] | select(.protected==false) | .name+" "+.commit.sha' "$tmp/branches" > "$tmp/live"
-git cat-file -p HEAD | awk '/^$/{exit} /^parent / && ++n==2 {print "inline-backup-page",$2}' > "$tmp/retired"
-while read -r branch tip; do
- grep -Fxq "$branch $tip" "$tmp/live" || continue
- kept=$(gh api "repos/$repo/compare/$tip...main" --jq .status)
- case "$kept" in ahead|identical) ;; *) continue;; esac
+gh api --paginate "repos/$repo/pulls?state=all&per_page=100" > "$tmp/pulls"
+jq -s -r --arg repo "$repo" --slurpfile branches "$tmp/branches" \
+  -f scripts/merged-heads.jq "$tmp/pulls" > "$tmp/plan"
+while read -r branch tip merge; do
+ git check-ref-format "refs/heads/$branch" || continue
+ # Require the merged change to remain on main, and skip conflict resolutions
+ # or partial merges whose file trees differ from the branch.
+ status=$(gh api "repos/$repo/compare/$merge...$GITHUB_SHA" --jq .status)
+ case "$status" in ahead|identical) ;; *) continue;; esac
+ source_tree=$(gh api "repos/$repo/git/commits/$tip" --jq .tree.sha)
+ merged_tree=$(gh api "repos/$repo/git/commits/$merge" --jq .tree.sha)
+ [ -n "$source_tree" ] && [ "$source_tree" = "$merged_tree" ] || continue
  ref="refs/heads/$branch"
  git push --force-with-lease="$ref:$tip" origin ":$ref" || echo "Skipped $branch"
-done < "$tmp/retired"
+done < "$tmp/plan"
