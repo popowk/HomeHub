@@ -38,6 +38,11 @@
 
 后三种设备也使用上例中的 `id` 和 `url`。在同一目录分别放置对应的 `openwrt-ca.pem`、`peerbanhelper-ca.pem`、`dsm-ca.pem`。按设备本身的要求登录，DSM 支持动态验证码。只读面板不执行写操作，不提供文件下载、媒体播放或通用网页代理。
 
+## 设备适配说明
+
+- qBittorrent 通过 [WebUI API](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29) 读取任务和速率。Jellyfin 通过 Quick Connect 配对，设备端需要本人确认。两者也可使用[独立轻量入口](native/NATIVE-LANE.md)并[单独设置信任的设备证书](native/NATIVE-LANE.md#手动信任-https-设备)。
+- [OpenWrt 与 PeerBanHelper](native/openwrt-peerbanhelper-status.md) 只读取运行状态。群晖按 [File Station 权限](native/dsm-filestation-listing.md) 显示可访问目录。
+
 ## 验证
 
 先在临时本地数据目录运行回归，再部署到已有证书和账号状态的服务。参加测试的账户自行完成设备登录，不需要通过聊天发送密码。实际覆盖以测试记录为准。

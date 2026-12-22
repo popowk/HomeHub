@@ -78,37 +78,20 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 		http.NotFound(w, r)
 		return
 	}
-	c, _, e := a.bookmarks()
-	if e != nil {
+	snap, err := a.readCatalog()
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	var site bookmark
-	for _, section := range c.sections(signed, false) {
-		for _, b := range section.Items {
-			if b.IconKey() == key {
-				site = b
-				break
-			}
-		}
-		if site.URL != "" {
-			break
-		}
-	}
-	if site.URL == "" {
+	source, ok := snap.icons[signed][key]
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	public := site.Visibility == ""
-	for _, g := range c.Groups {
-		if g.Name == site.Group && g.Visibility != "" {
-			public = false
-		}
-	}
-	if public {
+	if source.public {
 		w.Header().Set("Cache-Control", "private, no-cache")
 	}
-	a.cachedIcon(w, r, key, func(ctx context.Context) []byte { return fetchIcon(ctx, site, public) })
+	a.cachedIcon(w, r, key, func(ctx context.Context) []byte { return fetchIcon(ctx, source.site, source.public) })
 }
 
 func (a *App) cachedIcon(w http.ResponseWriter, r *http.Request, key string, fetch func(context.Context) []byte) {

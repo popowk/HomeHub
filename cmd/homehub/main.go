@@ -49,6 +49,7 @@ type Service struct {
 type App struct {
  scheduleMu sync.Mutex
  checks bookmarkChecks
+ catalogCache catalogCache
  bookMu,fillMu sync.Mutex
  ddns ddnsSession
  mu sync.RWMutex

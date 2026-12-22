@@ -49,7 +49,6 @@ func (a *App) consumeTOTP(code string,now time.Time)bool{
 func (a *App) pruneSessions(now time.Time){
  for id,until:=range a.sessions{if !until.After(now){a.cancelSessionLocked(id);delete(a.sessions,id)}}
 }
-func (a *App) addSession(id string,until time.Time)bool{return a.createSession(id,until)==nil}
 func (a *App) revokeSession(r *http.Request)error{
  c,e:=r.Cookie(requestSessionCookie(r));if e!=nil{return nil}
  p:=strings.Split(c.Value,".");if len(p)!=3{return nil}
