@@ -50,6 +50,7 @@ type App struct {
  scheduleMu sync.Mutex
  checks bookmarkChecks
  catalogCache catalogCache
+ pages pageCache
  logFeed diagnosticFeed
  bookMu,fillMu sync.Mutex
  ddns ddnsSession
@@ -294,12 +295,11 @@ func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string) {
  }
  rp.ServeHTTP(w,r)
 }
-func (a *App) writeHub(w http.ResponseWriter,isolated bool,page string){
+func hubHeaders(w http.ResponseWriter,isolated bool){
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Referrer-Policy","same-origin")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; frame-src 'self' http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   if isolated{w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'")}
-  io.WriteString(w,page)
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
@@ -318,7 +318,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.URL.Path=="/login"{a.login(w,r);return}
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  reason:=a.cookieFailure(r)
- if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,reason=="");return}
+ if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,r,reason=="");return}
  if r.URL.Path=="/site-logo"{a.siteLogo(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/site-icon/"){a.serveBookmarkIcon(w,r,reason=="");return}
  if reason!=""{
@@ -354,7 +354,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if nw==nil{http.NotFound(w,r);return};nw.serve(w,r)
  case "/hub":
   if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
-  a.writeHub(w,nw!=nil,a.hubPage(nw!=nil))
+  a.serveHubPage(w,r,nw!=nil)
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
   if !a.deviceTopNavStyleAvailable(r){http.NotFound(w,r);return}

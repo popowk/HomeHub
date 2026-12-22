@@ -271,22 +271,30 @@ func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
 	return result
 }
 
-func (a *App) navigation(w http.ResponseWriter, signed bool) {
-	c, _, err := a.bookmarks()
+func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
+	snap, err := a.readCatalog()
 	if err != nil {
 		http.Error(w, "书签配置读取失败，请检查 bookmarks.json", 500)
 		return
 	}
-	groups := c.sections(signed, false)
+	slot := &a.pages.guest
+	if signed {
+		slot = &a.pages.member
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
-	_ = navigationPage.Execute(w, struct {
-		Signed bool
-		Groups []bookmarkSection
-		Site   siteSettings
-	}{signed, groups, a.site()})
+	raw := a.siteBytes()
+	slot.serve(w, r, raw, snap.revision, func() ([]byte, error) {
+		var body bytes.Buffer
+		err := navigationPage.Execute(&body, struct {
+			Signed bool
+			Groups []bookmarkSection
+			Site   siteSettings
+		}{signed, snap.catalog.sections(signed, false), parseSite(raw)})
+		return body.Bytes(), err
+	})
 }
 
 // An order change references the exact catalog the user saw. Never transfer

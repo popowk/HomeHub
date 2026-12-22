@@ -93,8 +93,12 @@ if [ "${1:-}" = --download-only ];then
  trap 'rm -rf "$tmp"' EXIT
  dest="$PWD/$asset-$tag"
  [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 2
- ranged_asset direct_fetch "https://github.com/popowk/HomeHub/releases/download/$tag/$asset" || exit 1
- verified_asset || exit 1
+ proxy=${HOMEHUB_UPDATE_PROXY:-}
+ url="https://github.com/popowk/HomeHub/releases/download/$tag/$asset"
+ if [ -n "$proxy" ] && ranged_asset proxy_fetch "$url" && verified_asset;then :
+ else
+  ranged_asset direct_fetch "$url" && verified_asset || exit 1
+ fi
  mv "$tmp/$asset" "$dest"
  echo "$dest"
  exit 0
@@ -150,8 +154,18 @@ healthy(){
 loopback_compatible(){
  [ "${HOMEHUB_LOOPBACK_HTTP:-0}" != 1 ] || [ "$("$1" --supports-loopback-http 2>/dev/null || true)" = 1 ]
 }
+native=${HOMEHUB_NATIVE_UPDATE:-0}
 bundled=${HOMEHUB_BUNDLED_BINARY:-/usr/local/bin/homehub}
-if ! loopback_compatible "$bundled";then echo "HomeHub: bundled release does not support loopback-only HTTP" >&2;exit 1;fi
+if [ "$native" = 1 ];then
+ # The native service runs unprivileged. Its only executable lives in the
+ # existing state directory. No writes to /opt or privileged restart helper.
+ [ "$(id -u)" != 0 ] || { echo "Native updates require a non-root service user" >&2;exit 1; }
+ export HOMEHUB_AUTO_UPDATE=${HOMEHUB_AUTO_UPDATE:-0}
+ bundled="$current"
+ [ -x "$current" ] || { echo "Missing native HomeHub executable" >&2;exit 1; }
+fi
+HOMEHUB_PASSWORD=${HOMEHUB_PASSWORD:-}
+if [ "$native" != 1 ] && ! loopback_compatible "$bundled";then echo "HomeHub: bundled release does not support loopback-only HTTP" >&2;exit 1;fi
 if [ ! -x "$current" ]; then cp "$bundled" "$current";chmod 700 "$current"; fi
 # A manually refreshed container image may contain a newer bundled release.
 bv=$(version_number "$("$bundled" --version)");cv=$(version_number "$("$current" --version 2>/dev/null || true)")
@@ -181,7 +195,7 @@ compatible(){
 restore_previous(){
  current_tag=$("$current" --version 2>/dev/null || true)
  if compatible "$previous" && [ "$("$previous" --version 2>/dev/null || true)" != "$current_tag" ]; then cp "$previous" "$current.restore" && mv "$current.restore" "$current"
- elif compatible "$bundled" && [ "$("$bundled" --version 2>/dev/null || true)" != "$current_tag" ]; then cp "$bundled" "$current.restore" && mv "$current.restore" "$current"
+ elif [ "$native" != 1 ] && compatible "$bundled" && [ "$("$bundled" --version 2>/dev/null || true)" != "$current_tag" ]; then cp "$bundled" "$current.restore" && mv "$current.restore" "$current"
  else return 1
  fi
 }
@@ -247,6 +261,10 @@ checksum_route(){
  return 1
 }
 release_checksum(){
+ # GitHub publishes the digest with the asset. Keep the signed-in browser
+ # and any configured mirror out of the chain of trust for the checksum.
+ expected=$(printf '%s' "$meta" | jq -r --arg file "$asset" '[.assets[]? | select(.name==$file) | .digest] | if length==1 then .[0] // "" else "" end | select(type=="string" and test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")') || expected=""
+ if [ "${#expected}" = 64 ];then return 0;fi
  if [ -n "$proxy" ] && checksum_route proxy proxy_fetch;then return 0;fi
  checksum_route official direct_fetch
 }
@@ -275,6 +293,17 @@ mirror_asset(){
   ranged_asset direct_fetch "$mirror/$root/$asset"
  fi
 }
+official_asset(){
+ if ranged_asset "$1" "$root/$asset" && verified_asset;then return 0;fi
+ # When github.com is unreachable the API can still redirect to the CDN.
+ asset_id=$(printf '%s' "$meta" | jq -r --arg file "$asset" '.assets[]? | select(.name==$file) | .id') || return 1
+ case "$asset_id" in ''|*[!0-9]*) return 1;;esac
+ url=$("$1" --max-time 15 --max-filesize 1048576 -H 'Accept: application/octet-stream' -o /dev/null -w '%{redirect_url}' "https://api.github.com/repos/popowk/HomeHub/releases/assets/$asset_id" --no-location 2>/dev/null) || return 1
+ case "$url" in
+  https://release-assets.githubusercontent.com/github-production-release-asset/*) ranged_asset "$1" "$url" && verified_asset;;
+  *) return 1;;
+ esac
+}
 download_asset(){
  if [ -n "$mirror" ];then
   status downloading "$tag";network_status mirror downloading
@@ -286,17 +315,13 @@ download_asset(){
  fi
  if [ -n "$proxy" ];then
   status downloading "$tag";network_status proxy downloading
-  if ranged_asset proxy_fetch "$root/$asset";then
-   if verified_asset;then network_status proxy ok;return 0;fi
-   network_status proxy checksum_failed
-  else network_status proxy failed;fi
+  if official_asset proxy_fetch;then network_status proxy ok;return 0;fi
+  network_status proxy failed
   rm -f "$tmp/$asset"
  fi
  status downloading "$tag";network_status official downloading
- if ranged_asset direct_fetch "$root/$asset";then
-  if verified_asset;then network_status official ok;return 0;fi
-  network_status official checksum_failed
- else network_status official failed;fi
+ if official_asset direct_fetch;then network_status official ok;return 0;fi
+ network_status official failed
  return 1
 }
 check_update(){
@@ -362,7 +387,6 @@ while :; do
  # During the first two minutes after a successful health check, a crash or
  # three consecutive failed health checks triggers rollback, rather than a loop.
  now=$(date +%s)
- if [ "$now" -ge "$probation_until" ];then probation_until=0;probation_tag="";fi
  if ! kill -0 "$child" 2>/dev/null;then health_failures=3
  elif curl --proxy "" --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1;then health_failures=0
  else health_failures=$((health_failures+1));fi
@@ -380,10 +404,14 @@ while :; do
    echo "HomeHub failed runtime health checks; restarting container" >&2;exit 1
   fi
  fi
+ if [ "$now" -ge "$probation_until" ] && [ "$health_failures" = 0 ];then
+  probation_until=0;probation_tag=""
+  if [ "$native" = 1 ] && [ -f "$previous" ];then rm -f "$previous";fi
+ fi
  elapsed=$((elapsed+10))
  run_check=0
  if [ -f "$STATE/request" ]; then
-  rm -f "$STATE/request";run_check=1
+  status checking;rm -f "$STATE/request";run_check=1
  elif [ "${HOMEHUB_AUTO_UPDATE:-1}" = 1 ] && [ "$elapsed" -ge "$next_interval" ]; then run_check=1;fi
  if [ "$run_check" = 1 ];then
   elapsed=0

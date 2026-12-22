@@ -258,6 +258,15 @@ func (a *App) diagnosticReport() map[string]any{
    }
   }
  }
+ if a.file!=""{
+  dir:=a.dataPath("update")
+  if _,err:=os.Stat(filepath.Join(dir,"request"));err==nil{
+   update["last_state"]="queued"
+   delete(update,"last_version")
+  }else if update["last_state"]=="downloading"{
+   if progress:=downloadPercent(filepath.Join(dir,"partial"));progress>0{update["percent"]=progress}
+  }
+ }
  update["manual_update_supported"]=a.manualUpdateSupported()
  browserCount:=0;for _,s:=range ss{if s.Mode=="browser"{browserCount++}}
  update["remote_browser_count"]=browserCount

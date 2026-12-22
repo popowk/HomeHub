@@ -142,7 +142,7 @@ func (a *App) manualUpdateSupported()bool{
 }
 func (a *App) requestUpdate(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
- if !a.manualUpdateSupported(){http.Error(w,"Current container supervisor supports scheduled updates only",409);return}
+ if !a.manualUpdateSupported(){http.Error(w,"Online updater unavailable",409);return}
  dir:=filepath.Join(filepath.Dir(a.file),"update")
  f,e:=os.OpenFile(filepath.Join(dir,"request"),os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
  if e==nil{e=f.Close()}else if errors.Is(e,os.ErrExist){e=nil}
