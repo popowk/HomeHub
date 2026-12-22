@@ -41,3 +41,15 @@ func TestMonitorWakeCoalescesAndInvalidates(t *testing.T){
  a.monitorRound(context.Background())
  if len(a.monitorSnapshot())!=0{t.Fatal("empty config should not probe services")}
 }
+
+func TestDownloadPercent(t *testing.T){
+ dir:=t.TempDir()
+ put:=func(name string,b []byte){if err:=os.WriteFile(filepath.Join(dir,name),b,0600);err!=nil{t.Fatal(err)}}
+ put("size",[]byte("1310720\n"))
+ put("p0",make([]byte,512<<10))
+ put("p524288",[]byte("partial"))
+ put("p1048576",make([]byte,256<<10))
+ if n:=downloadPercent(dir);n!=60{t.Fatal(n)}
+ put("size",[]byte("-1"))
+ if n:=downloadPercent(dir);n!=0{t.Fatal(n)}
+}

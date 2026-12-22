@@ -49,9 +49,11 @@ fi
 case "$url" in
  https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";printf 200;;
  http://127.0.0.1:8080/healthz) [ -f "$MOCK_ROOT/running" ];;
+ https://api.github.com/repos/popowk/HomeHub/releases/assets/123) printf 'https://release-assets.githubusercontent.com/github-production-release-asset/test';;
+ https://release-assets.githubusercontent.com/github-production-release-asset/test) touch "$MOCK_ROOT/cdn";cp "$MOCK_ROOT/release/asset" "$out";printf 200;;
  https://api.github.com/*) [ ! -f "$MOCK_ROOT/offline" ] || exit 1;cat "$MOCK_ROOT/release/meta";;
  */SHA256SUMS) cp "$MOCK_ROOT/release/SHA256SUMS" "$out";;
- */homehub-linux-*) cp "$MOCK_ROOT/release/asset" "$out";printf 200;;
+ */homehub-linux-*) [ ! -f "$MOCK_ROOT/blocked" ] || exit 1;cp "$MOCK_ROOT/release/asset" "$out";printf 200;;
  *) exit 1;;
 esac
 EOF
@@ -79,6 +81,12 @@ wait_state(){
  done
  cat "$ROOT/log";cat "$ROOT/data/update/status.json";return 1
 }
+if [ "${1:-}" = native ];then
+ export HOMEHUB_NATIVE_UPDATE=1
+ unset HOMEHUB_PASSWORD HOMEHUB_AUTO_UPDATE
+ mkdir -p "$ROOT/data/update"
+ mv "$ROOT/bundled" "$ROOT/data/update/homehub"
+fi
 sh updater.sh >"$ROOT/log" 2>&1 & PID=$!
 i=0;while [ ! -f "$ROOT/running" ];do i=$((i+1));[ "$i" -lt 20 ]||{ cat "$ROOT/log";exit 1; };sleep 1;done
 [ "$(cat "$ROOT/running")" = v0.1.8 ]
@@ -88,8 +96,13 @@ touch "$ROOT/data/update/request"
 wait_state metadata_failed ""
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.8 ]
 rm -f "$ROOT/offline"
+touch "$ROOT/blocked"
+printf '{"tag_name":"v0.1.9","draft":false,"prerelease":false,"assets":[{"id":123,"name":"%s","digest":"sha256:%s"}]}\n' "$asset" "$sum" >"$ROOT/release/meta"
+rm "$ROOT/release/SHA256SUMS"
 touch "$ROOT/data/update/request"
 wait_state updated v0.1.9
+test -f "$ROOT/cdn"
+rm "$ROOT/blocked"
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
 [ -f "$ROOT/proxy-attempted" ] && [ -f "$ROOT/mirror-attempted" ]
 release v0.1.10 yes bad

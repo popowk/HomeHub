@@ -197,7 +197,7 @@
  <section class="admin-block">
   <div class="diagactions">
    <strong>HomeHub <span id="version" class="badge"></span></strong><span id="updateStage" role="status"></span>
-   <span class="grow"></span><button id="networkSettings">下载加速</button><button data-primary id="checkUpdate">检查更新</button><button id="applyUpdate" hidden>立即更新</button>
+   <span class="grow"></span><button id="networkSettings">下载加速</button><button data-primary id="checkUpdate">检查更新</button><button id="applyUpdate" hidden>在线更新</button>
   </div>
   <p id="updateResult" role="status"></p>
  </section>
@@ -247,7 +247,7 @@
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div>
  </section>
 </section>
-<dialog id="networkDialog"><h2>更新加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://192.168.2.2:7890" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空使用 GitHub。代理支持 HTTP/SOCKS5；镜像仅限可信 HTTPS，格式为前缀/完整下载 URL。校验文件仍走官方线路。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
+<dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空直连 GitHub。支持 HTTP、HTTPS 和 SOCKS5 代理，镜像请填写可信的 HTTPS 前缀。仅用于更新。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>

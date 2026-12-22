@@ -117,16 +117,43 @@ $('runtimeSave').onclick=async()=>{
   $('runtimeDialog').close();refreshStatus()
  }catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}
 };
+const updateLabels={queued:'等待更新',checking:'检查版本',verifying:'获取校验值',downloading:'下载新版',installing:'正在安装',updated:'更新成功',no_update:'已是最新',download_failed:'下载失败，可重试',metadata_failed:'版本查询失败',rolled_back:'启动失败，已回退',watchdog_rollback:'运行异常，已回退',watchdog_failed:'服务异常',rejected:'已跳过异常版本'};
+let updatePending=false,checkingRelease=false;
 function showDiagnostics(report){
- const u=report.update||{};
+ const u=report.update||{},state=u.last_state;
+ const busy=['queued','checking','verifying','downloading','installing'].includes(state);
+ const route={proxy:'代理',mirror:'镜像',official:'官方直连'};
+ const stage=updateLabels[state]||'';
+ $('updateStage').textContent=stage?[stage,u.last_version,state==='downloading'&&u.percent?u.percent+'%':'',route[u.network?.last_route]].filter(Boolean).join(' · '):'';
+ if(updatePending&&!busy&&stage){
+  updatePending=false;
+  $('updateResult').textContent=state==='updated'?'新版已启动，刷新页面即可使用。':'';
+ }
+ if(report.version)$('version').textContent=report.version;
  $('applyUpdate').hidden=!u.manual_update_supported;
- const labels={checking:'检查版本',verifying:'获取官方校验值',downloading:'下载新版',installing:'安装新版',updated:'更新成功',no_update:'已是最新',download_failed:'下载失败',metadata_failed:'版本查询失败',rolled_back:'已回滚',watchdog_rollback:'运行异常已回滚',rejected:'该版本已被拒绝'};const route={proxy:'代理',mirror:'镜像',official:'官方直连'};$('updateStage').textContent=[labels[u.last_state]||u.last_state,u.last_version,route[u.network?.last_route]].filter(Boolean).join(' · ')
+ $('applyUpdate').disabled=$('checkUpdate').disabled=checkingRelease||busy||updatePending;
+ $('applyUpdate').textContent=busy||updatePending?'更新中…':'在线更新';
 }
-$('networkSettings').onclick=async()=>{$('networkDialog').showModal();$('networkSave').disabled=true;$('networkMessage').textContent='读取中…';try{const d=await fetchJSON('/api/update/network');$('updateProxy').value=d.proxy||'';$('updateMirror').value=d.mirror||'';$('networkMessage').textContent=d.invalid?'配置无效，请重新填写。':d.supervisor_supported?'':'自动下载加速需更新容器镜像。';$('networkSave').disabled=false}catch(e){$('networkMessage').textContent=e.message}};
+$('networkSettings').onclick=async()=>{$('networkDialog').showModal();$('networkSave').disabled=true;$('networkMessage').textContent='读取中…';try{const d=await fetchJSON('/api/update/network');$('updateProxy').value=d.proxy||'';$('updateMirror').value=d.mirror||'';$('networkMessage').textContent=d.invalid?'配置无效，请重新填写。':d.supervisor_supported?'':'未启用在线更新，可通过代理检查版本。';$('networkSave').disabled=false}catch(e){$('networkMessage').textContent=e.message}};
 $('networkClose').onclick=()=>$('networkDialog').close();
-$('networkSave').onclick=async()=>{const b=$('networkSave');b.disabled=true;try{const d=await fetchJSON('/api/update/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({proxy:$('updateProxy').value.trim(),mirror:$('updateMirror').value.trim()})});$('networkMessage').textContent=d.supervisor_supported?'已保存，下次检查生效。':'已保存，自动下载需新版容器更新器。';refreshLogs()}catch(e){$('networkMessage').textContent=e.message}finally{b.disabled=false}};
-$('checkUpdate').onclick=async()=>{const b=$('checkUpdate');b.disabled=true;$('updateResult').textContent='正在检查…';try{const d=await fetchJSON('/api/update/check',{method:'POST'});$('updateResult').textContent=d.error?'检查失败：'+d.error:(d.available?'发现新版 '+d.latest+'':'已是最新版本 '+d.latest)+' · '+(d.route==='proxy'?'代理线路':'官方线路');await refreshLogs()}catch(e){$('updateResult').textContent=e.message}finally{b.disabled=false}};
-$('applyUpdate').onclick=async()=>{if(!confirm('提交更新检查并安装可用新版？程序可能短暂重启。'))return;const b=$('applyUpdate');b.disabled=true;try{await fetchJSON('/api/update/request',{method:'POST'});$('updateResult').textContent='更新请求已提交。'}catch(e){$('updateResult').textContent=e.message}finally{b.disabled=false}};
+$('networkSave').onclick=async()=>{const b=$('networkSave');b.disabled=true;try{const d=await fetchJSON('/api/update/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({proxy:$('updateProxy').value.trim(),mirror:$('updateMirror').value.trim()})});$('networkMessage').textContent=d.supervisor_supported?'已保存，下次检查生效。':'已保存，当前仅用于检查版本。';refreshLogs()}catch(e){$('networkMessage').textContent=e.message}finally{b.disabled=false}};
+$('checkUpdate').onclick=async()=>{
+ checkingRelease=true;$('checkUpdate').disabled=$('applyUpdate').disabled=true;
+ const result=$('updateResult');result.textContent='正在检查…';
+ try{
+  const d=await fetchJSON('/api/update/check',{method:'POST'});
+  result.textContent=d.error?'检查失败，请检查下载加速设置':(d.available?'发现新版 ':'已是最新版本 ')+d.latest+' · '+(d.route==='proxy'?'代理线路':'官方线路');
+ }catch(e){result.textContent=e.message}
+ finally{checkingRelease=false;$('checkUpdate').disabled=$('applyUpdate').disabled=false;refreshLogs()}
+};
+$('applyUpdate').onclick=async()=>{
+ if(!confirm('检查并安装最新正式版？安装时会短暂重启 HomeHub。'))return;
+ $('applyUpdate').disabled=$('checkUpdate').disabled=true;
+ try{
+  await fetchJSON('/api/update/request',{method:'POST'});
+  updatePending=true;$('updateResult').textContent='';$('updateStage').textContent='等待更新';refreshLogs()
+ }catch(e){$('updateResult').textContent=e.message;$('applyUpdate').disabled=$('checkUpdate').disabled=false}
+};
 let probeSequence=0;
 async function testDevice(id){
  const s=services.find(x=>x.id===id);if(!s)return;

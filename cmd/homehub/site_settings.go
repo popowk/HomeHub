@@ -47,10 +47,19 @@ type siteSettings struct {
 	Logo        []byte     `json:"logo,omitempty"`
 }
 
-func (a *App) site() siteSettings {
-	var s siteSettings
+func (a *App) siteBytes() []byte {
 	raw, err := os.ReadFile(a.dataPath("site.json"))
-	if err != nil || json.Unmarshal(raw, &s) != nil {
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+func (a *App) site() siteSettings { return parseSite(a.siteBytes()) }
+
+func parseSite(raw []byte) siteSettings {
+	var s siteSettings
+	if json.Unmarshal(raw, &s) != nil {
 		s = siteSettings{Title: "我的导航", HubTitle: "我的书签"}
 	}
 	if !s.Nav.valid(true) {
@@ -98,12 +107,11 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // Render the first paint before the configuration request completes.
-func (a *App) hubPage(isolated bool) string {
+func (site siteSettings) hubPage(isolated bool) string {
 	page := index
 	if isolated {
 		page = isolatedIndex
 	}
-	site := a.site()
 	logo, fallback := "hidden", ""
 	if len(site.Logo) > 0 {
 		logo = `src="/site-logo"`

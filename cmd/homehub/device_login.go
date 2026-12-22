@@ -213,6 +213,7 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "预填页面无法加载", 500)
 		return
 	}
-	page := strings.Replace(a.hubPage(false), "<!--device-prefill-->", script.String(), 1)
-	a.writeHub(w, false, page)
+	page := strings.Replace(a.site().hubPage(false), "<!--device-prefill-->", script.String(), 1)
+	hubHeaders(w, false)
+	w.Write([]byte(page))
 }
