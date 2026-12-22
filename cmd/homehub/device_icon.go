@@ -16,9 +16,11 @@ import (
 	"golang.org/x/net/html"
 )
 
-// Restrict discovery to declared icon links on this device. Never send
-// browser cookies, credentials or an internal address to an icon service.
-func declaredIcons(page []byte, base *url.URL) ([]string, bool) {
+// Device links must stay on the same origin. Public sites may declare CDN
+// icons, subject to the same URL and dial checks as public title requests.
+func iconLinks(page []byte, origin *url.URL, public bool) ([]string, bool) {
+	base := origin
+	seenBase := false
 	var luci bool
 	z := html.NewTokenizer(bytes.NewReader(page))
 	var result []string
@@ -36,7 +38,7 @@ func declaredIcons(page []byte, base *url.URL) ([]string, bool) {
 		}
 		// OpenWrt's root document redirects to the LuCI login page via HTML.
 		// Only follow this fixed destination, once, never arbitrary refresh URLs.
-		if t.Data == "meta" && base.Path == "/" {
+		if !public && t.Data == "meta" && base.Path == "/" {
 			var refresh, login bool
 			for _, a := range t.Attr {
 				if a.Key == "http-equiv" {
@@ -49,23 +51,44 @@ func declaredIcons(page []byte, base *url.URL) ([]string, bool) {
 			}
 			luci = luci || refresh && login
 		}
-		if t.Data != "link" {
+		if t.Data != "link" && !(public && t.Data == "base" && !seenBase) {
 			continue
 		}
 		var href, rel string
 		for _, a := range t.Attr {
 			switch a.Key {
 			case "href":
-				href = a.Val
+				href = strings.TrimSpace(a.Val)
 			case "rel":
-				rel = " " + strings.ToLower(a.Val) + " "
+				rel = " " + strings.Join(strings.Fields(strings.ToLower(a.Val)), " ") + " "
 			}
 		}
-		if !strings.Contains(rel, " icon ") && !strings.Contains(rel, " apple-touch-icon ") {
+		if href == "" || len(href) > 4096 || strings.HasPrefix(href, "#") || strings.ContainsAny(href, "\\\r\n") {
+			continue
+		}
+		if t.Data == "link" && !strings.Contains(rel, " icon ") && !strings.Contains(rel, " apple-touch-icon ") && !strings.Contains(rel, " apple-touch-icon-precomposed ") {
 			continue
 		}
 		u, e := base.Parse(href)
-		if e != nil || u.User != nil || u.Host != base.Host || u.Scheme != base.Scheme || strings.ContainsAny(href, "\\\r\n") {
+		if e != nil || u.User != nil {
+			continue
+		}
+		u.Fragment = ""
+		if public {
+			if !titleTarget(u) || origin.Scheme == "https" && u.Scheme != "https" {
+				continue
+			}
+			if t.Data == "base" {
+				base = u
+				seenBase = true
+				continue
+			}
+			if !strings.EqualFold(path.Ext(u.Path), ".svg") {
+				result = append(result, u.String())
+			}
+			continue
+		}
+		if u.Host != origin.Host || u.Scheme != origin.Scheme {
 			continue
 		}
 		switch strings.ToLower(path.Ext(u.Path)) {
@@ -123,11 +146,11 @@ func deviceImage(ctx context.Context, s Service, tr http.RoundTripper) []byte {
 	if u == nil {
 		return nil
 	}
-	targets, luci := declaredIcons(body, u)
+	targets, luci := iconLinks(body, u, false)
 	if len(targets) == 0 && luci {
 		body, u = read(base.Scheme+"://"+base.Host+"/cgi-bin/luci/", true)
 		if u != nil {
-			targets, _ = declaredIcons(body, u)
+			targets, _ = iconLinks(body, u, false)
 		}
 	}
 	for _, target := range targets {

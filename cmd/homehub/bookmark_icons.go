@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -49,27 +48,7 @@ func fetchIcon(ctx context.Context, b bookmark, public bool) []byte {
 		next.Header.Del("Referer")
 		return nil
 	}}
-	targets := []string{u.Scheme + "://" + u.Host + "/favicon.ico"}
-	// The public fallback receives only a domain, never a private bookmark.
-	if public {
-		targets = append(targets, "https://t0.gstatic.cn/faviconV2?client=SOCIAL&type=FAVICON&size=48&url="+url.QueryEscape(u.Hostname()))
-	}
-	for _, target := range targets {
-		req, e := http.NewRequestWithContext(ctx, "GET", target, nil)
-		if e != nil {
-			continue
-		}
-		resp, e := client.Do(req)
-		if e != nil {
-			continue
-		}
-		data, e := io.ReadAll(io.LimitReader(resp.Body, iconLimit+1))
-		resp.Body.Close()
-		if resp.StatusCode == 200 && e == nil && len(data) <= iconLimit && imageType(data) != "" {
-			return data
-		}
-	}
-	return nil
+	return discoverIcon(ctx, &client, u, public)
 }
 
 func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed bool) {

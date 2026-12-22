@@ -1,4 +1,4 @@
-let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logsClearing=false,logEvents=[];
+let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logsClearing=false,logEvents=[],logCursor='';
 function recordBrowser(kind,service,detail,status=0){
  if(!captureEnabled)return;
  if(service&&!services.some(s=>s.id===service))service='';
@@ -88,10 +88,15 @@ async function refreshLogs(){
  if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
  try{
   await flushBrowser();
-  const d=await fetchJSON('/api/diagnostics'),events=d.events||[];
+  const query=logCursor?'?cursor='+encodeURIComponent(logCursor):'';
+  const d=await fetchJSON('/api/diagnostics'+query);
   showDiagnostics(d.report);
-  if(events.length!==logEvents.length||JSON.stringify(events)!==JSON.stringify(logEvents)){
-   logEvents=events;paintLogs()
+  if(!d.cursor||logCursor!==d.cursor){
+   const keep=d.keep||0;
+   if(keep>logEvents.length){logCursor='';throw Error('日志已变化，请刷新')}
+   logEvents=(keep?logEvents.slice(-keep):[]).concat(d.events||[]);
+   logCursor=d.cursor||'';
+   paintLogs()
   }
   $('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · '+logEvents.length+' 条'
  }catch(e){$('logsState').textContent=e.message}
@@ -107,7 +112,7 @@ $('logsClear').onclick=async()=>{
   const deadline=Date.now()+5000;while(browserSending&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
   if(browserSending)throw Error('日志仍在上传，请重试。');
   await fetchJSON('/api/diagnostics/clear',{method:'POST'});
-  browserQueue=[];logEvents=[];paintLogs();$('logsState').textContent='日志已清理。';
+  browserQueue=[];logEvents=[];logCursor='';paintLogs();$('logsState').textContent='日志已清理。';
  }catch(e){$('logsState').textContent=e.message}
  finally{logsClearing=false;$('logsClear').disabled=false;$('logsRefresh').disabled=false}
 };

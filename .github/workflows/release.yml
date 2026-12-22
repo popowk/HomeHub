@@ -26,6 +26,7 @@ jobs:
           node tests/frontend-check.cjs
           sh tests/prune-images-test.sh
           sh tests/merged-heads-test.sh
+          sh tests/update-ranges.sh
       - name: Simulate binary update and rollback
         run: sh tests/updater-integration.sh
       - name: Container smoke test
