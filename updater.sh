@@ -1,8 +1,109 @@
 #!/bin/sh
 set -eu
+version_number(){ printf '%s\n' "$1" | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p'; }
+# Persist only complete byte ranges, keyed by the release, architecture and
+# trusted SHA-256. Never execute fragments or store signed download URLs.
+direct_fetch(){
+ curl --proxy "" --noproxy "*" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
+}
+proxy_fetch(){
+ curl --proxy "$proxy" --noproxy "" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
+}
+verified_asset(){
+ actual=$(sha256sum "$tmp/$asset" | awk '{print $1}') || return 1
+ [ "$actual" = "$expected" ]
+}
+fetch_chunk() (
+ start=$1; end=$((start+block-1))
+ if [ "$total" -gt 0 ] && [ "$end" -ge "$total" ];then end=$((total-1));fi
+ file="$parts/p$start"
+ if [ "$total" -gt 0 ] && [ -f "$file" ] && [ "$(wc -c < "$file")" -eq "$((end-start+1))" ];then return 0;fi
+ limit=$block
+ if [ "$start" -eq 0 ];then limit=52428800;fi
+ code=$("$transport" --max-time 90 --max-filesize "$limit" --range "$start-$end" -D "$tmp/h$start" -w '%{http_code}' "$source_url" -o "$tmp/b$start") || return 1
+ # A server ignoring Range is usable only as a full download, never appended.
+ if [ "$code" = 200 ] && [ "$start" -eq 0 ];then
+  mv "$tmp/b0" "$tmp/$asset" || return 1
+  return 0
+ fi
+ [ "$code" = 206 ] || return 1
+ range=$(tr -d '\r' < "$tmp/h$start" | awk '/^HTTP\//{r=""} tolower($1)=="content-range:" && tolower($2)=="bytes" && NF==3 {r=$3} END {print r}') || return 1
+ size=${range##*/}
+ case "$size" in ''|0*|*[!0-9]*) return 1;; esac
+ [ "${#size}" -le 8 ] && [ "$size" -le 52428800 ] || return 1
+ if [ "$total" -gt 0 ];then [ "$size" = "$total" ] || return 1;fi
+ if [ "$end" -ge "$size" ];then end=$((size-1));fi
+ [ "$range" = "$start-$end/$size" ] && [ "$(wc -c < "$tmp/b$start")" -eq "$((end-start+1))" ] || return 1
+ mv "$tmp/b$start" "$file" || return 1
+ if [ "$start" -eq 0 ];then printf '%s\n' "$size" > "$parts/size.tmp" && mv "$parts/size.tmp" "$parts/size" || return 1;fi
+)
+reset_parts(){
+ rm -f "$parts"/p[0-9]* "$parts"/size "$parts"/size.tmp "$parts"/key || return 1
+}
+ranged_asset() (
+ umask 077
+ transport=$1; source_url=$2; block=524288; total=0
+ key="$tag/$asset/$expected"
+ [ ! -L "$parts" ] && mkdir -p "$parts" || return 1
+ if [ "$(cat "$parts/key" 2>/dev/null || true)" != "$key" ];then
+  reset_parts && printf '%s\n' "$key" > "$parts/key" || return 1
+ fi
+ rm -f "$tmp/$asset" || return 1
+ if [ -f "$parts/size" ];then
+  total=$(cat "$parts/size") || return 1
+  case "$total" in ''|0*|*[!0-9]*) reset_parts;return 1;; esac
+  [ "${#total}" -le 8 ] && [ "$total" -le 52428800 ] || { reset_parts;return 1; }
+ fi
+ fetch_chunk 0 || return 1
+ if [ ! -f "$tmp/$asset" ];then
+  total=$(cat "$parts/size") || return 1
+  pos=$block
+  while [ "$pos" -lt "$total" ]; do
+   pids="";failed=0
+   for slot in 1 2 3 4;do
+    [ "$pos" -lt "$total" ] || break
+    fetch_chunk "$pos" & pids="$pids $!"
+    pos=$((pos+block))
+   done
+   for pid in $pids;do wait "$pid" || failed=1;done
+   [ "$failed" -eq 0 ] || return 1
+  done
+  pos=0
+  while [ "$pos" -lt "$total" ];do
+   cat "$parts/p$pos" >> "$tmp/$asset" || return 1
+   pos=$((pos+block))
+  done
+ fi
+ reset_parts || return 1
+ rmdir "$parts" 2>/dev/null || true
+)
+# Standalone deployments can stage a verified binary without starting the
+# supervisor or changing any running service. Use a private working directory.
+if [ "${1:-}" = --download-only ];then
+ [ "$#" -eq 3 ] || exit 2
+ tag=$2;expected=$3
+ case "$tag" in *[!v0-9.]*) exit 2;; esac
+ [ "${#tag}" -le 20 ] && [ -n "$(version_number "$tag")" ] || exit 2
+ case "$expected" in *[!a-f0-9]*) exit 2;; esac
+ [ "${#expected}" = 64 ] || exit 2
+ case "$(uname -m)" in x86_64) asset=homehub-linux-amd64;; aarch64|arm64) asset=homehub-linux-arm64;; *) exit 2;; esac
+ umask 077
+ parts="$PWD/.homehub-parts"
+ tmp=$(mktemp -d "$PWD/.homehub-stage.XXXXXX")
+ trap 'rm -rf "$tmp"' EXIT
+ dest="$PWD/$asset-$tag"
+ [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 2
+ ranged_asset direct_fetch "https://github.com/popowk/HomeHub/releases/download/$tag/$asset" || exit 1
+ verified_asset || exit 1
+ mv "$tmp/$asset" "$dest"
+ echo "$dest"
+ exit 0
+fi
+
 DATA=${HOMEHUB_DATA:-/data}
 STATE="$DATA/update"
 mkdir -p "$STATE"
+parts="$STATE/partial"
 current="$STATE/homehub"
 previous="$STATE/previous"
 bad="$STATE/rejected"
@@ -46,7 +147,6 @@ healthy(){
  done
  startup_health timeout "$i";echo "HomeHub 启动健康检查超时，请检查容器日志" >&2;return 1
 }
-version_number(){ printf '%s\n' "$1" | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p'; }
 loopback_compatible(){
  [ "${HOMEHUB_LOOPBACK_HTTP:-0}" != 1 ] || [ "$("$1" --supports-loopback-http 2>/dev/null || true)" = 1 ]
 }
@@ -122,12 +222,6 @@ load_network(){
   network_status official invalid_config
  fi
 }
-direct_fetch(){
- curl --proxy "" --noproxy "*" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
-}
-proxy_fetch(){
- curl --proxy "$proxy" --noproxy "" --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
-}
 metadata_route(){
  route="$1"
  fetch="$2"
@@ -156,12 +250,11 @@ release_checksum(){
  if [ -n "$proxy" ] && checksum_route proxy proxy_fetch;then return 0;fi
  checksum_route official direct_fetch
 }
-verified_asset(){
- actual=$(sha256sum "$tmp/$asset" | awk '{print $1}') || return 1
- [ "$actual" = "$expected" ]
-}
 # This relay sends GitHub's CDN Location back to the client. Keep both hops
 # on the opted-in relay, and never send redirects to arbitrary destinations.
+relay_fetch(){
+ curl --proxy "" --noproxy "*" --proto '=https' -fsS --connect-timeout 5 --speed-limit 1024 --speed-time 20 "$@" 2>/dev/null
+}
 wksite_asset() (
  dest="$1"
  response=$(curl --proxy "" --noproxy "*" --proto '=https' -fsS --connect-timeout 5 --max-time 15 --max-filesize 52428800 -o "$dest" -w '%{http_code}\n%{redirect_url}' "$mirror/popowk/HomeHub/releases/download/$tag/$asset" 2>/dev/null) || return 1
@@ -173,14 +266,13 @@ wksite_asset() (
   https://release-assets.githubusercontent.com/github-production-release-asset/*) ;;
   *) return 1 ;;
  esac
- code=$(curl --proxy "" --noproxy "*" --proto '=https' -fsS --connect-timeout 5 --max-time 120 --max-filesize 52428800 --speed-limit 1024 --speed-time 20 -o "$dest" -w '%{http_code}' "$mirror/$next" 2>/dev/null) || return 1
- [ "$code" = 200 ]
+ ranged_asset relay_fetch "$mirror/$next"
 )
 mirror_asset(){
  if [ "$mirror" = "https://git.wksite.cn" ];then
   wksite_asset "$tmp/$asset"
  else
-  direct_fetch --max-time 120 --max-filesize 52428800 "$mirror/$root/$asset" -o "$tmp/$asset"
+  ranged_asset direct_fetch "$mirror/$root/$asset"
  fi
 }
 download_asset(){
@@ -194,14 +286,14 @@ download_asset(){
  fi
  if [ -n "$proxy" ];then
   status downloading "$tag";network_status proxy downloading
-  if proxy_fetch --max-time 150 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+  if ranged_asset proxy_fetch "$root/$asset";then
    if verified_asset;then network_status proxy ok;return 0;fi
    network_status proxy checksum_failed
   else network_status proxy failed;fi
   rm -f "$tmp/$asset"
  fi
  status downloading "$tag";network_status official downloading
- if direct_fetch --max-time 150 --max-filesize 52428800 "$root/$asset" -o "$tmp/$asset";then
+ if ranged_asset direct_fetch "$root/$asset";then
   if verified_asset;then network_status official ok;return 0;fi
   network_status official checksum_failed
  else network_status official failed;fi

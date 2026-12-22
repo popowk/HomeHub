@@ -94,7 +94,7 @@ func TestPrivateHubRedirect(t *testing.T) {
 
 func TestNativeDeviceIcon(t *testing.T) {
 	u, _ := url.Parse("https://192.168.2.3/dashboard/")
-	targets, _ := declaredIcons([]byte(`<link rel=icon href="//bad.example.org/icon.png"><link rel="icon" href="http://192.168.2.3/a.ico"><link rel="shortcut icon" href="images/logo.png?v=1"><link rel=icon href="/bad.js">`), u)
+	targets, _ := iconLinks([]byte(`<link rel=icon href="//bad.example.org/icon.png"><link rel="icon" href="http://192.168.2.3/a.ico"><link rel="shortcut icon" href="images/logo.png?v=1"><link rel=icon href="/bad.js">`), u, false)
 	if len(targets) != 1 || targets[0] != "https://192.168.2.3/dashboard/images/logo.png?v=1" {
 		t.Fatalf("%v", targets)
 	}

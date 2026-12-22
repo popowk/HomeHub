@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"log"
 	"os"
@@ -12,12 +11,9 @@ import (
 
 const diagnosticEventLimit = 500
 
-// Readers enforce the cutoff even between scheduled cleanups. Both files are
-// bounded, so pruning can replace each file atomically under the rotation lock.
-func (a *App) scanDiagnostics(now time.Time, prune bool) []Event {
-	events := []Event{}
+func (a *App) pruneDiagnostics(now time.Time) {
 	if a.file == "" {
-		return events
+		return
 	}
 	days := a.getRuntimeConfig().LogDays
 	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
@@ -27,38 +23,24 @@ func (a *App) scanDiagnostics(now time.Time, prune bool) []Event {
 	for _, path := range []string{base + ".1", base} {
 		data, err := readDiagnosticFile(path)
 		if err != nil {
-			if prune && !os.IsNotExist(err) {
+			if !os.IsNotExist(err) {
 				log.Print("HomeHub: unable to read diagnostics for cleanup")
 			}
 			continue
 		}
 		var keep bytes.Buffer
-		for _, line := range bytes.Split(data, []byte{'\n'}) {
-			var e Event
-			if len(line) == 0 || json.Unmarshal(line, &e) != nil || e.Kind == "" {
-				continue
-			}
-			ts, err := time.Parse(time.RFC3339Nano, e.Time)
-			if err != nil || !ts.After(cutoff) {
-				continue
-			}
-			if prune {
+		for line := range bytes.SplitSeq(data, []byte{'\n'}) {
+			if _, _, ok := validEvent(line, cutoff); ok {
 				keep.Write(line)
 				keep.WriteByte('\n')
-			} else {
-				events = append(events, e)
 			}
 		}
-		if prune && !bytes.Equal(data, keep.Bytes()) {
+		if !bytes.Equal(data, keep.Bytes()) {
 			if err := replaceDiagnostics(path, keep.Bytes()); err != nil {
 				log.Print("HomeHub: unable to prune expired diagnostic events")
 			}
 		}
 	}
-	if len(events) > diagnosticEventLimit {
-		events = events[len(events)-diagnosticEventLimit:]
-	}
-	return events
 }
 
 func readDiagnosticFile(path string) ([]byte, error) {
@@ -89,8 +71,6 @@ func replaceDiagnostics(path string, data []byte) error {
 	}
 	return os.Rename(f.Name(), path)
 }
-func (a *App) recentEvents() []Event          { return a.scanDiagnostics(time.Now(), false) }
-func (a *App) pruneDiagnostics(now time.Time) { a.scanDiagnostics(now, true) }
 func (a *App) diagnosticRetentionLoop() {
 	a.pruneDiagnostics(time.Now())
 	ticker := time.NewTicker(time.Hour)

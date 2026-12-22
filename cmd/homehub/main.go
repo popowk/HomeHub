@@ -50,6 +50,7 @@ type App struct {
  scheduleMu sync.Mutex
  checks bookmarkChecks
  catalogCache catalogCache
+ logFeed diagnosticFeed
  bookMu,fillMu sync.Mutex
  ddns ddnsSession
  mu sync.RWMutex

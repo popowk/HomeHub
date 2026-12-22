@@ -35,7 +35,7 @@ while [ "$#" -gt 0 ]; do
  case "$1" in
  -o) out="$2";shift 2;;
  --proxy) proxy="$2";shift 2;;
- --noproxy|--proto|--proto-redir|--connect-timeout|--max-time|--max-filesize|--speed-limit|--speed-time|-H) shift 2;;
+ --range|-D|-w|--noproxy|--proto|--proto-redir|--connect-timeout|--max-time|--max-filesize|--speed-limit|--speed-time|-H) shift 2;;
  http://*|https://*) url="$1";shift;;
  *) shift;;
  esac
@@ -47,11 +47,11 @@ if [ -n "$proxy" ];then
  exit 1
 fi
 case "$url" in
- https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";;
+ https://mirror.invalid/*) touch "$MOCK_ROOT/mirror-attempted";printf "bad mirror bytes" > "$out";printf 200;;
  http://127.0.0.1:8080/healthz) [ -f "$MOCK_ROOT/running" ];;
  https://api.github.com/*) [ ! -f "$MOCK_ROOT/offline" ] || exit 1;cat "$MOCK_ROOT/release/meta";;
  */SHA256SUMS) cp "$MOCK_ROOT/release/SHA256SUMS" "$out";;
- */homehub-linux-*) cp "$MOCK_ROOT/release/asset" "$out";;
+ */homehub-linux-*) cp "$MOCK_ROOT/release/asset" "$out";printf 200;;
  *) exit 1;;
 esac
 EOF

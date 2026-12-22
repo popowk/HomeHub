@@ -57,6 +57,7 @@ func (a *App) clearDiagnostics(w http.ResponseWriter,r *http.Request){
  diagMu.Lock()
  defer diagMu.Unlock()
  base:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ a.logFeed=diagnosticFeed{}
  // Remove the rotated history first; never touch an arbitrary client path.
  for _,p:=range []string{base+".1",base}{
   if err:=os.Remove(p);err!=nil&&!os.IsNotExist(err){
@@ -272,10 +273,11 @@ func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{http.Error(w,"Forbidden",403);return}
  report:=a.diagnosticReport();adaptive:=a.adaptiveDiagnostic(r);report["adaptive_proxy"]=adaptive
  if nativeRequestOrigin(r)!=""{adaptive["ingress"]="native_https";report["secure_cookie"]=true;report["configured_origin"]=true;if auth,ok:=report["authentication"].(map[string]any);ok{markNativeAuthSummary(auth,r)}}
- events:=a.recentEvents()
  if r.URL.Path=="/api/diagnostics"{
-  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events});return
+  events,cursor,keep:=a.logPage(r.URL.Query().Get("cursor"))
+  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events,"cursor":cursor,"keep":keep});return
  }
+ events:=a.recentEvents()
  var buf bytes.Buffer
  zw:=zip.NewWriter(&buf)
  write:=func(name string,v any)error{f,e:=zw.Create(name);if e!=nil{return e};enc:=json.NewEncoder(f);enc.SetIndent("","  ");return enc.Encode(v)}
