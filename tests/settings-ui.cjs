@@ -9,6 +9,7 @@ async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
  const page=await ctx.newPage();page.setDefaultTimeout(5000);
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
+ let policyHours=12,firstHub=true;
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
@@ -36,7 +37,11 @@ async function checkSettings(browser){
    const code=['changed_storage_warning','invalid_credentials','new_password_too_long'].includes(reply)?reply:'';
    return route.fulfill({status,headers:code?{'X-HomeHub-Password-Reason':code}:{},body:'fixture-only'});
   }
-  if(u.pathname==='/api/security')return route.fulfill({status:securityStatus,json:{web_password_supported:supported,totp_enabled:totp,active_sessions:2,session_lifetime_hours:12,persistent_sessions:true}});
+  if(u.pathname==='/api/security/session'){
+   assert.equal(method,'POST');policyHours=request.postDataJSON().hours;
+   return route.fulfill({json:{hours:policyHours}})
+  }
+  if(u.pathname==='/api/security')return route.fulfill({status:securityStatus,json:{web_password_supported:supported,totp_enabled:totp,active_sessions:2,session_lifetime_hours:policyHours,persistent_sessions:true}});
   if(u.pathname==='/api/runtime'){
    if(method==='POST')runtime=request.postDataJSON();
    return route.fulfill({json:runtime});
@@ -106,6 +111,10 @@ async function checkSettings(browser){
    ],
    '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
    '/api/resources':{process_rss_bytes:2097152},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
+  if(firstHub&&u.pathname==='/api/config'){
+   assert.equal(request.headers()['x-homehub-view'],'hub');
+   Object.assign(responses[u.pathname],{device_status:responses['/api/status'],direct_links:[{Name:'First',Items:[{title:'First link',key:'first'}]}]})
+  }
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({headers:u.pathname==='/api/config'?{'X-HomeHub-Services-Revision':'a'.repeat(64)}:{},json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
@@ -119,10 +128,20 @@ async function checkSettings(browser){
  };
  const save=()=>page.getByRole('button',{name:'保存新密码'}).click();
  try{
+  await page.addInitScript(()=>{
+   new MutationObserver((_,observer)=>{
+    if(document.querySelector('.service-tile')&&!document.querySelector('#overview').hidden){
+     window.firstHubView=[document.querySelector('#directLinks b')?.textContent,document.querySelector('[data-status-id=direct]')?.textContent];
+     observer.disconnect()
+    }
+   }).observe(document,{subtree:true,childList:true,attributes:true})
+  });
   await page.goto(origin);
   const hub=page.locator('#overview'),tiles=page.locator('.service-tile:visible');
   const restricted=page.locator('[data-status-id=direct]');
   await restricted.filter({hasText:'探测 404'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.firstHubView),['First link','探测 404']);
+  firstHub=false;
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');
   await page.evaluate(()=>{
@@ -339,6 +358,15 @@ async function checkSettings(browser){
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
   await page.locator('#menuSecurity').click();assert.equal(await page.locator('#appLANManage').isVisible(),false);await page.locator('#securitySummary').filter({hasText:'保持登录'}).waitFor();
+  const lifetime=page.locator('#sessionValue'),unit=page.locator('#sessionUnit'),saveLifetime=page.locator('#saveSession');
+  assert.equal(await lifetime.inputValue(),'12');
+  await unit.selectOption('24');await lifetime.fill('31');assert.equal(await saveLifetime.isEnabled(),false);
+  await lifetime.fill('30');await saveLifetime.click();
+  await page.locator('#sessionHint').filter({hasText:'已保存'}).waitFor();
+  assert.equal(policyHours,720);
+  await page.locator('#closeSettings').click();await atSettings();await page.locator('#menuSecurity').click();
+  await page.locator('#securitySummary').filter({hasText:'保持登录'}).waitFor();
+  assert.equal(await unit.inputValue(),'24');assert.equal(await lifetime.inputValue(),'30');
   assert.equal(await page.locator('#externalEntryDetails').count(),0);
   assert.equal(entryReads,0);
   await page.locator('#closeSettings').click();

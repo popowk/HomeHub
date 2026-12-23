@@ -35,6 +35,9 @@ func probeState(p Probe)string{
 }
 func (a *App) monitorSnapshot() []serviceState{
  a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ return a.statusForServices(ss)
+}
+func (a *App) statusForServices(ss []Service) []serviceState{
  enabled:=a.getRuntimeConfig().MonitorEnabled
  a.monitorMu.RLock();defer a.monitorMu.RUnlock()
  out:=make([]serviceState,0,len(ss))

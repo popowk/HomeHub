@@ -164,7 +164,13 @@ dialog [role=status]{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 #securityPage #passwordMessage,#retentionStatus:not(:empty){color:var(--accent)}
 
 .session-row,.access-row,#securitySummary,.retention{display:flex;gap:12px;align-items:center;justify-content:space-between}
-#securitySummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1;font-size:12px;color:var(--muted)}
+#sessionPolicy{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#sessionPolicy label{margin-right:4px;font-weight:600}
+#sessionPolicy #sessionValue{width:5em;padding:6px 8px}
+#sessionPolicy select{width:auto;padding:6px}
+#sessionHint{color:var(--muted)}
+#sessionPolicy button:disabled{opacity:.5;cursor:default}
+#securitySummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;font-size:12px;color:var(--muted)}
 #securitySummary strong{display:block;margin-top:5px;font-size:15px;color:var(--ink)}
 #securityPage input{min-width:0;width:100%;font:inherit}
 #securityPage label{font-size:13px}
@@ -193,7 +199,8 @@ dialog [role=status]{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
  #securityPage .settings-section>summary{padding:4px 0}
  #securityPage .form-grid{grid-template-columns:1fr}
  .session-row{flex-wrap:wrap}
- #securitySummary{grid-template-columns:1fr 1fr;flex-basis:100%}
+ #securitySummary{flex-basis:100%}
+ #sessionHint{flex-basis:100%}
  #diag .grow{display:none}
  #diag .diagactions strong{flex-basis:100%}
  #diag .log-toolbar,.retention{gap:6px}

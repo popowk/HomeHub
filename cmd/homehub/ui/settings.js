@@ -23,7 +23,7 @@ for(const [key,id] of Object.entries(adminViews)){
 }
 $('menuCatalog').onclick=()=>adminPage();
 let siteInfo={},logoFileURL='',removeLogo=false;
-function applySite(info){
+function applySite(info,logoChanged=false){
  siteInfo=info||{};loadLayouts(siteInfo);
  const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
  brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
@@ -33,8 +33,8 @@ function applySite(info){
  img.onerror=()=>{img.hidden=true;svg.removeAttribute('hidden')};
  let favicon=document.querySelector('link[rel=icon]');
  if(siteInfo.hasLogo){
-  const src='/site-logo?v='+Date.now();
-  img.src=src;
+  const src=logoChanged?'/site-logo?v='+Date.now():img.getAttribute('src')||'/site-logo';
+  if(img.getAttribute('src')!==src)img.src=src;
   if(!favicon){favicon=document.createElement('link');favicon.rel='icon';document.head.append(favicon)}
   favicon.href=src
  }else{img.removeAttribute('src');favicon?.remove()}
@@ -75,7 +75,7 @@ $('siteForm').onsubmit=async e=>{
    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)
   });
   const info=await fetchJSON('/api/site-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  applySite(info);fitTabs();$('logoFile').value=$('logoURL').value='';removeLogo=false;logoPreview();msg.textContent='已保存'
+  applySite(info,true);fitTabs();$('logoFile').value=$('logoURL').value='';removeLogo=false;logoPreview();msg.textContent='已保存'
  }catch(err){msg.textContent=err.status===400?'请检查标题和图片，网址需指向公网图片。':err.message}
  finally{$('siteSave').disabled=false}
 };
