@@ -31,13 +31,13 @@ function select(id){
  fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
 function deviceSymbol(src,fallback){
- const symbol=adminNode('span',fallback,'device-symbol'),img=document.createElement('img');
+ const symbol=adminNode('span','','device-symbol'),img=document.createElement('img');
  symbol.setAttribute('aria-hidden','true');img.alt='';img.referrerPolicy='no-referrer';
- img.onload=()=>symbol.replaceChildren(img);img.src=src;return symbol
+ img.onload=()=>symbol.replaceChildren(img);img.onerror=()=>{symbol.textContent=fallback};img.src=src;return symbol
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
 function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
-function render(keepNative){
+function render(keepNative,links){
  const adaptive=!nativePanel&&services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
  $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||!block;
@@ -46,7 +46,7 @@ function render(keepNative){
  secondary='';for(const f of frames.values())f.remove();frames.clear();
  $('tabs').replaceChildren();$('cards').replaceChildren();
  const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
- loadDirectLinks();
+ loadDirectLinks(links);
  for(const [group,items] of groups){
   const h=adminNode('h3',group,'group-title');h.append(adminNode('small',items.length));$('cards').append(h);
   for(const s of items){
@@ -113,9 +113,10 @@ function clearConnection(){$('connectionNotice').hidden=true;$('loginAgain').hid
 async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
+ let hasStatus=false;
  try{
   let token='';
-  const d=await fetchJSON('/api/config',undefined,headers=>{token=headers.get('X-HomeHub-Services-Revision')||''});
+  const d=await fetchJSON('/api/config',{headers:{'X-HomeHub-View':'hub'}},headers=>{token=headers.get('X-HomeHub-Services-Revision')||''});
   if(!Array.isArray(d.services))throw Error('配置响应异常');
   servicesRevision=/^[0-9a-f]{64}$/.test(token)?token:"";
   pinOTPRequired=!!d.device_pin_totp_required;
@@ -123,10 +124,14 @@ async function load(){
   lanManaged=d.lan_managed===true;
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
-  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;statusMap.clear();render(nativePanel?.configure(d));configLoaded=true;$('openSettings').disabled=false;clearConnection();
+  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
+  hasStatus=Array.isArray(d.device_status);
+  statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
+  render(nativePanel?.configure(d),d.direct_links);
+  configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
- if(configLoaded&&$('connectionNotice').hidden)refreshStatus()
+ if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else if(!document.hidden)refreshDeviceMetrics()}
 }

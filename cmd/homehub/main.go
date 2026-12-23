@@ -381,6 +381,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/update/check":a.checkRelease(w,r)
  case "/api/update/network":a.updateNetworkSettings(w,r)
  case "/api/security":a.securityStatus(w,r)
+ case "/api/security/session":a.saveSessionPolicy(w,r)
  case "/api/security/logout-all":a.logoutAll(w,r)
  case "/api/security/password":a.changePassword(w,r)
  case "/api/config":
@@ -389,6 +390,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    a.mu.RLock();defer a.mu.RUnlock()
    w.Header().Set(serviceRevisionHeader,serviceRevision(a.services))
    meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"lan_managed":a.appLANManagedByEnv(),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
+   if r.Header.Get("X-HomeHub-View")=="hub"{
+    meta["device_status"]=a.statusForServices(a.services)
+    if links,e:=a.hubSections(r);e==nil{meta["direct_links"]=links}
+   }
    if nw!=nil{
     meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()
     meta["ddns_panel"]=false;delete(meta,"device_routes");delete(meta,"device_prefill")

@@ -248,9 +248,44 @@ type hubSection struct {
 	Items []hubLink
 }
 
+func (a *App) privateLinkKey(cookie, target string) string {
+	return a.sign("private-link/v1\x00" + cookie + "\x00" + target)[:32]
+}
+
+// Only send session-bound handles, never the destination URLs.
+func (a *App) hubSections(r *http.Request) ([]hubSection, error) {
+	cookie, err := r.Cookie(requestSessionCookie(r))
+	if err != nil {
+		return nil, err
+	}
+	snap, err := a.readCatalog()
+	if err != nil {
+		return nil, err
+	}
+	result := []hubSection{}
+	for _, g := range snap.catalog.sections(true, true) {
+		section := hubSection{Name: g.Name, Icon: g.Icon}
+		for _, b := range g.Items {
+			section.Items = append(section.Items, hubLink{b.Title, b.Description, a.privateLinkKey(cookie.Value, b.URL)})
+		}
+		result = append(result, section)
+	}
+	return result, nil
+}
+
 func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		w.WriteHeader(405)
+		return
+	}
+	if r.URL.Path == "/api/direct-links" {
+		result, err := a.hubSections(r)
+		if err != nil {
+			http.Error(w, "书签读取失败", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(result)
 		return
 	}
 	cookie, err := r.Cookie(requestSessionCookie(r))
@@ -258,21 +293,14 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
-	catalog, _, err := a.bookmarks()
+	snap, err := a.readCatalog()
 	if err != nil {
 		http.Error(w, "书签读取失败", 500)
 		return
 	}
-	list := r.URL.Path == "/api/direct-links"
-	result := []hubSection{}
-	for _, g := range catalog.sections(true, true) {
-		section := hubSection{Name: g.Name, Icon: g.Icon}
+	for _, g := range snap.catalog.sections(true, true) {
 		for _, b := range g.Items {
-			key := a.sign("private-link/v1\x00" + cookie.Value + "\x00" + b.URL)[:32]
-			if list {
-				section.Items = append(section.Items, hubLink{b.Title, b.Description, key})
-				continue
-			}
+			key := a.privateLinkKey(cookie.Value, b.URL)
 			switch r.URL.Path {
 			case "/go/" + key:
 				if dst := r.Header.Get("Sec-Fetch-Dest"); dst != "" && dst != "document" {
@@ -289,14 +317,6 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if list {
-			result = append(result, section)
-		}
 	}
-	if !list {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	http.NotFound(w, r)
 }

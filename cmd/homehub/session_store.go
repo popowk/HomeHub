@@ -56,7 +56,7 @@ func(a *App) initSessionState()error{
   now:=time.Now()
   for id,until:=range d.Sessions{
    raw,e:=base64.RawURLEncoding.DecodeString(id)
-   if e==nil&&len(raw)==24&&until.After(now)&&!until.After(now.Add(12*time.Hour)){a.sessions[id]=until}
+   if e==nil&&len(raw)==24&&until.After(now)&&!until.After(now.Add(maxSessionHours*time.Hour)){a.sessions[id]=until}
   }
   a.lastTOTPStep=d.LastTOTP
  }else{

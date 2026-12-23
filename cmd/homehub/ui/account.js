@@ -1,7 +1,40 @@
 let settingsView=0,passwordSaving=false;
 function clearPasswordFields(){for(const id of ['currentPassword','nextPassword','confirmPassword','passwordOTP'])$(id).value='';$('confirmPassword').setCustomValidity('')}
 function settingsCurrent(view){return view===settingsView&&$('settingsMenu').open}
+const sessionHint='最长 30 天，下次登录生效';
+let savedHours=0;
+function showLifetime(hours){
+ const days=hours%24===0;
+ savedHours=hours;
+ $('sessionValue').value=days?hours/24:hours;
+ $('sessionUnit').value=days?'24':'1';
+ $('sessionPolicy').hidden=false;
+ editLifetime()
+}
+function editLifetime(){
+ const field=$('sessionValue'),unit=Number($('sessionUnit').value);
+ field.max=String(720/unit);
+ $('saveSession').disabled=!field.validity.valid||field.valueAsNumber*unit===savedHours;
+ $('sessionHint').textContent=field.validity.valid?sessionHint:unit===24?'请输入 1 至 30 的整数天数':'请输入 1 至 720 的整数小时数'
+}
+$('sessionValue').oninput=$('sessionUnit').onchange=editLifetime;
+$('sessionPolicy').onsubmit=async e=>{
+ e.preventDefault();
+ const view=settingsView,form=$('sessionPolicy'),input=$('sessionValue'),unit=$('sessionUnit'),save=$('saveSession');
+ if(form.hidden||save.disabled||!form.reportValidity())return;
+ const hours=input.valueAsNumber*Number(unit.value);
+ save.disabled=input.disabled=unit.disabled=true;
+ try{
+  const d=await fetchJSON('/api/security/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hours})});
+  if(!settingsCurrent(view))return;
+  if(d.hours!==hours)throw Error('请重新打开设置确认');
+  savedHours=hours;$('sessionHint').textContent='已保存，下次登录生效'
+ }catch(err){
+  if(settingsCurrent(view)){$('sessionHint').textContent='保存失败，'+err.message;save.disabled=false}
+ }finally{if(settingsCurrent(view))input.disabled=unit.disabled=false}
+};
 async function openSettings(){
+ $('sessionPolicy').hidden=true;$('sessionValue').disabled=$('sessionUnit').disabled=false;
  const view=++settingsView;clearPasswordFields();$('passwordDetails').open=false;
  $('passwordForm').hidden=true;$('passwordSignIn').hidden=true;$('passwordMessage').textContent='';
  $('passwordAvailability').textContent='正在读取登录设置…';$('securitySummary').textContent='正在读取会话状态…';
@@ -10,9 +43,10 @@ async function openSettings(){
   const d=await fetchJSON('/api/security');if(!settingsCurrent(view))return;
   if(typeof d.web_password_supported!=='boolean'||typeof d.totp_enabled!=='boolean')throw Error('登录设置不可用，请重新打开设置。');
   const summary=$('securitySummary');summary.replaceChildren();
-  for(const [label,value] of [['双重认证',d.totp_enabled?'已启用':'未启用'],['有效会话',d.active_sessions],['有效期',d.session_lifetime_hours+' 小时'],['重启后',d.persistent_sessions?'保持登录':'重新登录']]){
+  for(const [label,value] of [['双重认证',d.totp_enabled?'已启用':'未启用'],['有效会话',d.active_sessions],['重启后',d.persistent_sessions?'保持登录':'重新登录']]){
    const item=adminNode('div',label);item.append(adminNode('strong',value));summary.append(item)
   }
+  if(Number.isInteger(d.session_lifetime_hours))showLifetime(d.session_lifetime_hours);
   $('passwordOTPRow').hidden=!d.totp_enabled;$('passwordOTP').disabled=!d.totp_enabled;$('passwordOTP').required=d.totp_enabled;
   $('passwordAvailability').textContent=d.web_password_supported?'':'当前部署不支持网页改密。';
   $('passwordForm').hidden=!d.web_password_supported;

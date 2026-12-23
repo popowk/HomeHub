@@ -1,8 +1,8 @@
 let directView=0;
-async function loadDirectLinks(){
+async function loadDirectLinks(initial){
  const root=document.createDocumentFragment(),ticket=++directView;
  try{
-  const groups=await fetchJSON('/api/direct-links');if(ticket!==directView)return;
+  const groups=Array.isArray(initial)?initial:await fetchJSON('/api/direct-links');if(ticket!==directView)return;
   for(const g of groups||[]){
    root.append(adminNode('h3',(g.Icon?g.Icon+'  ':'')+g.Name,'group-title'));
    for(const b of g.Items){

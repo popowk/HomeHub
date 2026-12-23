@@ -148,7 +148,8 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  if len(a.totpSecret)>0&&!a.consumeTOTP(r.PostForm.Get("otp"),time.Now()){a.failures++;a.event("login_failed","",401,0,"invalid_totp");a.loginPage(w,r,401,"动态验证码错误、已过期或已使用，请核对时间后重试。");return}
  nonce:=make([]byte,24)
  if _,e:=rand.Read(nonce);e!=nil{a.loginPage(w,r,503,"暂时无法创建登录会话，请稍后重试。");return}
- until:=time.Now().Add(12*time.Hour).UTC().Truncate(time.Second)
+ lifetime:=a.sessionLifetime()
+ until:=time.Now().Add(lifetime).UTC().Truncate(time.Second)
  sid:=base64.RawURLEncoding.EncodeToString(nonce)
  if e:=a.createSession(sid,until);e!=nil{
   if e==errSessionLimit{a.loginPage(w,r,429,"登录设备过多，请注销其他会话或等待过期。")}else{a.event("session_store_error","",503,0,"write_failed");a.loginPage(w,r,503,"无法保存登录会话，请检查挂载目录权限及可用空间。")}
@@ -157,6 +158,6 @@ func(a *App) login(w http.ResponseWriter,r *http.Request){
  a.failures=0
  a.event("login_success","",200,0,"")
  s:=until.Format(time.RFC3339)+"."+sid
- http.SetCookie(w,&http.Cookie{Name:requestSessionCookie(r),Value:s+"."+a.signSession(r,s),Path:"/",HttpOnly:true,Secure:r.TLS!=nil||a.requestUsesSecureCookies(r),SameSite:http.SameSiteStrictMode,MaxAge:43200,Expires:until})
+ http.SetCookie(w,&http.Cookie{Name:requestSessionCookie(r),Value:s+"."+a.signSession(r,s),Path:"/",HttpOnly:true,Secure:r.TLS!=nil||a.requestUsesSecureCookies(r),SameSite:http.SameSiteStrictMode,MaxAge:int(lifetime/time.Second),Expires:until})
  http.Redirect(w,r,"/",303)
 }

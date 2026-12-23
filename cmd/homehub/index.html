@@ -9,7 +9,7 @@
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <div id="fillStatus" role="status"></div>
 <!--device-prefill-->
-<main id="workspace"><section id="overview" class="overview" aria-label="设备">
+<main id="workspace"><section id="overview" class="overview" aria-label="设备" hidden>
  <div class="hub-content hub-toolbar" hidden>
   <div id="statusFilters" role="group" aria-label="按设备状态筛选">
    <button data-filter="all" aria-pressed="true">全部 <b id="countAll">—</b></button>
@@ -56,6 +56,13 @@
   <div id="securitySummary" role="status"></div>
   <button id="logoutAll" class="danger" type="button">注销所有会话</button>
  </section>
+ <form id="sessionPolicy" class="admin-block" hidden>
+  <label for="sessionValue">会话有效期</label>
+  <input id="sessionValue" type="number" inputmode="numeric" min="1" max="720" step="1" required aria-describedby="sessionHint">
+  <select id="sessionUnit" aria-label="有效期单位"><option value="1">小时</option><option value="24">天</option></select>
+  <button id="saveSession" data-primary type="submit" disabled>保存</button>
+  <span id="sessionHint" role="status">最长 30 天，下次登录生效</span>
+ </form>
  <details id="passwordDetails" class="settings-section">
   <summary>修改登录密码</summary>
   <p id="passwordAvailability" role="status"></p>
