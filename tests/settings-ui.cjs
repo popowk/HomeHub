@@ -113,7 +113,7 @@ async function checkSettings(browser){
    '/api/resources':{process_rss_bytes:2097152},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(firstHub&&u.pathname==='/api/config'){
    assert.equal(request.headers()['x-homehub-view'],'hub');
-   Object.assign(responses[u.pathname],{device_status:responses['/api/status'],direct_links:[{Name:'First',Items:[{title:'First link',key:'first'}]}]})
+   Object.assign(responses[u.pathname],{device_metrics:{nas:{state:'ok',cpu_percent:7}},device_status:responses['/api/status'],direct_links:[{Name:'First',Items:[{title:'First link',key:'first'}]}]})
   }
   if(Object.hasOwn(responses,u.pathname))return route.fulfill({headers:u.pathname==='/api/config'?{'X-HomeHub-Services-Revision':'a'.repeat(64)}:{},json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
@@ -141,6 +141,7 @@ async function checkSettings(browser){
   const restricted=page.locator('[data-status-id=direct]');
   await restricted.filter({hasText:'探测 404'}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.firstHubView),['First link','探测 404']);
+  assert.match(await page.locator('[data-metrics-id=nas]').textContent(),/CPU 7.0%/);
   firstHub=false;
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');

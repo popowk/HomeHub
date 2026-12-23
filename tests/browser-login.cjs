@@ -247,6 +247,10 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const portalHTML=await (await context.request.get(url+'/hub')).text();
    await page.route(localHub,route=>route.fulfill({contentType:'text/html',body:portalHTML}));
    await page.route(localHub+'api/**',route=>route.fulfill({json:{}}));
+   await page.route(localHub+'api/ui/*',async route=>{
+    const asset=await context.request.get(url+new URL(route.request().url()).pathname);
+    return route.fulfill({response:asset})
+   });
    await page.route(localHub+'api/config',mockDeviceConfig);
    await page.goto(localHub);
    await direct.waitFor();

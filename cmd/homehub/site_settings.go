@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -112,9 +114,13 @@ func (site siteSettings) hubPage(isolated bool) string {
 	if isolated {
 		page = isolatedIndex
 	}
+	return site.brandHub(page)
+}
+
+func (site siteSettings) brandHub(page string) string {
 	logo, fallback := "hidden", ""
 	if len(site.Logo) > 0 {
-		logo = `src="/site-logo"`
+		logo = `src="` + site.LogoPath() + `"`
 		fallback = "hidden"
 	}
 	return strings.NewReplacer("/*hub-layout*/", fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card), "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
@@ -123,6 +129,13 @@ func (site siteSettings) hubPage(isolated bool) string {
 func (s siteSettings) summary() map[string]any {
 	return map[string]any{"nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
 }
+func logoVersion(data []byte) string {
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:16])
+}
+
+func (s siteSettings) LogoPath() string { return "/site-logo?v=" + logoVersion(s.Logo) }
+
 func (a *App) siteLogo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		w.WriteHeader(405)
@@ -132,6 +145,9 @@ func (a *App) siteLogo(w http.ResponseWriter, r *http.Request) {
 	if len(blob) == 0 {
 		w.WriteHeader(204)
 		return
+	}
+	if r.URL.Query().Get("v") == logoVersion(blob) {
+		w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
 	}
 	sendIcon(w, blob)
 }

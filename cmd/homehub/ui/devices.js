@@ -113,10 +113,12 @@ function clearConnection(){$('connectionNotice').hidden=true;$('loginAgain').hid
 async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
- let hasStatus=false;
+ let hasStatus=false,metrics;
  try{
-  let token='';
-  const d=await fetchJSON('/api/config',{headers:{'X-HomeHub-View':'hub'}},headers=>{token=headers.get('X-HomeHub-Services-Revision')||''});
+  const pending=initialHubConfig;
+  initialHubConfig=null;
+  const {data:d,token,error}=await (pending||readHubConfig());
+  if(error)throw error;
   if(!Array.isArray(d.services))throw Error('配置响应异常');
   servicesRevision=/^[0-9a-f]{64}$/.test(token)?token:"";
   pinOTPRequired=!!d.device_pin_totp_required;
@@ -125,6 +127,7 @@ async function load(){
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
   services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
+  metrics=d.device_metrics;
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
   render(nativePanel?.configure(d),d.direct_links);
@@ -133,5 +136,5 @@ async function load(){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
- if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else if(!document.hidden)refreshDeviceMetrics()}
+ if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else if(!document.hidden)refreshDeviceMetrics(metrics)}
 }
