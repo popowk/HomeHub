@@ -245,8 +245,17 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    const localHub='http://192.168.240.1:8098/';
    proxyStatus='secure_cookie_disabled';deviceMode='adapt';lanEntry=false;
    const portalHTML=await (await context.request.get(url+'/hub')).text();
+   // Keep the fake LAN origin entirely offline. In particular, when config
+   // resolves before DOMContentLoaded the device images delay window.load.
+   const scriptPath=portalHTML.match(/src="(\/api\/ui\/[a-f0-9]{64}\.js)"/)[1];
+   const asset=await context.request.get(url+scriptPath);
+   assert.equal(asset.status(),200);
+   const scriptBody=await asset.body();
+   await page.route(localHub+'**',route=>route.abort());
    await page.route(localHub,route=>route.fulfill({contentType:'text/html',body:portalHTML}));
+   await page.route(localHub+'device-icon/*',route=>route.fulfill({status:204}));
    await page.route(localHub+'api/**',route=>route.fulfill({json:{}}));
+   await page.route(localHub+scriptPath.slice(1),route=>route.fulfill({contentType:'text/javascript',body:scriptBody}));
    await page.route(localHub+'api/config',mockDeviceConfig);
    await page.goto(localHub);
    await direct.waitFor();

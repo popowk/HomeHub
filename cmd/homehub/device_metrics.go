@@ -163,9 +163,13 @@ func (m *DeviceMetrics) loop(){
  for{m.round(context.Background());timer:=time.NewTimer(time.Minute);select{case <-timer.C:case <-m.wake:timer.Stop()}}
 }
 func (a *App) metricsSnapshot()map[string]DeviceMetric{
+ a.mu.RLock();defer a.mu.RUnlock()
+ return a.metricsSnapshotLocked()
+}
+// The caller holds a.mu. Only copy collected samples, never poll on page load.
+func (a *App) metricsSnapshotLocked()map[string]DeviceMetric{
  out:=map[string]DeviceMetric{}
  if a.metrics==nil{return out}
- a.mu.RLock();defer a.mu.RUnlock()
  a.metrics.mu.RLock();defer a.metrics.mu.RUnlock()
  for _,s:=range a.services{
   endpoint,ok:=a.metrics.targets[s.ID];if !ok{continue}

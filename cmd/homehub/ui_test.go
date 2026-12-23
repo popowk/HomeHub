@@ -122,7 +122,7 @@ func TestIconCoalescingAndRevalidation(t *testing.T) {
 	req := httptest.NewRequest("GET", "https://hub.local/site-icon/"+key, nil)
 	w := httptest.NewRecorder()
 	a.serveBookmarkIcon(w, req, false)
-	if w.Header().Get("ETag") == "" || w.Body.String() != png {
+	if w.Header().Get("Cache-Control") != "private, max-age=1800" || w.Header().Get("ETag") == "" || w.Body.String() != png {
 		t.Fatal("missing public validator")
 	}
 	req.Header.Set("If-None-Match", w.Header().Get("ETag"))

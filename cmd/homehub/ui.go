@@ -9,7 +9,7 @@ import (
 var interfaceAssets embed.FS
 
 // Assemble once, before the device-specific and branding substitutions.
-// Serving the page still takes one request and exposes no additional routes.
+// The ordinary hub extracts its static script from this same template.
 func assembleUI(source string) string {
 	marker := regexp.MustCompile(`/\*(ui/[a-z-]+\.(?:css|js))\*/`)
 	return marker.ReplaceAllStringFunc(source, func(token string) string {

@@ -315,7 +315,7 @@ func TestCatalogAudienceCacheAndDirectLinks(t *testing.T) {
 	if w := navRequest(a, nil, "/site-icon/"+icon, "", ""); w.Code != 404 {
 		t.Fatal("private icon leaked")
 	}
-	if w := navRequest(a, c, "/site-icon/"+icon, "", ""); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
+	if w := navRequest(a, c, "/site-icon/"+icon, "", ""); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !bytes.Equal(w.Body.Bytes(), data) {
 		t.Fatal("no cache hit", w.Code)
 	}
 	if imageType([]byte("<svg onload='alert(1)'/>")) != "" {

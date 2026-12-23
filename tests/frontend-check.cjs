@@ -14,7 +14,7 @@ for(const [i,m] of scripts.entries()){
 }
 console.log('frontend syntax and static element references passed');
 
-const docScript=scripts[0][1];
+const docScript=scripts.map(s=>s[1]).join('\n');
 const section=docScript.slice(docScript.indexOf('function adaptiveSetupAdvice('),docScript.indexOf('function ensureFrame('));
 const ctx={};
 vm.runInNewContext(section,ctx);

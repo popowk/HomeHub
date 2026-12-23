@@ -35,6 +35,9 @@ func imageType(data []byte) string {
 
 const iconLimit = 128 << 10
 
+// Only icons visible to both audiences may skip browser revalidation.
+const publicIconCache = "private, max-age=1800"
+
 func fetchIcon(ctx context.Context, b bookmark, public bool) []byte {
 	u, _ := url.Parse(b.URL)
 	if !titleTarget(u) {
@@ -68,7 +71,7 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 		return
 	}
 	if source.public {
-		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("Cache-Control", publicIconCache)
 	}
 	a.cachedIcon(w, r, key, func(ctx context.Context) []byte { return fetchIcon(ctx, source.site, source.public) })
 }
@@ -168,7 +171,7 @@ func respondIcon(w http.ResponseWriter, r *http.Request, data []byte, kind strin
 		return
 	}
 	// Only public site icons can be reused. Device and private icons stay no-store.
-	if w.Header().Get("Cache-Control") == "private, no-cache" {
+	if w.Header().Get("Cache-Control") == publicIconCache {
 		hash := sha256.Sum256(data)
 		tag := `"` + hex.EncodeToString(hash[:]) + `"`
 		w.Header().Set("ETag", tag)

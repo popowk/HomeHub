@@ -77,7 +77,7 @@ func (p *pageSlot) serve(w http.ResponseWriter, r *http.Request, site []byte, re
 		http.Error(w, "页面生成失败", 500)
 		return
 	}
-	// ServeHTTP retains no-store. Only the server reuses the template result.
+	// The caller controls caching. HTML stays no-store, only static assets opt in.
 	w.Header().Add("Vary", "Accept-Encoding")
 	if compressed {
 		w.Header().Set("Content-Encoding", "gzip")
@@ -94,6 +94,10 @@ func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool
 	}
 	raw := a.siteBytes()
 	slot.serve(w, r, raw, "", func() ([]byte, error) {
-		return []byte(parseSite(raw).hubPage(isolated)), nil
+		site := parseSite(raw)
+		if isolated {
+			return []byte(site.hubPage(true)), nil
+		}
+		return []byte(site.brandHub(hubScript.shell)), nil
 	})
 }

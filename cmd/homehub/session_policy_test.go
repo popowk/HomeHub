@@ -109,10 +109,11 @@ func TestHubFirstView(t *testing.T) {
 	w = httptest.NewRecorder()
 	a.ServeHTTP(w, r)
 	var data struct {
-		Links  []hubSection   `json:"direct_links"`
-		Status []serviceState `json:"device_status"`
+		Links   []hubSection            `json:"direct_links"`
+		Status  []serviceState          `json:"device_status"`
+		Metrics map[string]DeviceMetric `json:"device_metrics"`
 	}
-	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private.example.org") || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Links) != 1 || len(data.Links[0].Items) != 1 || len(data.Status) != 1 || data.Status[0].ID != "box" {
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private.example.org") || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Links) != 1 || len(data.Links[0].Items) != 1 || data.Metrics == nil || len(data.Status) != 1 || data.Status[0].ID != "box" {
 		t.Fatal("bad initial snapshot", w.Code)
 	}
 	if w := navRequest(a, c, "/go/"+data.Links[0].Items[0].Key, "", ""); w.Code != 302 {
