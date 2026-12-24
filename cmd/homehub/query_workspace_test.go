@@ -47,6 +47,10 @@ func TestRootRouteIsolation(t *testing.T) {
 				fmt.Fprint(d, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
 				return
 			}
+			if r.URL.Path == dsmListCGI && id == "nas" {
+				fmt.Fprint(d, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\n\r\nfixture")
+				return
+			}
 			if r.URL.Path == "/start" {
 				fmt.Fprint(d, "HTTP/1.1 302 Found\r\nLocation: /auth/authorize?v=2\r\nConnection: close\r\n\r\n")
 				return
@@ -69,6 +73,11 @@ func TestRootRouteIsolation(t *testing.T) {
 		r.Header.Set("Origin", public)
 		if ref != "" {
 			r.Header.Set("Referer", public+ref)
+		}
+		if r.URL.Path == dsmListCGI {
+			r.Header.Set("Sec-Fetch-Dest", "image")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			r.Header.Set("Sec-Fetch-Mode", "no-cors")
 		}
 		r.Header.Set("Authorization", "Bearer ambient")
 		if auth != "" {
@@ -122,6 +131,28 @@ func TestRootRouteIsolation(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	thumb := dsmListCGI + "?api=SYNO.Core.Package.Thumb&method=get&name=Test&SynoToken=fixture"
+	nasRef := "/?hh=" + config.Routes["nas"]
+	for _, path := range []string{thumb, thumb + "&hh=" + config.Routes["nas"], strings.Replace(thumb, "Thumb", "Thumb.Server", 1) + "&link=1"} {
+		w := do("GET", path, nasRef, "")
+		if w.Code != 200 || w.Body.String() != "fixture" || w.Header().Get("Location") != "" || strings.Join(w.Header().Values("Cache-Control"), ",") != "private, max-age=60, must-revalidate" || !strings.Contains(w.Header().Get("Vary"), "Cookie, Referer") {
+			t.Fatal("thumbnail", w.Code, w.Header())
+		}
+	}
+	for _, path := range []string{thumb + "&method=delete", thumb + "&other=1", strings.Replace(thumb, "Thumb", "List", 1)} {
+		if w := do("GET", path, nasRef, ""); w.Code != 307 {
+			t.Fatal("non-thumbnail fallback", w.Code)
+		}
+	}
+	if w := do("POST", thumb, nasRef, ""); w.Code != 409 {
+		t.Fatal("unrouted POST", w.Code)
+	}
+	if w := do("POST", thumb+"&hh="+config.Routes["nas"], nasRef, ""); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("POST must not be cached", w.Code)
+	}
+	if w := do("GET", thumb, "/?hh="+config.Routes["ha"], ""); w.Code != 307 {
+		t.Fatal("wrong device", w.Code)
+	}
 	tag := config.Routes["ha"]
 	ref := "/?hh=" + tag
 	for _, tc := range []struct {
@@ -274,6 +305,26 @@ func TestRootQBitFragmentIcons(t *testing.T) {
 		out := string(queryHTML(src, tag, "hhp_", doc))
 		if strings.Contains(out, "/views/images/tags.svg?hh=") != (id == "nas") || !strings.Contains(out, "/images/tags.svg?hh="+tag) || !strings.Contains(out, "/views/extra.svg?hh="+tag) || !strings.Contains(out, "/views/images/other.js?hh="+tag) {
 			t.Fatal(out)
+		}
+	}
+}
+
+func TestDSMThumbnailCacheExclusions(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		k, v string
+	}{
+		{403, "Content-Type", "image/png"}, {200, "Content-Type", "application/json"}, {200, "Content-Type", "image/svg+xml"},
+		{200, "Set-Cookie", "sid=fixture"}, {200, "Cache-Control", "private, no-store"}, {200, "Cache-Control", "max-age=5"},
+		{200, "Cache-Control", "no-cache"}, {200, "Content-Disposition", "attachment"}, {200, "Pragma", "no-cache"},
+	} {
+		h := http.Header{}
+		h.Set("Content-Type", "image/png")
+		h.Set(tc.k, tc.v)
+		w := httptest.NewRecorder()
+		w.Header().Set("Cache-Control", "no-store")
+		if cacheDSMThumbnail(w, &http.Response{Header: h, StatusCode: tc.code}) || w.Header().Get("Cache-Control") != "no-store" {
+			t.Error(tc.k, tc.v)
 		}
 	}
 }

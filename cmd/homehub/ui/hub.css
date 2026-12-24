@@ -51,7 +51,7 @@ button.active{background:var(--soft);color:var(--accent);border-color:var(--acce
 #statusFilters [data-filter=online]:before{background:var(--good)}
 #statusFilters [data-filter=issue]:before{background:var(--warn)}
 #hubLayout{display:grid;gap:12px;max-width:740px;margin:0 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
-#hubLayout #layoutPage{width:auto;margin:0;padding:4px 8px;background:var(--bg);font-size:13px;color:var(--accent)}
+#hubLayout :is(#layoutPage,#layoutColumns){width:auto;margin:0;padding:4px 8px;background:var(--bg);font-size:13px;color:var(--accent)}
 .layout-heading{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .layout-heading strong{color:var(--ink);font-size:14px}
 #layoutReset{margin-left:auto;color:var(--accent)}
@@ -69,12 +69,18 @@ button.active{background:var(--soft);color:var(--accent);border-color:var(--acce
 .overview{scrollbar-gutter:auto}}
 .hub-body{padding-bottom:28px}
 .resource-strip{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px;color:var(--muted);font-size:12px;margin:10px 0}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-width,240px)),1fr));gap:12px}
+.cards{display:grid;grid-template-columns:var(--hub-tracks,repeat(auto-fill,minmax(min(100%,var(--card-width,240px)),1fr)));gap:12px}
+@media(max-width:680px){
+ .overview .hub-content{width:100%;--gutter:10px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #hubLayout .layout-heading{gap:6px}
+ #mobileColumns{font-size:12px}
+}
 .group-title{grid-column:1/-1;margin:22px 0 0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
 .group-title:first-child{margin-top:14px}
 .group-title small{font-size:12px;font-weight:500;color:var(--muted)}
 .group-title:after{content:'';height:1px;background:var(--line);flex:1}
-.service-tile{position:relative;isolation:isolate;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:calc(var(--card-width,240px) * .055);display:flex;flex-direction:column;gap:calc(var(--card-width,240px) / 30);box-shadow:0 2px 4px #15294805}
+.service-tile{container-type:inline-size;position:relative;isolation:isolate;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:calc(var(--card-width,240px) * .055);display:flex;flex-direction:column;gap:calc(var(--card-width,240px) / 30);box-shadow:0 2px 4px #15294805}
 .service-tile:focus-within,.service-tile:hover{border-color:color-mix(in srgb,var(--accent) 32%,var(--line))}
 .tile-head{display:flex;align-items:center;gap:6px}
 .tile-head .card-target{display:flex;cursor:pointer;align-items:center;flex:1;min-width:0;text-align:left;padding:0;color:inherit;background:none;border:0;min-height:30px}
@@ -104,6 +110,20 @@ button.active{background:var(--soft);color:var(--accent);border-color:var(--acce
 .tile-actions button:hover,.tile-actions a:hover{background:var(--soft);color:var(--accent)}
 .tile-actions .open-device:hover{background:var(--accent);color:var(--panel)}
 @media(pointer:coarse){.tile-actions button,.tile-actions a,.tile-state{min-height:36px}}
+@media(max-width:680px){.cards .service-tile,.cards .direct-site{padding:9px;gap:6px}}
+@container (max-width: 185px){
+ .service-tile .tile-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px}
+ .tile-head .tile-state{grid-row:2;grid-column:1/-1;justify-self:start;margin:0;padding:2px 0;min-height:24px}
+ .tile-head a:not(.card-target){grid-column:3;grid-row:1;width:28px;min-height:32px}
+ .tile-head .tile-icon{width:23px;height:25px}
+ .tile-head .tile-name{font-size:13px}
+ .tile-address,.tile-metrics{font-size:11px}
+}
+@container (max-width: 112px){
+ .tile-head .tile-icon{display:none}
+ .service-tile .tile-head{grid-template-columns:minmax(0,1fr) auto}
+ .tile-head a:not(.card-target){grid-column:2}
+}
 .empty-state{grid-column:1/-1;color:var(--muted);padding:22px;border:1px dashed var(--line);border-radius:10px;text-align:center}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:22px;width:min(760px,calc(100vw - 28px));max-height:90dvh;overflow:auto;box-shadow:0 16px 60px #0003}
 dialog h2{font-size:20px;letter-spacing:-.3px;margin:0 0 12px}
