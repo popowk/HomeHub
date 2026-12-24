@@ -20,7 +20,9 @@ function select(id){
   history.replaceState(null,'',s?.route?'/?device='+encodeURIComponent(s.id):'/hub');
   document.title=(s?.route?s.name+' · ':'')+(siteInfo.hubTitle||'我的书签')
  }
+ const returning=!!active&&!s;
  active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+ if(returning&&configLoaded)pollOverview();
  const dedicated=!!s?.route||navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
  if(dedicated){secondary='';discardExcept(id)}
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
@@ -109,7 +111,7 @@ function render(keepNative,links){
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
-function clearConnection(){$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
+function clearConnection(){statusFailures=0;statusRetryAt=0;$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
 async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
@@ -134,7 +136,7 @@ async function load(){
   configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
-  showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
+  statusFailed();showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
  if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else if(!document.hidden)refreshDeviceMetrics(metrics)}
 }

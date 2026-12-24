@@ -23,12 +23,13 @@ import (
 )
 
 type pageLayout struct {
-	Width int `json:"width"`
-	Card  int `json:"card"`
+	Width   int `json:"width"`
+	Card    int `json:"card"`
+	Columns int `json:"columns,omitempty"`
 }
 
 func (v pageLayout) valid(nav bool) bool {
-	if v.Width < 60 || v.Width > 100 || v.Width%5 != 0 {
+	if v.Columns < 0 || v.Columns > 12 || v.Width < 60 || v.Width > 100 || v.Width%5 != 0 {
 		return false
 	}
 	if nav {
@@ -65,10 +66,10 @@ func parseSite(raw []byte) siteSettings {
 		s = siteSettings{Title: "我的导航", HubTitle: "我的书签"}
 	}
 	if !s.Nav.valid(true) {
-		s.Nav = pageLayout{100, 208}
+		s.Nav = pageLayout{Width: 100, Card: 208}
 	}
 	if !s.Hub.valid(false) {
-		s.Hub = pageLayout{100, 240}
+		s.Hub = pageLayout{Width: 100, Card: 240}
 	}
 	return s
 }
@@ -123,7 +124,11 @@ func (site siteSettings) brandHub(page string) string {
 		logo = `src="` + site.LogoPath() + `"`
 		fallback = "hidden"
 	}
-	return strings.NewReplacer("/*hub-layout*/", fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card), "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
+	layout := fmt.Sprintf("--hub-width:%d%%;--card-width:%dpx;", site.Hub.Width, site.Hub.Card)
+	if site.Hub.Columns > 0 {
+		layout += fmt.Sprintf("--hub-tracks:repeat(%d,minmax(0,1fr));", site.Hub.Columns)
+	}
+	return strings.NewReplacer("/*hub-layout*/", layout, "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
 }
 
 func (s siteSettings) summary() map[string]any {

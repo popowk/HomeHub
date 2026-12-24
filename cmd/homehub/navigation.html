@@ -67,6 +67,7 @@ img.ready{opacity:1}
 b{font-weight:580}
 #empty{padding:10vh 0;text-align:center;color:var(--muted)}
 footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+{{if .Site.Nav.Columns}}@media(min-width:761px){.grid{grid-template-columns:repeat({{.Site.Nav.Columns}},minmax(0,1fr))}}{{end}}
 @media(min-width:761px){body.fold{--rail:65px}.fold :is(nav,#menu) span{display:none}}
 @media(max-width:760px){
  .brand,kbd,#menu,aside{display:none}#mobileMenu{display:grid;place-items:center;padding:5px}

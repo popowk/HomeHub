@@ -132,12 +132,12 @@ function watchVisibility(){
  clearInterval(statusTimer);clearInterval(captureTimer);
  syncPanelPolling();
  if(document.hidden)return;
- statusTimer=setInterval(refreshStatus,30000);
+ statusTimer=setInterval(pollOverview,30000);
  captureTimer=setInterval(()=>{if(captureEnabled&&browserQueue.length)flushBrowser()},4000)
 }
 document.addEventListener('visibilitychange',()=>{
  watchVisibility();
  if(document.hidden)return;
- refreshStatus();
+ pollOverview();
  if(currentPane===$('diag'))refreshLogs()
 });

@@ -120,7 +120,8 @@ func (a *App) queryRequest(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "设备配置或登录已变化，请刷新 HomeHub。", 403)
 		return true
 	}
-	if fallback {
+	thumbnail := src != "" && dsmPackageImage(r, id, raw)
+	if fallback && !thumbnail {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Location", queryReference(r.URL.RequestURI(), tag))
 		w.WriteHeader(http.StatusTemporaryRedirect)
@@ -156,7 +157,7 @@ func (a *App) queryRequest(w http.ResponseWriter, r *http.Request) bool {
 		q.Header.Set("Authorization", v)
 	}
 	q.Header.Del("X-HomeHub-Application-Auth")
-	a.proxyDevice(w, q, tag)
+	a.proxyDevice(w, q, tag, thumbnail)
 	return true
 }
 

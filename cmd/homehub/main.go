@@ -183,8 +183,8 @@ func (a *App) adaptiveProxyStatus(r *http.Request) string {
  if !strings.HasPrefix(a.expectedOrigin(r),"https://"){return "https_origin_required"}
  return "ready"
 }
-func (a *App) proxy(w http.ResponseWriter,r *http.Request) {a.proxyDevice(w,r,"")}
-func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string) {
+func (a *App) proxy(w http.ResponseWriter,r *http.Request) {a.proxyDevice(w,r,"",false)}
+func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string,thumbnail bool) {
  if a.disableSharedProxy{http.Error(w,"Shared-origin proxy disabled by administrator",403);return}
  if r.Header.Get("Upgrade")!=""&&r.Header.Get("Origin")!=""&&!a.validWebSocketOrigin(r){a.event("proxy_blocked","",403,0,"websocket_origin");http.Error(w,"Cross-origin upgrade denied",403);return}
  if isProxyWorker(r){http.Error(w,"Service worker not supported through shared-origin proxy",403);return}
@@ -255,7 +255,9 @@ func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string) {
    resp.Header.Del("WWW-Authenticate")
    resp.Header.Del("Service-Worker-Allowed")
    allowTransform:=!noTransform(resp.Header)
-   if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
+   if !thumbnail || !cacheDSMThumbnail(w,resp) {
+    if allowTransform{resp.Header.Set("Cache-Control","no-store")}else{resp.Header.Set("Cache-Control","no-store, no-transform")}
+   }
    loc:=resp.Header.Get("Location")
    if loc!=""{
     u,e:=rewriteLocation(loc,target,resp.Request.URL,mount,s.Mode);if e!=nil{return e}

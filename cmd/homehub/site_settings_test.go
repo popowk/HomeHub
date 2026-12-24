@@ -178,6 +178,13 @@ func TestSiteLayoutAcrossBrowsers(t *testing.T) {
 	}
 	update(`{"page":"nav","width":85,"card":160}`, 200)
 	update(`{"page":"hub","width":70,"card":330}`, 200)
+	if a.site().Hub.Columns != 0 || a.site().Nav.Columns != 0 {
+		t.Fatal("legacy layout")
+	}
+	update(`{"page":"hub","width":70,"card":330,"columns":4}`, 200)
+	update(`{"page":"nav","width":85,"card":160,"columns":7}`, 200)
+	update(`{"page":"nav","width":85,"card":160,"columns":13}`, 400)
+	update(`{"page":"hub","width":70,"card":330,"columns":-1}`, 400)
 	update(`{"page":"hub","width":0,"card":330}`, 400)
 	update(`{"page":"nav","width":100,"card":380}`, 400)
 	update(`{"page":"other","width":100,"card":240}`, 400)
@@ -185,12 +192,12 @@ func TestSiteLayoutAcrossBrowsers(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	public := navRequest(a, nil, "/", "", "").Body.String()
-	if !strings.Contains(public, "--nav-width:85%;--nav-card:160px") || strings.Contains(public, "330px;--") {
+	if !strings.Contains(public, "grid-template-columns:repeat(7,minmax(0,1fr))") || !strings.Contains(public, "--nav-width:85%;--nav-card:160px") || strings.Contains(public, "330px;--") {
 		t.Fatal("guest layout")
 	}
 	other := loginTestRequest(a, "").Result().Cookies()[0]
 	hub := navRequest(a, other, "/hub", "", "").Body.String()
-	if !strings.Contains(hub, "--hub-width:70%;--card-width:330px;") || !strings.Contains(hub, "<span>Desk &amp; Home</span>") || strings.Contains(hub, "<!--brand-title-->") {
+	if !strings.Contains(hub, "--hub-tracks:repeat(4,minmax(0,1fr))") || !strings.Contains(hub, "--hub-width:70%;--card-width:330px;") || !strings.Contains(hub, "<span>Desk &amp; Home</span>") || strings.Contains(hub, "<!--brand-title-->") {
 		t.Fatal("first paint layout or title")
 	}
 }

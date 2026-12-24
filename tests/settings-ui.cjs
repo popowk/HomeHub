@@ -99,8 +99,8 @@ async function checkSettings(browser){
    catalog={...catalog,...request.postDataJSON()};return route.fulfill({json:{}})
   }
   if(u.pathname==='/api/layout'&&method==='POST'){
-   const {page,width,card}=request.postDataJSON();
-   site[page]={width,card};return route.fulfill({json:site[page]})
+   const {page,width,card,columns}=request.postDataJSON();
+   site[page]={width,card,columns};return route.fulfill({json:site[page]})
   }
   if(u.pathname==='/api/site-settings'&&method==='POST'){
    site={...site,...request.postDataJSON()};return route.fulfill({json:site})
@@ -142,6 +142,13 @@ async function checkSettings(browser){
   await restricted.filter({hasText:'探测 404'}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.firstHubView),['First link','探测 404']);
   assert.match(await page.locator('[data-metrics-id=nas]').textContent(),/CPU 7.0%/);
+  for(const width of [320,390,430]){
+   await page.setViewportSize({width,height:780});
+   for(const grid of ['#cards','#directLinks']){
+    assert.equal(await page.locator(grid).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length===2&&el.scrollWidth<=el.clientWidth),true);
+   }
+  }
+  await page.setViewportSize({width:390,height:780});
   firstHub=false;
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');
@@ -172,8 +179,8 @@ async function checkSettings(browser){
   await savedLayout();
   await page.locator('#layoutPage').selectOption('nav');
   await page.locator('#cardWidth').fill('192');await savedLayout();
-  assert.deepEqual(site.nav,{width:100,card:192});
-  assert.deepEqual(site.hub,{width:70,card:380});
+  assert.deepEqual(site.nav,{width:100,card:192,columns:0});
+  assert.deepEqual(site.hub,{width:70,card:380,columns:0});
   await page.locator('#layoutPage').selectOption('hub');
   await page.evaluate(()=>localStorage.clear());
   const large=(await tiles.first().boundingBox()).width;
@@ -182,9 +189,24 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#cardWidth').inputValue(),'380');
   assert.ok(Math.abs(await bodyWidth()-full*.7)<1);
   await atSettings();await page.locator('#menuSite').click();
-  const beforeReset=await page.locator('#layoutColumns').textContent();
+  const columns=page.locator('#layoutColumns');
+  const countTracks=id=>page.locator(id).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  assert.match(await columns.locator('option:checked').textContent(),/^自动：\d+ 列$/);
+  await columns.selectOption('4');await savedLayout();
+  assert.equal(site.hub.columns,4);
+  assert.equal(await countTracks('#cards'),4);
+  await page.setViewportSize({width:1250,height:800});
+  assert.equal(await countTracks('#cards'),4);
+  await page.setViewportSize({width:390,height:780});
+  assert.equal(await countTracks('#cards'),2);
+  assert.equal(await columns.inputValue(),'4');
+  await page.setViewportSize({width:1600,height:800});
+  await page.reload();await restricted.waitFor();
+  assert.equal(await countTracks('#cards'),4);
+  await atSettings();await page.locator('#menuSite').click();
+  assert.equal(await columns.inputValue(),'4');
   await page.locator('#layoutReset').click();await savedLayout();
-  assert.notEqual(await page.locator('#layoutColumns').textContent(),beforeReset);
+  assert.equal(await columns.inputValue(),'0');
   await page.locator('#closeSettings').click();
   assert.equal(await bodyWidth(),full);
   assert.ok((await tiles.first().boundingBox()).width<large);
