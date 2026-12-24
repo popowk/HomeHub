@@ -46,6 +46,84 @@ patch(window,'fetch',old=>function(arg,init){
  }
  return old.call(this,arg,init)
 });
+// Pace only known DSM dashboard reads. Do not parse uploads, replay requests,
+// cache responses or delay mutations, authentication or compound commands.
+function dsmReadQueue(){
+ const reads=new Set([
+  'SYNO.Core.Package:list','SYNO.Core.Package:get','SYNO.Core.Package.Server:list',
+  'SYNO.Core.Package.Installation:status','SYNO.Core.System.Utilization:get',
+  'SYNO.Core.System:info','SYNO.Core.System.Status:get','SYNO.Core.System.Process:list',
+  'SYNO.Core.Notification:list','SYNO.Core.TaskScheduler:list'
+ ]);
+ function eligible(url,body){
+  if(typeof body!=='string'||body.length>8192||!routed(url))return false;
+  const u=new URL(url,document.baseURI);
+  if(u.pathname!=='/webapi/entry.cgi'||[...u.searchParams.keys()].some(k=>k!=='hh'))return false;
+  const p=new URLSearchParams(body);
+  return p.getAll('api').length===1&&p.getAll('method').length===1&&
+   !p.has('compound')&&!p.has('action')&&reads.has(p.get('api')+':'+p.get('method'))
+ }
+ let credit=3,last=performance.now(),timer,failures=0,until=0;
+ const queue=[];
+ function result(status){
+  if(!status||status===429||status>=500){
+   failures=Math.min(failures+1,4);
+   until=performance.now()+500*2**failures
+  }else if(status<400){failures=0;until=0}
+ }
+ function drain(){
+  clearTimeout(timer);
+  while(queue.length){
+   const item=queue[0];
+   if(item.cancelled){queue.shift();continue}
+   const now=performance.now(),gap=document.hidden?2500:750;
+   credit=Math.min(document.hidden?1:3,credit+(now-last)/gap);last=now;
+   const delay=Math.max(until-now,(1-credit)*gap);
+   if(delay>0){timer=setTimeout(drain,Math.ceil(delay));return}
+   queue.shift();credit--;item.start()
+  }
+ }
+ document.addEventListener('visibilitychange',drain);
+ function enqueue(item){queue.push(item);drain()}
+ const requests=new WeakMap(),proto=XMLHttpRequest.prototype;
+ patch(proto,'open',old=>function(method,url,...args){
+  const prev=requests.get(this);if(prev)prev.cancelled=true;
+  requests.delete(this);
+  const ret=old.call(this,method,url,...args);
+  if(String(method).toUpperCase()==='POST'&&(args[0]===undefined||args[0]))requests.set(this,{url:tag(url)});
+  return ret
+ });
+ patch(proto,'abort',old=>function(){
+  const item=requests.get(this);if(item)item.cancelled=true;
+  requests.delete(this);return old.call(this)
+ });
+ patch(proto,'send',old=>function(body){
+  const item=requests.get(this);
+  if(item?.start)throw new DOMException('Request already sent','InvalidStateError');
+  if(!item||this.readyState!==1||!eligible(item.url,body))return old.call(this,body);
+  item.start=()=>{
+   if(this.readyState!==1||requests.get(this)!==item)return;
+   this.addEventListener('loadend',()=>{if(!item.cancelled)result(this.status)},{once:true});
+   old.call(this,body)
+  };
+  enqueue(item)
+ });
+ patch(window,'fetch',old=>function(arg,init){
+  if(arg instanceof Request||String(init?.method).toUpperCase()!=='POST'||!eligible(tag(arg),init.body))return old.call(this,arg,init);
+  const target=tag(arg),options={...init,headers:new Headers(init.headers)},signal=options.signal;
+  return new Promise((resolve,reject)=>{
+   const item={start:()=>{
+    signal?.removeEventListener('abort',cancel);
+    old.call(this,target,options).then(r=>{result(r.status);resolve(r)},e=>{if(!signal?.aborted)result(0);reject(e)})
+   }};
+   function cancel(){item.cancelled=true;reject(signal.reason||new DOMException('Aborted','AbortError'))}
+   if(signal?.aborted){cancel();return}
+   signal?.addEventListener('abort',cancel,{once:true});
+   enqueue(item)
+  })
+ })
+}
+if(device==='nas')dsmReadQueue();
 for(const type of ['WebSocket','EventSource','Worker','SharedWorker']){
  if(window[type])window[type]=new Proxy(window[type],{construct(fn,args,t){args[0]=tag(args[0]);return Reflect.construct(fn,args,t)}})
 }

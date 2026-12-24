@@ -23,6 +23,7 @@ module.exports=async function rootTabs(browser){
     if(!device){errors.push('unknown device');return route.abort()}
     if(u.searchParams.has('__hh_bridge'))return route.fulfill({contentType:'application/javascript',body:bridge});
     if(device.id==='peerbanhelper'&&u.pathname==='/style/github-markdown-css.css')return route.fulfill({contentType:'text/css',body:'.markdown-body{color:blue}'});
+    if(u.pathname==='/webapi/entry.cgi')return route.fulfill({json:{tag,body:req.postData()}});
     if(u.pathname==='/synoscgi.sock/socket.io/')return route.fulfill({json:{tag,transport:u.searchParams.get('transport')}});
     if(u.pathname==='/api/config')return route.fulfill({json:{tag,method:req.method(),auth:req.headers()['x-homehub-application-auth']}});
     if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:
@@ -64,7 +65,18 @@ module.exports=async function rootTabs(browser){
       const r=await fetch(location.origin+'//synoscgi.sock/socket.io/?transport=polling');
       return r.json()
      });
-     assert.deepEqual(probe,{tag,transport:'polling'})
+     assert.deepEqual(probe,{tag,transport:'polling'});
+     if(!round){
+      const rows=await strong.evaluate(async()=>{
+       const url='/webapi/entry.cgi',read='api=SYNO.Core.Package&method=list';
+       const send=body=>new Promise((resolve,reject)=>{
+        const x=new XMLHttpRequest();x.open('POST',url);x.onload=()=>resolve(JSON.parse(x.responseText));x.onerror=reject;x.send(body)
+       });
+       return Promise.all([send(read),send(read),send(read),send(read),send('api=SYNO.Core.Package&method=install')])
+      });
+      assert.equal(rows.length,5);
+      for(const [i,row] of rows.entries())assert.deepEqual(row,{tag,body:'api=SYNO.Core.Package&method='+(i===4?'install':'list')})
+     }
     }
     assert.deepEqual(result,['/lovelace',tag,device.id,device.id,'shared='+device.id,{tag,method:'POST',auth:tag+' Bearer fake'},tag]);
    }))

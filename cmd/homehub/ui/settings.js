@@ -57,8 +57,8 @@ $('menuSite').onclick=()=>{
 $('uploadLogo').onclick=()=>$('logoFile').click();
 $('logoFile').onchange=()=>{
  const file=$('logoFile').files[0];if(!file)return;
- if(file.size>204800||!['image/png','image/jpeg','image/gif'].includes(file.type)){
-  $('logoFile').value='';logoPreview();$('siteMessage').textContent='请选择 200 KB 以内的 PNG、JPG 或 GIF。';return
+ if(file.size>204800||(!['image/png','image/jpeg','image/gif','image/x-icon','image/vnd.microsoft.icon'].includes(file.type)&&!/[.]ico$/i.test(file.name))){
+  $('logoFile').value='';logoPreview();$('siteMessage').textContent='请选择 200 KB 以内的 PNG、JPG、GIF 或 ICO。';return
  }
  removeLogo=false;$('logoURL').value='';$('siteMessage').textContent='';logoPreview(file)
 };

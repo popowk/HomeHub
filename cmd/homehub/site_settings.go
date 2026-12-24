@@ -185,6 +185,9 @@ func validLogo(data []byte) bool {
 	if len(data) == 0 || len(data) > logoLimit {
 		return false
 	}
+	if imageType(data) == "image/x-icon" || imageType(data) == "image/vnd.microsoft.icon" {
+		return validSiteICO(data)
+	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 2048 || cfg.Height > 2048 {
 		return false
@@ -233,7 +236,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 			s.Logo = nil
 		} else if in.LogoURL != "" || s.Logo != nil {
 			if !validLogo(s.Logo) {
-				http.Error(w, "请选择 200 KB 以内的 PNG、JPG 或 GIF 图片，尺寸不超过 2048 像素", 400)
+				http.Error(w, "请选择 200 KB 以内的 PNG、JPG、GIF 或 ICO 图片，尺寸不超过 2048 像素", 400)
 				return
 			}
 		}
