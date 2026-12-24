@@ -125,3 +125,4 @@ const panelIDs=[...combined.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(new Set(panelIDs).size,panelIDs.length,'duplicate workspace id');
 for(const m of workerJS.matchAll(/\$\('([^']+)'\)/g))assert(panelIDs.includes(m[1]),'missing panel control '+m[1]);
 new vm.Script(docScript.replace('/*native-panel*/',()=>workerJS));
+require('./dsm-poll.cjs');
