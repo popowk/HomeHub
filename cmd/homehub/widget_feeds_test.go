@@ -172,19 +172,62 @@ func TestTrendsIndependentCacheAndRefresh(t *testing.T) {
 	}
 }
 
+func TestTrendProviderTimestamps(t *testing.T) {
+	now := time.Date(2026, 12, 26, 7, 1, 0, 0, time.UTC)
+	for _, stamp := range []string{"2026-12-26 15:00:00", "2026-12-26T05:31:52.998Z", "2026-12-26T15:01:00+08:00"} {
+		if !validTrendTime(stamp, now) {
+			t.Fatalf("rejected recent dashboard %q", stamp)
+		}
+	}
+	for _, stamp := range []string{"", "not a date", "2026-12-26 09:01:00", "2026-12-26T07:07:11Z"} {
+		if validTrendTime(stamp, now) {
+			t.Fatalf("accepted invalid or stale dashboard %q", stamp)
+		}
+	}
+}
+
+func TestTrendRegionalFormats(t *testing.T) {
+	stamp := time.Now().In(time.FixedZone("CST", 8*60*60)).Format(time.DateTime)
+	for _, src := range trendSources {
+		if src.id == "bilibili" {
+			continue
+		}
+		calls := 0
+		items := src.read(context.Background(), func(_ context.Context, endpoint string, v any) error {
+			calls++
+			if calls == 1 && endpoint == src.endpoint {
+				return json.Unmarshal([]byte(`{}`), v)
+			}
+			if endpoint != "https://60s.7se.cn/v2/"+src.id {
+				t.Fatal("unexpected fallback", endpoint)
+			}
+			return json.Unmarshal([]byte(`{"status":200,"update_time":"`+stamp+`","data":[{"title":"regional","url":"https://www.`+src.domain+`/test"},{"title":"wrong host","url":"https://invalid.example/"},{"title":"empty link"}]}`), v)
+		})
+		if calls != 2 || len(items) != 1 || items[0].Title != "regional" {
+			t.Fatal(src.id, calls, items)
+		}
+	}
+}
+
 func TestTrendFallbackAndBoundaries(t *testing.T) {
+	stamp := time.Now().UTC().Format(time.RFC3339)
 	for _, src := range trendSources {
 		items := src.read(context.Background(), func(_ context.Context, endpoint string, v any) error {
-			if !strings.HasPrefix(endpoint, "https://newsnow.busiyi.world/api/s?id=") {
-				return json.Unmarshal([]byte(`{"data":null}`),v)
+			if endpoint != "https://uapis.cn/api/v1/misc/hotboard?type="+src.id {
+				if src.id == "bilibili" && strings.Contains(endpoint, "7se.cn") {
+					t.Fatal("unsupported Bilibili endpoint", endpoint)
+				}
+				return json.Unmarshal([]byte(`{"status":200,"update_time":"2000-01-01 00:00:00","data":[{"title":"old","url":"https://www.`+src.domain+`/test"}]}`), v)
 			}
-			if src.id == "bilibili" && !strings.HasSuffix(endpoint, "bilibili-hot-search") {
-				t.Fatal("wrong Bilibili source")
-			}
-			return json.Unmarshal([]byte(`{"items":[{"title":"new","url":"https://www.`+src.domain+`/test"},{"title":"bad","url":"https://untrusted.example/"}]}`),v)
+			return json.Unmarshal([]byte(`{"type":"`+src.id+`","update_time":"`+stamp+`","list":[{"title":"new","url":"https://www.`+src.domain+`/test"},{"title":"bad","url":"https://untrusted.example/"}]}`), v)
 		})
 		if len(items) != 1 || items[0].Title != "new" {
 			t.Fatal(src.id, items)
+		}
+		if bad := src.read(context.Background(), func(_ context.Context, _ string, v any) error {
+			return json.Unmarshal([]byte(`{"type":"wrong","update_time":"`+stamp+`","list":[{"title":"bad","url":"https://www.`+src.domain+`/test"}]}`), v)
+		}); len(bad) != 0 {
+			t.Fatal("wrong board", bad)
 		}
 	}
 	a, c := navFixture(t)
