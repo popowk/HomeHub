@@ -1,7 +1,3 @@
-
-function matchesDevice(s,q){
- return [s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q)
-}
 function filterDevices(){
  const q=$('filterDevices').value.trim().toLowerCase();
  const rows=$('serviceRows');
