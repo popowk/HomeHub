@@ -2,21 +2,54 @@
 const widgets=(()=>{
  const strip=$('dayStrip'),calendar=$('calendarToggle'),month=$('monthPanel');
  let config={},cursor,next=0,sequence=0,loading=false,timer;
+ let dayKey=0;
  const dayFormat=new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'short'});
- function drawMonth(){
-  const year=cursor.getFullYear(),m=cursor.getMonth(),now=new Date();
-  $('monthLabel').textContent=year+' 年 '+(m+1)+' 月';
-  const days=$('monthGrid');days.replaceChildren();
-  for(const day of '一二三四五六日')days.append(adminNode('small',day));
-  const offset=(new Date(year,m,1).getDay()+6)%7;
-  for(let i=0;i<offset;i++)days.append(document.createElement('span'));
-  for(let d=1;d<=new Date(year,m+1,0).getDate();d++){
-   const cell=adminNode('span',d);
-   if(now.getFullYear()===year&&now.getMonth()===m&&now.getDate()===d)cell.setAttribute('aria-current','date');
-   days.append(cell)
+ function monthNotes(year,m,now){
+  const notes=$('monthNotes'),jump=$('nextHoliday');
+  notes.replaceChildren();
+  if(!holidayCalendar.covers(year))notes.textContent=year+' 年放假安排暂未收录';
+  for(const {type,name,dates} of holidayCalendar.summary(year,m+1)){
+   const row=adminNode('div','');
+   const status=adminNode('span',type==='rest'?'放假':'补班');
+   status.dataset.duty=type;
+   row.append(status,adminNode('span',name),adminNode('span',dates));
+   notes.append(row)
+  }
+  const next=holidayCalendar.next(holidayCalendar.key(now));
+  const present=year===now.getFullYear()&&m===now.getMonth();
+  jump.hidden=!present||!next||Math.floor(next.start/100)===year*100+m+1;
+  if(!jump.hidden){
+   jump.replaceChildren(adminNode('span','下一假期'),adminNode('b',next.name),adminNode('span',holidayCalendar.range(next)+'  ›'));
+   jump.onclick=()=>{
+    cursor=new Date(Math.floor(next.start/10000),Math.floor(next.start/100)%100-1,1);
+    drawMonth();$('monthToday').focus({preventScroll:true})
+   }
   }
  }
- function today(){const d=new Date();cursor=new Date(d.getFullYear(),d.getMonth(),1);drawMonth()}
+ function drawMonth(now=new Date()){
+  const year=cursor.getFullYear(),m=cursor.getMonth(),todayKey=holidayCalendar.key(now);
+  $('monthLabel').textContent=year+' 年 '+(m+1)+' 月';
+  const days=document.createDocumentFragment();
+  for(const day of '一二三四五六日')days.append(adminNode('small',day));
+  const offset=(cursor.getDay()+6)%7;
+  for(let i=0;i<offset;i++)days.append(document.createElement('span'));
+  const length=new Date(year,m+1,0).getDate();
+  for(let d=1;d<=length;d++){
+   const date=year*10000+(m+1)*100+d,mark=holidayCalendar.mark(date);
+   const cell=adminNode('span',d);
+   if(todayKey===date)cell.setAttribute('aria-current','date');
+   if(mark){
+    cell.dataset.duty=mark.type;
+    cell.title=(m+1)+'月'+d+'日 · '+mark.label;
+    cell.setAttribute('role','img');cell.setAttribute('aria-label',cell.title);
+    cell.append(adminNode('b',mark.badge))
+   }
+   days.append(cell)
+  }
+  $('monthGrid').replaceChildren(days);
+  monthNotes(year,m,now);month.scrollTop=0
+ }
+ function today(){const d=new Date();cursor=new Date(d.getFullYear(),d.getMonth(),1);drawMonth(d)}
  function expand(show){
   month.hidden=!show;calendar.setAttribute('aria-expanded',String(show));
   if(show)today()
@@ -24,8 +57,28 @@ const widgets=(()=>{
  calendar.onclick=()=>expand(month.hidden);
  $('monthToday').onclick=today;
  for(const [id,delta] of [['monthBack',-1],['monthNext',1]])$(id).onclick=()=>{cursor.setMonth(cursor.getMonth()+delta);drawMonth()};
- document.addEventListener('click',e=>{if(!month.hidden&&!strip.contains(e.target))expand(false)});
- month.addEventListener('keydown',e=>{if(e.key==='Escape'){expand(false);calendar.focus()}});
+ document.addEventListener('click',e=>{
+  if(!month.hidden&&!e.composedPath().includes(calendar)&&!e.composedPath().includes(month))expand(false)
+ });
+ document.addEventListener('keydown',e=>{
+  if(!month.hidden&&e.key==='Escape'){expand(false);calendar.focus()}
+ });
+ function updateDay(now){
+  const key=holidayCalendar.key(now);
+  if(dayKey===key)return;
+  const follow=!month.hidden&&Math.floor(dayKey/100)===Math.floor(holidayCalendar.key(cursor)/100);
+  dayKey=key;
+  $('todayLabel').textContent=dayFormat.format(now);
+  const mark=holidayCalendar.mark(key),badge=$('dayBadge');
+  badge.hidden=!mark;
+  calendar.title=mark?.label||'查看月历';
+  if(mark){
+   badge.dataset.duty=mark.type;
+   badge.replaceChildren(adminNode('span',mark.name+' '),document.createTextNode(mark.badge))
+  }
+  if(follow)cursor=new Date(now.getFullYear(),now.getMonth(),1);
+  if(!month.hidden)drawMonth(now)
+ }
  function condition(code){
   if(code===0)return '晴';
   if(code<=2)return '多云';
@@ -61,22 +114,28 @@ const widgets=(()=>{
   clearTimeout(timer);
   if(strip.hidden||document.hidden||$('overview').hidden)return;
   const now=new Date();
-  if(config.calendar){
-   $('todayLabel').textContent=dayFormat.format(now);
-   if(!month.hidden)drawMonth()
-  }
-  if(config.weather&&!loading&&Date.now()>=next)updateWeather();
-  timer=setTimeout(refresh,60050-now.getSeconds()*1000-now.getMilliseconds())
+  if(config.calendar)updateDay(now);
+  if(config.weather&&!loading&&Date.now()>=next)updateWeather().then(refresh);
+  // Wake only for the next local date or weather expiry. A suspended tab
+  // catches up on visibilitychange, without changing the month being browsed.
+  const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).getTime();
+  const due=Math.min(config.calendar?midnight:Infinity,config.weather&&!loading?next:Infinity);
+  if(Number.isFinite(due))timer=setTimeout(refresh,Math.max(50,due-Date.now()+50))
  }
  document.addEventListener('visibilitychange',refresh);
+ window.addEventListener('pageshow',refresh);
  function apply(value={}){
-  config=value;sequence++;loading=false;next=0;expand(false);
+  const changed=['weather','city','lat','lon'].some(key=>config[key]!==value[key]);
+  config=value;expand(false);
   $('overview').classList.toggle('hide-address',!!value.hideAddress);
   strip.hidden=!value.calendar&&!value.weather;
   calendar.hidden=!value.calendar;$('weatherTile').hidden=!value.weather;
-  $('weatherCity').textContent=value.city||'';$('weatherTemp').textContent='—';
-  $('weatherDescription').textContent=$('weatherHumidity').textContent='';
-  $('weatherTile').title='Open-Meteo';$('weatherTile').dataset.sky='cloud';
+  if(changed){
+   sequence++;loading=false;next=0;
+   $('weatherCity').textContent=value.city||'';$('weatherTemp').textContent='—';
+   $('weatherDescription').textContent=$('weatherHumidity').textContent='';
+   $('weatherTile').title='Open-Meteo';$('weatherTile').dataset.sky='cloud'
+  }
   refresh()
  }
  return {apply,refresh}

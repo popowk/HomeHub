@@ -585,6 +585,68 @@ async function checkSettings(browser){
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }
+async function checkCalendar(browser){
+ const ctx=await browser.newContext({viewport:{width:320,height:700},timezoneId:'Asia/Shanghai',colorScheme:'dark'});
+ const page=await ctx.newPage(),errors=[];
+ page.setDefaultTimeout(5000);
+ page.on('pageerror',error=>errors.push(error.message));
+ const origin='https://calendar.fixture.test';
+ let forecasts=0;
+ await ctx.route('**/*',route=>{
+  const u=new URL(route.request().url());
+  assert.equal(u.origin,origin);
+  if(u.pathname==='/hub')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  if(u.pathname==='/api/config')return route.fulfill({json:{site:{widgets:{calendar:true,weather:true,city:'济南'}},services:[],device_status:[],device_metrics:{},direct_links:[]}});
+  if(u.pathname==='/api/weather'){
+   forecasts++;
+   return route.fulfill({json:{city:'济南',updated:'2026-12-31T15:58:00Z',current:{temperature_2m:7,relative_humidity_2m:61,weather_code:0,is_day:0}}})
+  }
+  return route.fulfill({json:{}})
+ });
+ const setDate=async iso=>{
+  await page.clock.setFixedTime(new Date(iso));
+  await page.evaluate(()=>widgets.refresh())
+ };
+ try{
+  await page.clock.setFixedTime(new Date('2026-12-31T23:58:00+08:00'));
+  await page.goto(origin+'/hub');
+  await page.locator('#weatherTemp').filter({hasText:'7°'}).waitFor();
+  const toggle=page.locator('#calendarToggle'),panel=page.locator('#monthPanel');
+  await toggle.click();
+  assert.match(await page.locator('#nextHoliday').textContent(),/元旦/);
+  await page.locator('#nextHoliday').click();
+  assert.match(await page.locator('#monthLabel').textContent(),/2027 年 1 月/);
+  assert.equal(await page.locator('#monthGrid [data-duty=rest]').count(),3);
+  assert.equal(await page.locator('#monthGrid [data-duty=work]').textContent(),'31班');
+  assert.match(await page.locator('#monthNotes').textContent(),/春节1月31日/);
+  await page.locator('#monthToday').click();
+  await setDate('2027-01-01T00:01:00+08:00');
+  assert.equal(await page.locator('#monthGrid [aria-current=date]').textContent(),'1休');
+  assert.equal(await page.locator('#dayBadge').textContent(),'元旦 休');
+  assert.equal(forecasts,1,'midnight update should not force a weather lookup');
+  await page.locator('#monthNext').click();
+  assert.equal(await page.locator('#monthGrid [data-duty=rest]').count(),9);
+  assert.equal(await page.locator('#monthGrid [data-duty=work]').textContent(),'14班');
+  await setDate('2027-01-02T00:01:00+08:00');
+  assert.match(await page.locator('#monthLabel').textContent(),/2027 年 2 月/);
+  await setDate('2027-01-31T00:01:00+08:00');
+  assert.equal(await page.locator('#dayBadge').textContent(),'春节 班');
+  for(const [width,height] of [[320,700],[568,320],[1280,800]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth&&p.getBoundingClientRect().bottom<=innerHeight));
+   assert.ok(await page.locator('.day-line').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  }
+  await page.keyboard.press('Escape');
+  assert.equal(await panel.isVisible(),false);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await setDate('2028-02-29T10:00:00+08:00');
+  await toggle.click();
+  assert.match(await page.locator('#monthNotes').textContent(),/暂未收录/);
+  assert.equal(await page.locator('#monthGrid [data-duty]').count(),0);
+  assert.equal(await page.locator('#monthGrid [aria-current=date]').textContent(),'29');
+  assert.deepEqual(errors,[])
+ }finally{await ctx.close()}
+}
 async function checkIsolatedPanels(browser){
  const ctx=await browser.newContext({viewport:{width:1600,height:900}});
  const page=await ctx.newPage();page.setDefaultTimeout(6000);
@@ -622,8 +684,8 @@ async function checkIsolatedPanels(browser){
   assert.deepEqual(errors,[]);
  }finally{await ctx.close()}
 }
-module.exports=async browser=>{await checkSettings(browser);await checkIsolatedPanels(browser)};
+module.exports=async browser=>{await checkCalendar(browser);await checkSettings(browser);await checkIsolatedPanels(browser)};
 if(require.main===module)(async()=>{
  const browser=await require('playwright').chromium.launch({headless:true,...(process.env.HOMEHUB_TEST_CHROMIUM?{executablePath:process.env.HOMEHUB_TEST_CHROMIUM}:{})});
- try{await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
+ try{await checkCalendar(browser);await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
