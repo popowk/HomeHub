@@ -34,9 +34,34 @@ function select(id){
  fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
 function serviceIcon(s){const x=(s.id+' '+s.name).toLowerCase();return /ikuai|openwrt|passwall|router|路由/.test(x)?'🌐':/nas|dsm|群晖|存储/.test(x)?'💾':/docker|dpanel|portainer/.test(x)?'📦':/dns|adguard/.test(x)?'🛡️':/home assistant|haos|家居/.test(x)?'🏠':/browser|浏览器/.test(x)?'🖥️':/jellyfin|媒体/.test(x)?'▶️':'◈'}
 function deviceSymbol(src,fallback){
- const symbol=adminNode('span','','device-symbol'),img=document.createElement('img');
- symbol.setAttribute('aria-hidden','true');img.alt='';img.referrerPolicy='no-referrer';
- img.onload=()=>symbol.replaceChildren(img);img.onerror=()=>{symbol.textContent=fallback};img.src=src;return symbol
+ const symbol=adminNode('span','','device-symbol');
+ symbol.setAttribute('aria-hidden','true');
+ symbol.dataset.icon=src;symbol.dataset.fallback=fallback;
+ return symbol
+}
+function loadSymbol(symbol){
+ if(!symbol.isConnected||!symbol.dataset.icon)return;
+ const img=document.createElement('img');
+ img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';
+ img.onload=()=>symbol.replaceChildren(img);
+ img.onerror=()=>{symbol.textContent=symbol.dataset.fallback};
+ img.src=symbol.dataset.icon;delete symbol.dataset.icon
+}
+// Each list is replaced independently. Release its old targets on every redraw.
+const iconObservers=new WeakMap();
+function watchIcons(list,root=null){
+ iconObservers.get(list)?.disconnect();
+ const symbols=list.querySelectorAll('.device-symbol[data-icon]');
+ if(!symbols.length)return;
+ if(!window.IntersectionObserver){symbols.forEach(loadSymbol);return}
+ const observer=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting)continue;
+   observer.unobserve(target);loadSymbol(target)
+  }
+ },{root,rootMargin:root?'144px 0px':'0px'});
+ iconObservers.set(list,observer);
+ for(const symbol of symbols)observer.observe(symbol)
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
 function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
@@ -108,7 +133,8 @@ function render(keepNative,links){
  if(!services.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='暂无设备';$('cards').append(empty)}
  const requested=new URLSearchParams(location.search).get('device');
  const launch=document.body.dataset.openDevice;delete document.body.dataset.openDevice;
- select(keepNative||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus()
+ select(keepNative||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus();
+ watchIcons($('tabs'));watchIcons($('cards'),$('overview'))
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
@@ -129,7 +155,8 @@ async function load(){
   lanManaged=d.lan_managed===true;
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
-  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
+  setCapture(d.verbose_proxy===true);
+  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
   metrics=d.device_metrics;metricsLimit=d.metrics_limit||16;
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);

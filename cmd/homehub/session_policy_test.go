@@ -105,10 +105,14 @@ func TestHubFirstView(t *testing.T) {
 	if w.Code != 401 {
 		t.Fatal("anonymous access")
 	}
+	a.runtimeConfig = defaultRuntime()
+	a.runtimeConfig.VerboseProxy = true
+	a.runtimeReady = true
 	r.AddCookie(c)
 	w = httptest.NewRecorder()
 	a.ServeHTTP(w, r)
 	var data struct {
+		Verbose bool                    `json:"verbose_proxy"`
 		Links   []hubSection            `json:"direct_links"`
 		Status  []serviceState          `json:"device_status"`
 		Metrics map[string]DeviceMetric `json:"device_metrics"`
@@ -116,10 +120,13 @@ func TestHubFirstView(t *testing.T) {
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private.example.org") || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Links) != 1 || len(data.Links[0].Items) != 1 || data.Metrics == nil || len(data.Status) != 1 || data.Status[0].ID != "box" {
 		t.Fatal("bad initial snapshot", w.Code)
 	}
+	if !data.Verbose || strings.Contains(w.Body.String(), `"log_days"`) || strings.Contains(w.Body.String(), `"monitor_seconds"`) {
+		t.Fatal("hub must include only the log capture flag from runtime settings")
+	}
 	if w := navRequest(a, c, "/go/"+data.Links[0].Items[0].Key, "", ""); w.Code != 302 {
 		t.Fatal("invalid link", w.Code)
 	}
-	if w := navRequest(a, c, "/api/config", "", ""); strings.Contains(w.Body.String(), "direct_links") {
+	if w := navRequest(a, c, "/api/config", "", ""); strings.Contains(w.Body.String(), "direct_links") || strings.Contains(w.Body.String(), "verbose_proxy") {
 		t.Fatal("unrequested private metadata")
 	}
 }

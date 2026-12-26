@@ -336,7 +336,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.URL.Path==pbhManifestBootstrap && a.pbhBootstrapRedirect(w,r){return}
  if a.dsmFileIconRedirect(w,r){return}
  }
- if a.getRuntimeConfig().VerboseProxy{a.proxyPathDiagnostic(r)}
+ verbose:=a.getRuntimeConfig().VerboseProxy
+ if verbose{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
@@ -398,6 +399,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    w.Header().Set(serviceRevisionHeader,serviceRevision(a.services))
    meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"lan_managed":a.appLANManagedByEnv(),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
    if r.Header.Get("X-HomeHub-View")=="hub"{
+    meta["verbose_proxy"]=verbose
     meta["device_status"]=a.statusForServices(a.services)
     meta["metrics_limit"]=metricsLimit()
     meta["device_metrics"]=a.metricsSnapshotLocked()
