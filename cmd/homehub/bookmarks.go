@@ -291,14 +291,16 @@ func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
 	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
-	raw := a.siteBytes()
-	slot.serve(w, r, raw, snap.revision, func() ([]byte, error) {
+	site, key := a.sitePage(signed)
+	key.revision = snap.revision
+	slot.serve(w, r, key, func() ([]byte, error) {
 		var body bytes.Buffer
 		err := navigationPage.Execute(&body, struct {
 			Signed bool
 			Groups []bookmarkSection
 			Site   siteSettings
-		}{signed, snap.catalog.sections(signed, false), parseSite(raw)})
+			Sky    string
+		}{signed, snap.catalog.sections(signed, false), site, key.sky})
 		return body.Bytes(), err
 	})
 }

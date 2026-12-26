@@ -11,22 +11,23 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
 type widgetSettings struct {
-	Trends      bool    `json:"trends,omitempty"`
-	Costs       bool    `json:"costs,omitempty"`
-	Network     bool    `json:"network,omitempty"`
-	Calendar    bool    `json:"calendar"`
-	Weather     bool    `json:"weather"`
-	WeatherScene bool   `json:"weatherScene,omitempty"`
-	HideAddress bool    `json:"hideAddress"`
-	City        string  `json:"city"`
-	Lat         float64 `json:"lat"`
-	Lon         float64 `json:"lon"`
+	Trends       bool    `json:"trends,omitempty"`
+	Costs        bool    `json:"costs,omitempty"`
+	Network      bool    `json:"network,omitempty"`
+	Calendar     bool    `json:"calendar"`
+	Weather      bool    `json:"weather"`
+	WeatherScene bool    `json:"weatherScene,omitempty"`
+	HideAddress  bool    `json:"hideAddress"`
+	City         string  `json:"city"`
+	Lat          float64 `json:"lat"`
+	Lon          float64 `json:"lon"`
 }
 
 func (s widgetSettings) valid() bool {
@@ -40,7 +41,25 @@ type forecast struct {
 	Humidity *int     `json:"relative_humidity_2m"`
 	Day      int      `json:"is_day"`
 }
+
+// A signed first paint needs only the effect, never the city or coordinates.
+// Publishing a tiny immutable hint avoids waiting on a slow forecast refresh.
+type skyHint struct {
+	lat, lon float64
+	updated  time.Time
+	value    string
+}
+
+func (c *forecastCache) hint(s widgetSettings, now time.Time) string {
+	h := c.sky.Load()
+	if h == nil || h.lat != s.Lat || h.lon != s.Lon || now.Sub(h.updated) >= time.Hour || now.Before(h.updated) {
+		return ""
+	}
+	return h.value
+}
+
 type forecastCache struct {
+	sky           atomic.Pointer[skyHint]
 	mu            sync.Mutex
 	lat, lon      float64
 	next, updated time.Time
@@ -123,6 +142,7 @@ func (c *forecastCache) read(s widgetSettings, now time.Time, fetch func(context
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if s.Lat != c.lat || s.Lon != c.lon {
+		c.sky.Store(nil)
 		c.lat, c.lon, c.data, c.next, c.updated = s.Lat, s.Lon, nil, time.Time{}, time.Time{}
 	}
 	if !now.Before(c.next) {
@@ -130,6 +150,11 @@ func (c *forecastCache) read(s widgetSettings, now time.Time, fetch func(context
 		defer cancel()
 		if v, err := fetch(ctx, c.lat, c.lon); err == nil {
 			c.data, c.updated, c.next = v, now, now.Add(15*time.Minute)
+			if v != nil && v.Code != nil {
+				c.sky.Store(&skyHint{c.lat, c.lon, now, strconv.Itoa(*v.Code) + "," + strconv.Itoa(v.Day)})
+			} else {
+				c.sky.Store(nil)
+			}
 		} else {
 			c.next = now.Add(2 * time.Minute)
 		}

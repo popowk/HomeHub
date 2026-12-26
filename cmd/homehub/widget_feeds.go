@@ -55,11 +55,11 @@ type trendGroup struct {
 	Retry   int         `json:"retry,omitempty"`
 }
 type networkExit struct {
-	IP      string `json:"ip"`
-	Country string `json:"country"`
-	Region  string `json:"region"`
-	City    string `json:"city"`
-	Org     string `json:"org"`
+	IP         string `json:"ip"`
+	Country    string `json:"country"`
+	Region     string `json:"region"`
+	City       string `json:"city"`
+	Org        string `json:"org"`
 	Connection struct {
 		ISP string `json:"isp"`
 	} `json:"connection"`
@@ -70,12 +70,20 @@ var widgetHTTP = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func feedJSON(ctx context.Context, endpoint string, out any) error {
+// The three HTML ranking pages use the same bounded client as the JSON feeds.
+type boardPage []byte
+
+func feedRequest(ctx context.Context, endpoint string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/json")
+	page, isPage := out.(*boardPage)
+	if isPage {
+		req.Header.Set("Accept", "text/html")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	req.Header.Set("User-Agent", "HomeHub (+https://github.com/popowk/HomeHub)")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
 	res, err := widgetHTTP.Do(req)
@@ -86,13 +94,18 @@ func feedJSON(ctx context.Context, endpoint string, out any) error {
 	if res.StatusCode != http.StatusOK {
 		return errors.New("source unavailable")
 	}
+	if isPage {
+		data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+		*page = data
+		return err
+	}
 	return json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(out)
 }
 
 func exitInfo() (networkExit, bool) {
 	for _, endpoint := range []string{"https://ipwho.is/?lang=zh-CN", "https://ipinfo.io/json"} {
 		var data networkExit
-		if feedJSON(context.Background(), endpoint, &data) != nil {
+		if feedRequest(context.Background(), endpoint, &data) != nil {
 			continue
 		}
 		ip, e := netip.ParseAddr(data.IP)
@@ -134,6 +147,9 @@ var trendSources = [...]trendSource{
 	{"weibo", "https://weibo.com/ajax/side/hotSearch", "weibo.com"},
 	{"zhihu", "https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=30", "zhihu.com"},
 	{"bilibili", "https://api.bilibili.com/x/web-interface/popular?pn=1&ps=30", "bilibili.com"},
+	{"hupu", "https://m.hupu.com/api/v2/bbs/topicThreads?topicId=1&page=1", "hupu.com"},
+	{"ithome", "https://www.ithome.com/block/rank.html", "ithome.com"},
+	{"smzdm", "https://www.smzdm.com/top/", "smzdm.com"},
 }
 
 func (s trendSource) clean(items []trendItem) []trendItem {
@@ -163,6 +179,24 @@ func (s trendSource) clean(items []trendItem) []trendItem {
 func (s trendSource) read(ctx context.Context, get func(context.Context, string, any) error) []trendItem {
 	var items []trendItem
 	switch s.id {
+	case "hupu":
+		var r struct {
+			Data struct {
+				TopicThreads []struct {
+					TID   json.Number
+					Title string
+				}
+			}
+		}
+		if get(ctx, s.endpoint, &r) == nil {
+			for _, thread := range r.Data.TopicThreads {
+				if tid, err := thread.TID.Int64(); err == nil && tid > 0 {
+					items = append(items, trendItem{thread.Title, "https://bbs.hupu.com/" + thread.TID.String() + ".html"})
+				}
+			}
+		}
+	case "ithome", "smzdm":
+		return s.readRanking(ctx, get)
 	case "douyin":
 		var r struct {
 			Data struct {
@@ -171,7 +205,7 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 		}
 		if get(ctx, s.endpoint, &r) == nil {
 			for _, v := range r.Data.Words {
-				items = append(items, trendItem{v.Word, "https://www.douyin.com/search/"+url.PathEscape(v.Word)})
+				items = append(items, trendItem{v.Word, "https://www.douyin.com/search/" + url.PathEscape(v.Word)})
 			}
 		}
 	case "weibo":
@@ -180,7 +214,7 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 		}
 		if get(ctx, s.endpoint, &r) == nil {
 			for _, v := range r.Data.Realtime {
-				items = append(items, trendItem{v.Word, "https://s.weibo.com/weibo?q="+url.QueryEscape(v.Word)})
+				items = append(items, trendItem{v.Word, "https://s.weibo.com/weibo?q=" + url.QueryEscape(v.Word)})
 			}
 		}
 	case "zhihu":
@@ -203,12 +237,14 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 		}
 	case "bilibili":
 		var r struct {
-			Data struct{ List []struct{ Title, BVID string } }
+			Data struct {
+				List []struct{ Title, BVID string }
+			}
 		}
 		if get(ctx, s.endpoint, &r) == nil {
 			for _, v := range r.Data.List {
 				if v.BVID != "" {
-					items = append(items, trendItem{v.Title, "https://www.bilibili.com/video/"+url.PathEscape(v.BVID)})
+					items = append(items, trendItem{v.Title, "https://www.bilibili.com/video/" + url.PathEscape(v.BVID)})
 				}
 			}
 		}
@@ -220,16 +256,15 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 		var hot struct{ List []struct{ Keyword string } }
 		if get(ctx, "https://s.search.bilibili.com/main/hotword", &hot) == nil {
 			for _, v := range hot.List {
-				items = append(items, trendItem{v.Keyword, "https://search.bilibili.com/all?keyword="+url.QueryEscape(v.Keyword)})
+				items = append(items, trendItem{v.Keyword, "https://search.bilibili.com/all?keyword=" + url.QueryEscape(v.Keyword)})
 			}
 			if rows := s.clean(items); len(rows) != 0 {
 				return rows
 			}
 		}
 	}
-	// The 60s instance returns a platform-specific data array. Its Bilibili route
-	// is not available, so use the official hot search above and UAPI below.
-	if s.id != "bilibili" {
+	// Only query platforms with a known 60s endpoint.
+	if s.id == "douyin" || s.id == "weibo" || s.id == "zhihu" {
 		var daily struct {
 			Status  int
 			Updated string `json:"update_time"`
@@ -264,7 +299,7 @@ func validTrendTime(stamp string, now time.Time) bool {
 	return err == nil && now.Sub(t) < trendMaxAge && !t.After(now.Add(5*time.Minute))
 }
 
-// A slow or unavailable website must not invalidate the other three lists.
+// A slow or unavailable website must not invalidate the other lists.
 // A shared in-flight request per platform also bounds simultaneous tab opens.
 type trendSlot struct {
 	items         []trendItem
@@ -347,7 +382,7 @@ func (c *trendCache) snapshot(now time.Time) trendResult {
 func loadTrendSource(src trendSource) []trendItem {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return src.read(ctx, feedJSON)
+	return src.read(ctx, feedRequest)
 }
 
 func (a *App) trends(w http.ResponseWriter, r *http.Request) {

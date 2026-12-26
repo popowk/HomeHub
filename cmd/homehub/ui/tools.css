@@ -24,8 +24,8 @@
 #utilityShelf #trendFilter{max-width:240px}
 #trendResults,#costRows{max-height:min(38vh,340px);overflow:auto;overscroll-behavior:contain;margin-top:10px}
 #trendResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr));column-gap:24px}
-.headline{min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) 40px;text-decoration:none;border-bottom:1px solid var(--line);color:var(--ink);align-items:center;gap:4px;padding:10px 3px}
-.headline small:last-child{text-align:right}
+.headline{min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) max-content;text-decoration:none;border-bottom:1px solid var(--line);color:var(--ink);align-items:center;gap:4px;padding:10px 3px}
+.headline small:last-child{text-align:right;white-space:nowrap;min-width:3em}
 .headline span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .headline:hover,.headline:nth-child(-n+3) small:first-child{color:var(--accent)}
 #exitGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
@@ -100,7 +100,7 @@
  #toolHead{gap:6px}
  #toolHead #costAdd{padding-inline:7px}
  #costFields :is(input,select){font-size:16px;padding-inline:5px}
- #trendTabs{width:100%;justify-content:space-between}
- #trendTabs button{padding:6px;font-size:12px}
+ #trendTabs{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(max-content,1.25fr)}
+ #trendTabs button{padding:6px 2px;font-size:12px;min-height:34px;white-space:nowrap}
  #utilityShelf :is(input,select){font-size:16px}
 }

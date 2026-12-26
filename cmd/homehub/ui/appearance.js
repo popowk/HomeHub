@@ -1,14 +1,24 @@
 const backdrop=(()=>{
- const body=document.body;
- let timer,look=body.dataset;
+ // Start the one visible image while the browser is still parsing the head.
+ let timer,look=document.currentScript.dataset;
  function refresh(){
   clearTimeout(timer);
   const now=new Date(),h=now.getHours();
   const dark=h<7||h>=19;
   const slot=look.night&&(!look.day||dark)?'night':'day',key=look[slot];
   const visible=!!key&&/^[a-f0-9]{32}$/.test(key)&&Number(look.opacity)>0;
+  const url=visible?'/site-wallpaper?slot='+slot+'&v='+key:'';
+  const body=document.body;
+  if(!body){
+   if(url){
+    const hint=document.createElement('link');
+    hint.rel='preload';hint.as='image';hint.fetchPriority='high';hint.href=url;
+    document.head.append(hint)
+   }
+   return
+  }
   body.classList.toggle('pictured',visible);
-  body.style.setProperty('--wall',visible?'url("/site-wallpaper?slot='+slot+'&v='+key+'")':'none');
+  body.style.setProperty('--wall',visible?'url("'+url+'")':'none');
   body.style.setProperty('--mist',Number(look.blur||0)+'px');
   body.style.setProperty('--strength',String(Number(look.opacity||0)/100));
   if(look.night&&look.day&&!document.hidden){
@@ -18,10 +28,10 @@ const backdrop=(()=>{
  }
  function apply(info){
   const v=info.look||{};
-  body.dataset.compact=String(!!v.minimalHub);
+  document.body.dataset.compact=String(!!v.minimalHub);
   look={day:info.dayKey,night:info.nightKey,blur:v.blur,opacity:v.opacity};refresh()
  }
  document.addEventListener('visibilitychange',refresh);
  refresh();
- return {apply}
+ return {apply,refresh}
 })();

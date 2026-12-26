@@ -56,5 +56,5 @@ func (b *hubBundle) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	b.cache.serve(w, r, nil, "", func() ([]byte, error) { return b.source, nil })
+	b.cache.serve(w, r, pageKey{}, func() ([]byte, error) { return b.source, nil })
 }

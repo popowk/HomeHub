@@ -51,7 +51,10 @@ async function checkSettings(browser){
    if(trends===1)return route.fulfill({json:{pending:true,updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',pending:true,items:null}]}});
    if(trends===2)assert.equal(u.searchParams.get('wait'),'1');
    if(trends===3)assert.equal(u.searchParams.get('source'),'zhihu');
-   return route.fulfill({json:{updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',items:[{title:'摄影',url:'https://s.weibo.com/weibo?q=test'}]},{source:'zhihu',items:trends>2?[{title:'相机镜头',url:'https://www.zhihu.com/question/1'}]:null}]}})
+   return route.fulfill({json:{updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',items:[{title:'摄影',url:'https://s.weibo.com/weibo?q=test'}]},{source:'zhihu',items:trends>2?[{title:'相机镜头',url:'https://www.zhihu.com/question/1'}]:null},
+    {source:'hupu',items:[{title:'步行街新帖',url:'https://bbs.hupu.com/123.html'}]},
+    {source:'ithome',items:[{title:'电脑新品',url:'https://www.ithome.com/1/011/111.htm'}]},
+    {source:'smzdm',items:[{title:'硬盘行情',url:'https://post.smzdm.com/p/test/'}]}]}})
   }
   if(u.pathname==='/api/subscriptions'){
    if(method==='POST')ledger=request.postDataJSON().items;
@@ -367,6 +370,18 @@ async function checkSettings(browser){
   assert.equal(await page.locator('body').getAttribute('data-compact'),'true');
   await page.locator('#trendsToggle').click();
   await page.locator('.headline').nth(1).waitFor();
+  assert.equal(await page.locator('#trendTabs button').count(),8);
+  assert.equal(await page.locator('.headline').count(),5);
+  for(const [key,title,kind] of [['hupu','虎扑','步行街'],['ithome','IT之家','日榜'],['smzdm','什么值得买','今日热文']]){
+   const tab=page.locator('#trendTabs [data-source="'+key+'"]');
+   assert.equal(await tab.textContent(),title);await tab.click();
+   assert.equal(await page.locator('.headline').count(),1);
+   assert.equal(await page.locator('.headline small').last().textContent(),title);
+   assert.ok((await page.locator('#toolInfo').textContent()).includes(kind));
+   assert.ok(await page.locator('#trendPane').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'trend overflow');
+  }
+  await page.locator('#trendTabs button').first().click();
+  assert.equal(trends,2,'tab switches must reuse the existing lists');
   await page.locator('#trendFilter').fill('相机');assert.equal(await page.locator('.headline').count(),1);
   await page.locator('#trendTabs [data-source=zhihu]').click();
   await page.locator('#trendRetry').click();

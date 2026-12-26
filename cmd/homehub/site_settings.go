@@ -63,7 +63,10 @@ func (a *App) siteBytes() []byte {
 	return raw
 }
 
-func (a *App) site() siteSettings { return parseSite(a.siteBytes()) }
+func (a *App) site() siteSettings {
+	s, _ := a.readSite()
+	return s
+}
 
 func parseSite(raw []byte) siteSettings {
 	var s siteSettings
@@ -120,10 +123,10 @@ func (site siteSettings) hubPage(isolated bool) string {
 	if isolated {
 		page = isolatedIndex
 	}
-	return site.brandHub(page)
+	return site.brandHub(page, "")
 }
 
-func (site siteSettings) brandHub(page string) string {
+func (site siteSettings) brandHub(page, sky string) string {
 	logo, fallback := "hidden", ""
 	if len(site.Logo) > 0 {
 		logo = `src="` + site.LogoPath() + `"`
@@ -133,8 +136,9 @@ func (site siteSettings) brandHub(page string) string {
 	if site.Hub.Columns > 0 {
 		layout += fmt.Sprintf("--hub-tracks:repeat(%d,minmax(0,1fr));", site.Hub.Columns)
 	}
-	attrs := fmt.Sprintf(`<body data-compact="%t" data-day="%s" data-night="%s" data-blur="%d" data-opacity="%d">`, site.Look.MinimalHub, site.DayKey(), site.NightKey(), site.Look.Blur, site.Look.Opacity)
-	return strings.NewReplacer("<body>", attrs, "/*hub-layout*/", layout, "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
+	attrs := fmt.Sprintf(`<body data-compact="%t" data-sky-hint="%s">`, site.Look.MinimalHub, html.EscapeString(sky))
+	look := fmt.Sprintf(`data-day="%s" data-night="%s" data-blur="%d" data-opacity="%d"`, site.DayKey(), site.NightKey(), site.Look.Blur, site.Look.Opacity)
+	return strings.NewReplacer("data-wallpaper-settings", look, "<body>", attrs, "/*hub-layout*/", layout, "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
 }
 
 func (s siteSettings) summary() map[string]any {
