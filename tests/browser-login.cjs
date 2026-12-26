@@ -16,7 +16,7 @@ async function checkWallpaper(page){
   return route.fulfill({contentType:'image/jpeg',body:Buffer.from(image,'base64')})
  });
  await page.evaluate(()=>backdrop.apply({dayKey:'a'.repeat(32),look:{opacity:55}}));
- await page.waitForFunction(()=>document.body.style.getPropertyValue('--wall-color'),null,{timeout:5000});
+ await page.locator('body[style*="--wall-color"]').waitFor({state:'attached',timeout:5000});
  assert.equal(requests.length,1);
  assert.ok(requests[0].endsWith('/site-wallpaper?slot=day&v='+'a'.repeat(32)));
  assert.equal(await page.locator('body > img.wallpaper').count(),1);
