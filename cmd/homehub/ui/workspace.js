@@ -109,3 +109,10 @@ function ensureFrame(s){
  captureFrame(f,s.id,'proxy');f.src=address(s);$('workspace').append(f);frames.set(s.id,f);
  document.dispatchEvent(new CustomEvent('deviceframe',{detail:{id:s.id,frame:f}}))
 }
+
+function adminNode(tag,text,cls){
+ const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el
+}
+function adminAction(text,fn,cls){
+ const el=adminNode('button',text,cls);el.type='button';el.onclick=fn;return el
+}

@@ -118,7 +118,7 @@ $('logsClear').onclick=async()=>{
 };
 $('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;$('logSearch').oninput=paintLogs;
 // Keep periodic work scoped to the visible tab and the active admin page.
-let statusTimer,logTimer,captureTimer;
+let statusTimer,logTimer,captureTimer,healthTimer;
 function checksVisible(){
  return !document.hidden&&$('settingsMenu').open&&!currentPane&&!$('healthBar').hidden
 }

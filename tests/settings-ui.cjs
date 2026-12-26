@@ -102,6 +102,8 @@ async function checkSettings(browser){
    const {page,width,card,columns}=request.postDataJSON();
    site[page]={width,card,columns};return route.fulfill({json:site[page]})
   }
+  if(u.pathname==='/api/weather/cities')return route.fulfill({json:[{name:'济南',latitude:36.67,longitude:117,country:'中国'}]});
+  if(u.pathname==='/api/weather')return route.fulfill({json:{city:'济南',updated:new Date().toISOString(),current:{temperature_2m:9,relative_humidity_2m:56,weather_code:0,is_day:1}}});
   if(u.pathname==='/api/site-settings'&&method==='POST'){
    site={...site,...request.postDataJSON()};return route.fulfill({json:site})
   }
@@ -323,10 +325,27 @@ async function checkSettings(browser){
   await page.locator('#closeSettings').click();
   assert.equal(catalog.groups[0].hub,true);assert.equal(catalog.groups[0].visibility,'signed');
   await atSettings();await page.locator('#menuSite').click();
+  assert.equal(await page.locator('#dayStrip').isVisible(),false);
+  await page.locator('#showCalendar').check();await page.locator('#hideAddress').check();
+  await page.locator('#showWeather').check();await page.locator('#cityQuery').fill('济南');
+  await page.locator('#cityFind').click();await page.locator('#cityChoices').waitFor();
   await page.locator('#siteForm input[name=title]').fill('Bookmarks');
   await page.locator('#siteForm input[name=hubTitle]').fill('Devices');
   await page.locator('#siteSave').click();await page.locator('#siteMessage').filter({hasText:'已保存'}).waitFor();
   assert.equal(await page.locator('#hubBrand').textContent(),'Devices');
+  await page.locator('#closeSettings').click();
+  await page.locator('#weatherTemp').filter({hasText:'9°'}).waitFor();
+  assert.equal(await page.locator('.tile-address:visible').count(),0);
+  await page.locator('#calendarToggle').click();
+  await page.locator('#monthGrid [aria-current=date]').waitFor();
+  await page.locator('#monthNext').click();assert.equal(await page.locator('#monthGrid [aria-current=date]').count(),0);
+  await page.locator('#monthToday').click();await page.locator('#monthGrid [aria-current=date]').waitFor();
+  await page.locator('#calendarToggle').click();
+  await atSettings();await page.locator('#menuSite').click();
+  assert.equal(await page.locator('#showCalendar').isChecked(),true);
+  await page.locator('#showWeather').uncheck();await page.locator('#showCalendar').uncheck();await page.locator('#hideAddress').uncheck();
+  await page.locator('#siteSave').click();await page.locator('#siteMessage').filter({hasText:'已保存'}).waitFor();
+  assert.equal(await page.locator('#dayStrip').isVisible(),false);
   assert.equal(await page.locator('#hubBrand').getAttribute('href'),'/hub');
   await showPass();await page.locator('#passwordForm').waitFor();
   assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');

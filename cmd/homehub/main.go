@@ -47,6 +47,7 @@ type Service struct {
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
+ forecast forecastCache
  scheduleMu sync.Mutex
  checks bookmarkChecks
  catalogCache catalogCache
@@ -340,9 +341,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  switch r.URL.Path {
+ case adminScript.path:adminScript.serve(w,r)
  case hubScript.path:hubScript.serve(w,r)
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/layout":a.layoutAPI(w,r)
+ case "/api/weather":a.weather(w,r)
+ case "/api/weather/cities":a.citySearch(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)
  case "/api/history/settings":a.backupSettingsAPI(w,r)
  case "/api/history":a.historyAPI(w,r)
@@ -395,6 +399,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"lan_managed":a.appLANManagedByEnv(),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
    if r.Header.Get("X-HomeHub-View")=="hub"{
     meta["device_status"]=a.statusForServices(a.services)
+    meta["metrics_limit"]=metricsLimit()
     meta["device_metrics"]=a.metricsSnapshotLocked()
     if links,e:=a.hubSections(r);e==nil{meta["direct_links"]=links}
    }

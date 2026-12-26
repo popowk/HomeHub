@@ -24,7 +24,7 @@ for(const [key,id] of Object.entries(adminViews)){
 $('menuCatalog').onclick=()=>adminPage();
 let siteInfo={},logoFileURL='',removeLogo=false;
 function applySite(info,logoChanged=false){
- siteInfo=info||{};loadLayouts(siteInfo);
+ siteInfo=info||{};loadLayouts(siteInfo);widgets.apply(siteInfo.widgets);
  const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
  brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
  $('settingsTitle').textContent=title;
@@ -50,7 +50,7 @@ function logoPreview(file){
 }
 $('menuSite').onclick=()=>{
  if(currentPane===$('sitePanel'))return;
- adminPage('menuSite');const form=$('siteForm');form.reset();removeLogo=false;
+ adminPage('menuSite');const form=$('siteForm');form.reset();removeLogo=false;widgetForm.show();
  for(const el of form.elements)if(el.name)el.value=siteInfo[el.name]||'';
  logoPreview();$('siteMessage').textContent=''
 };
@@ -68,6 +68,7 @@ $('sitePanel').addEventListener('close',()=>{if(logoFileURL)URL.revokeObjectURL(
 $('siteForm').onsubmit=async e=>{
  e.preventDefault();
  const msg=$('siteMessage'),body=Object.fromEntries(new FormData(e.target));
+ body.widgets=widgetForm.read();if(!body.widgets)return;
  const file=$('logoFile').files[0];body.logoURL=$('logoURL').value.trim();body.removeLogo=removeLogo;
  $('siteSave').disabled=true;msg.textContent='正在保存…';
  try{

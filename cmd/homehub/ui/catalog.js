@@ -64,12 +64,6 @@ function editGroup(i=-1){
  $('removeGroup').hidden=!g;$('groupStatus').textContent='';
  $('groupEditor').showModal();$('groupName').focus();
 }
-function adminNode(tag,text,cls){
- const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el
-}
-function adminAction(text,fn,cls){
- const el=adminNode('button',text,cls);el.type='button';el.onclick=fn;return el
-}
 let undoOrder=null;
 function resetUndo(){undoOrder=null;$('undoSort').disabled=true}
 $('undoSort').onclick=()=>{if(undoOrder)orderRows(...undoOrder,true)};
@@ -151,7 +145,7 @@ function sortGrip(row,item,group){
  return grip
 }
 const selectedSites=new Set(),healthBySite=new Map();
-let bulkMode=false,healthTimer,healthRequest=0,checking=false;
+let bulkMode=false,healthRequest=0,checking=false;
 const healthNames={missing:'疑似失效',uncertain:'待复查',restricted:'受限',ok:'正常'};
 function clearSiteTools(){
  checking=false;bulkMode=false;selectedSites.clear();healthBySite.clear();healthRequest++;clearTimeout(healthTimer);

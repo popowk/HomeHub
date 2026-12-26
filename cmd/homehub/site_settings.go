@@ -39,15 +39,16 @@ func (v pageLayout) valid(nav bool) bool {
 }
 
 type siteSettings struct {
-	Nav         pageLayout `json:"nav"`
-	Hub         pageLayout `json:"hub"`
-	Title       string     `json:"title"`
-	HubTitle    string     `json:"hubTitle"`
-	Subtitle    string     `json:"subtitle"`
-	Keywords    string     `json:"keywords"`
-	Description string     `json:"description"`
-	Footer      string     `json:"footer"`
-	Logo        []byte     `json:"logo,omitempty"`
+	Widgets     widgetSettings `json:"widgets"`
+	Nav         pageLayout     `json:"nav"`
+	Hub         pageLayout     `json:"hub"`
+	Title       string         `json:"title"`
+	HubTitle    string         `json:"hubTitle"`
+	Subtitle    string         `json:"subtitle"`
+	Keywords    string         `json:"keywords"`
+	Description string         `json:"description"`
+	Footer      string         `json:"footer"`
+	Logo        []byte         `json:"logo,omitempty"`
 }
 
 func (a *App) siteBytes() []byte {
@@ -132,7 +133,7 @@ func (site siteSettings) brandHub(page string) string {
 }
 
 func (s siteSettings) summary() map[string]any {
-	return map[string]any{"nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
+	return map[string]any{"widgets": s.Widgets, "nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
 }
 func logoVersion(data []byte) string {
 	digest := sha256.Sum256(data)
@@ -200,7 +201,7 @@ func (s siteSettings) validText() bool {
 	valid := func(v string, n int) bool {
 		return utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
 	}
-	return !(s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256))
+	return s.Widgets.valid() && !(s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256))
 }
 func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -210,14 +211,18 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	case "POST":
 		var in struct {
 			siteSettings
-			LogoURL    string `json:"logoURL"`
-			RemoveLogo bool   `json:"removeLogo"`
+			Widgets    *widgetSettings `json:"widgets"`
+			LogoURL    string          `json:"logoURL"`
+			RemoveLogo bool            `json:"removeLogo"`
 		}
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 300<<10), &in) {
 			http.Error(w, "设置格式无效", 400)
 			return
 		}
 		s := in.siteSettings
+		if in.Widgets != nil {
+			s.Widgets = *in.Widgets
+		}
 		s.Title = strings.TrimSpace(s.Title)
 		s.HubTitle = strings.TrimSpace(s.HubTitle)
 		if !s.validText() {
@@ -243,6 +248,9 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		a.bookMu.Lock()
 		defer a.bookMu.Unlock()
 		prev := a.site()
+		if in.Widgets == nil {
+			s.Widgets = prev.Widgets
+		}
 		s.Nav, s.Hub = prev.Nav, prev.Hub
 		if !in.RemoveLogo && s.Logo == nil {
 			s.Logo = prev.Logo

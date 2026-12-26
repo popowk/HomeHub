@@ -11,7 +11,7 @@ class XHR extends EventTarget{
  abort(){this.readyState=0}
 }
 const document=Object.assign(new EventTarget(),{baseURI,hidden:false});
-const window={fetch:async(u,o)=>{calls.push({at:now,body:o.body});return {status:200}}};
+const window={fetch:async(u,o)=>{calls.push({at:now,body:o.body});return new Response('ok')}};
 const ctx={window,document,URL,URLSearchParams,Headers,Request,DOMException,XMLHttpRequest:XHR,device:'nas',
  performance:{now:()=>now},setTimeout(fn,ms){timer={fn,ms}},clearTimeout(){timer=null},
  patch(p,k,wrap){p[k]=wrap(p[k])},tag:url=>url,routed:url=>new URL(url,baseURI).origin==='https://hub.test'};
@@ -29,9 +29,17 @@ post(read,'https://other.test/webapi/entry.cgi');post(read,endpoint,false);post(
 assert.equal(calls.length,10);
 tick();assert.equal(calls.length,11);assert.equal(now,750);assert.equal(timer,null);
 document.hidden=true;
-window.fetch(endpoint,{method:'POST',body:read});
+const first=window.fetch(endpoint,{method:'POST',body:read});
+const second=window.fetch(endpoint,{method:'POST',body:read});
 const ctrl=new AbortController();
 window.fetch(endpoint,{method:'POST',body:read,signal:ctrl.signal}).then(()=>assert.fail(),e=>assert.equal(e.name,'AbortError'));
 ctrl.abort();
 tick();assert.equal(now,3250);assert.equal(calls.length,12);assert.equal(timer,null);
 console.log('DSM read pacing, hidden tabs, cancellation and mutation exclusions passed');
+
+Promise.all([first.then(r=>r.text()),second.then(r=>r.text())]).then(values=>assert.deepEqual(values,['ok','ok']));
+for(let i=0;i<24;i++)post(read+'&id='+i);
+const full=window.fetch(endpoint,{method:'POST',body:read+'&id=too-many'});
+full.then(()=>assert.fail('queue overflow'),e=>assert.equal(e.name,'AbortError'));
+post('api=SYNO.Core.Package&method=install');
+assert.equal(calls.length,13);

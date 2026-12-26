@@ -1,3 +1,4 @@
+let metricsLimit=16;
 function select(id){
  const s=services.find(x=>x.id===id);
  if(nativePanel){nativePanel.select(s);if(s)return}
@@ -21,7 +22,7 @@ function select(id){
   document.title=(s?.route?s.name+' · ':'')+(siteInfo.hubTitle||'我的书签')
  }
  const returning=!!active&&!s;
- active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;
+ active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;widgets.refresh();
  if(returning&&configLoaded)pollOverview();
  const dedicated=!!s?.route||navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
  if(dedicated){secondary='';discardExcept(id)}
@@ -129,7 +130,7 @@ async function load(){
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
   services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';readCaptureSetting();$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
-  metrics=d.device_metrics;
+  metrics=d.device_metrics;metricsLimit=d.metrics_limit||16;
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
   render(nativePanel?.configure(d),d.direct_links);
