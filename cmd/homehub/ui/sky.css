@@ -35,4 +35,3 @@ body:has(dialog[open])>.weather-sky i{animation-play-state:paused}
 #sceneSample>.weather-sky{position:absolute;--alpha:.8}
 #sceneSample select{width:auto;max-width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit}
 #weatherSettings .widget-credit a{color:inherit}
-#weatherSettings .option-line small{color:var(--muted);font-size:12px}
