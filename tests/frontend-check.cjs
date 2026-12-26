@@ -68,6 +68,12 @@ config.adaptiveProxyStatus='lan_http_ready';
 assert.equal(config.address(sameHost),'/p/router/');
 assert.equal(config.address({...device,mode:'auto'}),'/p/router/','available proxy wins over LAN direct');
 assert.equal(config.address({...device,mode:'adapt'}),'/p/router/');
+const preferred={...device,prefer_lan:true,route:'router.fixture'};
+assert.equal(config.actualRoute(preferred),'direct');
+assert.equal(config.actualRoute({...preferred,prefill:true}),'proxy');
+assert.equal(config.actualRoute({...preferred,tls_pin:'pin'}),'proxy');
+assert.equal(config.actualRoute({...sameHost,prefer_lan:true}),'proxy');
+config.lanEntry=false;assert.equal(config.actualRoute(preferred),'blocked');config.lanEntry=true;
 const haDevice={...device,id:'service-1',name:'Home Assistant',url:'http://192.168.2.4/'};
 assert.equal(config.address(haDevice),haDevice.url);
 assert.equal(config.address({...haDevice,mode:'adapt'}),'/p/service-1/');
@@ -87,6 +93,8 @@ assert.ok(config.proxyBlock({...device,mode:'adapt'}),'direct fallback is not a 
 assert.equal(config.address({...device,mode:'browser'}),'');
 config.location={hostname:'hub.test',protocol:'https:',origin:'https://hub.test'};
 assert.equal(config.address(device),'');
+config.adaptiveProxyStatus='ready';config.sharedProxyDisabled=false;
+assert.equal(config.actualRoute(preferred),'proxy','never prefer direct on HTTPS public ingress');
 console.log('three device routes and public-ingress isolation passed');
 
 assert.ok(!/id="pin(?:Fingerprint|Verified|Apply)"/.test(html),'no manual certificate enrollment controls');
@@ -127,3 +135,4 @@ for(const m of workerJS.matchAll(/\$\('([^']+)'\)/g))assert(panelIDs.includes(m[
 new vm.Script(docScript.replace('/*native-panel*/',()=>workerJS));
 require('./dsm-poll.cjs');
 require('./calendar.cjs');
+require('./quick-tools.cjs');

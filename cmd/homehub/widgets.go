@@ -17,6 +17,9 @@ import (
 )
 
 type widgetSettings struct {
+	Trends      bool    `json:"trends,omitempty"`
+	Costs       bool    `json:"costs,omitempty"`
+	Network     bool    `json:"network,omitempty"`
 	Calendar    bool    `json:"calendar"`
 	Weather     bool    `json:"weather"`
 	HideAddress bool    `json:"hideAddress"`

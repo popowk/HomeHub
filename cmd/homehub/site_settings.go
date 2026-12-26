@@ -39,6 +39,10 @@ func (v pageLayout) valid(nav bool) bool {
 }
 
 type siteSettings struct {
+	Look        siteLook       `json:"look"`
+	Day         []byte         `json:"day,omitempty"`
+	Night       []byte         `json:"night,omitempty"`
+	Costs       []subscription `json:"subscriptions,omitempty"`
 	Widgets     widgetSettings `json:"widgets"`
 	Nav         pageLayout     `json:"nav"`
 	Hub         pageLayout     `json:"hub"`
@@ -129,11 +133,12 @@ func (site siteSettings) brandHub(page string) string {
 	if site.Hub.Columns > 0 {
 		layout += fmt.Sprintf("--hub-tracks:repeat(%d,minmax(0,1fr));", site.Hub.Columns)
 	}
-	return strings.NewReplacer("/*hub-layout*/", layout, "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
+	attrs := fmt.Sprintf(`<body data-compact="%t" data-day="%s" data-night="%s" data-blur="%d" data-opacity="%d">`, site.Look.MinimalHub, site.DayKey(), site.NightKey(), site.Look.Blur, site.Look.Opacity)
+	return strings.NewReplacer("<body>", attrs, "/*hub-layout*/", layout, "<!--brand-title-->", html.EscapeString(site.HubTitle), `data-site-image hidden`, logo, "data-default-mark", fallback).Replace(page)
 }
 
 func (s siteSettings) summary() map[string]any {
-	return map[string]any{"widgets": s.Widgets, "nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
+	return map[string]any{"look": s.Look, "dayKey": s.DayKey(), "nightKey": s.NightKey(), "widgets": s.Widgets, "nav": s.Nav, "hub": s.Hub, "title": s.Title, "hubTitle": s.HubTitle, "subtitle": s.Subtitle, "keywords": s.Keywords, "description": s.Description, "footer": s.Footer, "hasLogo": len(s.Logo) > 0}
 }
 func logoVersion(data []byte) string {
 	digest := sha256.Sum256(data)
@@ -201,7 +206,7 @@ func (s siteSettings) validText() bool {
 	valid := func(v string, n int) bool {
 		return utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
 	}
-	return s.Widgets.valid() && !(s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256))
+	return s.Look.valid() && validBackground(s.Day) && validBackground(s.Night) && validSubscriptions(s.Costs) && s.Widgets.valid() && !(s.Title == "" || s.HubTitle == "" || !valid(s.Title, 60) || !valid(s.HubTitle, 60) || !valid(s.Subtitle, 96) || !valid(s.Keywords, 256) || !valid(s.Description, 512) || !valid(s.Footer, 256))
 }
 func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -211,15 +216,19 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	case "POST":
 		var in struct {
 			siteSettings
+			Look       *siteLook       `json:"look"`
 			Widgets    *widgetSettings `json:"widgets"`
 			LogoURL    string          `json:"logoURL"`
 			RemoveLogo bool            `json:"removeLogo"`
 		}
-		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 300<<10), &in) {
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 1536<<10), &in) {
 			http.Error(w, "设置格式无效", 400)
 			return
 		}
 		s := in.siteSettings
+		if in.Look != nil {
+			s.Look = *in.Look
+		}
 		if in.Widgets != nil {
 			s.Widgets = *in.Widgets
 		}
@@ -248,6 +257,16 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		a.bookMu.Lock()
 		defer a.bookMu.Unlock()
 		prev := a.site()
+		s.Costs = prev.Costs
+		if in.Look == nil {
+			s.Look = prev.Look
+		}
+		if s.Day == nil {
+			s.Day = prev.Day
+		}
+		if s.Night == nil {
+			s.Night = prev.Night
+		}
 		if in.Widgets == nil {
 			s.Widgets = prev.Widgets
 		}

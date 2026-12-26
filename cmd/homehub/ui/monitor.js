@@ -26,7 +26,15 @@ function paintStatus(){
   node.dataset.state=state;
   node.textContent=category==='online'&&ms?ms:label;
   node.title=['测试连接',code?'主机探测 HTTP '+code:label,probe?.error&&probeFailure(probe),ms,x?.checked_at&&new Date(x.checked_at).toLocaleTimeString()].filter(Boolean).join(' · ');
-  node.setAttribute('aria-description',node.title)
+  node.setAttribute('aria-description',node.title);
+  const primary=node.closest('article').querySelector('.card-target');
+  if(primary&&!nativePanel){
+   if(!primary.dataset.actionTitle)primary.dataset.actionTitle=primary.title;
+   if(!siteInfo.look?.minimalHub){primary.title=primary.dataset.actionTitle;continue}
+   const svc=services.find(s=>s.id===node.dataset.statusId);
+   primary.title=[svc?.name,siteInfo.widgets?.hideAddress?'':svc?.url,label,ms].filter(Boolean).join(' · ');
+   primary.querySelector('.tile-name')?.removeAttribute('title')
+  }
  }
  for(const b of $('statusFilters').children){
   const key=b.dataset.filter,n=counts[key];

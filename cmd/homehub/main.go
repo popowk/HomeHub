@@ -42,12 +42,14 @@ type Service struct {
  Group string `json:"group,omitempty"`
  TopNav string `json:"top_nav,omitempty"`
  DisablePrefill bool `json:"disable_prefill,omitempty"`
+ PreferLAN bool `json:"prefer_lan,omitempty"`
  TLSPin string `json:"tls_pin,omitempty"`
  TLSPinTarget string `json:"tls_pin_target,omitempty"`
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
  forecast forecastCache
+ feeds widgetFeeds
  scheduleMu sync.Mutex
  checks bookmarkChecks
  catalogCache catalogCache
@@ -322,6 +324,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
  reason:=a.cookieFailure(r)
  if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,r,reason=="");return}
+ if r.URL.Path=="/site-wallpaper"{a.wallpaper(w,r);return}
  if r.URL.Path=="/site-logo"{a.siteLogo(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/site-icon/"){a.serveBookmarkIcon(w,r,reason=="");return}
  if reason!=""{
@@ -347,6 +350,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/quick-sites":a.quickSites(w,r)
  case "/api/layout":a.layoutAPI(w,r)
+ case "/api/subscriptions":a.subscriptions(w,r)
+ case "/api/trends":a.trends(w,r)
+ case "/api/network":a.networkInfo(w,r)
  case "/api/weather":a.weather(w,r)
  case "/api/weather/cities":a.citySearch(w,r)
  case "/api/site-settings":a.siteSettingsAPI(w,r)

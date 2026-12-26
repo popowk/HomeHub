@@ -3,7 +3,7 @@ function select(id){
  const s=services.find(x=>x.id===id);
  if(nativePanel){nativePanel.select(s);if(s)return}
  if(s){
-  if(localAssistant(s)){location.assign(s.url);return}
+  if(localAssistant(s)||preferDirect(s)){location.assign(s.url);return}
   if(canSetupLAN(s)){openLANSetup(s);return}
   const block=adaptiveLaunchBlock(s);
   if(block){showConnection(block+(directAvailable(s)?' 可在设备卡片点「新标签页直连」。':''));return}
@@ -28,7 +28,7 @@ function select(id){
  if(dedicated){secondary='';discardExcept(id)}
  ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
- $('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
+ deviceTabs.changed();$('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
  $('external').hidden=!s;if(s)$('external').href=address(s);
  $('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
  fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
@@ -64,7 +64,7 @@ function watchIcons(list,root=null){
  for(const symbol of symbols)observer.observe(symbol)
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
-function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
+function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;b.dataset.launch=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
 // A label, group or order change must not reset an unrelated live device.
 function frameBinding(s){
  return JSON.stringify([s.id,s.url,s.mode,s.route,s.tls_pin,s.tls_pin_target,s.ikuai_tls_target,actualRoute(s),
@@ -106,8 +106,8 @@ function render(keepNative,links,previous=new Map()){
    if(setup){
     open.classList.add('setup-proxy');open.textContent=lanSetupButtonLabel();actions.append(open)
    }
-   if(localAssistant(s)){
-    open.textContent='本页直连';open.title='使用 Home Assistant 原生登录和 WebSocket，返回可回到书签页';actions.append(open)
+   if(localAssistant(s)||preferDirect(s)){
+    open.textContent='本页直连';open.title='内网直连 · '+s.name;actions.append(open)
    }else if(route==='direct'){
     if(!setup)external.classList.add('open-device');external.textContent='新标签页直连';directLink(external,s);actions.append(external)
    }else if(!setup)actions.append(open);
@@ -132,7 +132,7 @@ function render(keepNative,links,previous=new Map()){
     primary.setAttribute('aria-label',primary.textContent);
     primary.title=primary.title||primary.textContent+' · '+s.name;
     primary.setAttribute('aria-description',s.name);
-    primary.classList.add('card-target');
+    primary.classList.add('card-target');if(primary===open)primary.dataset.launch=s.id;
     name.replaceWith(primary);primary.replaceChildren(name);
     if(!nativePanel&&external!==primary&&external.parentNode===actions)head.append(external)
    }

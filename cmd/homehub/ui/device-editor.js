@@ -50,7 +50,7 @@ function planServiceAppend(input,current,homeOrigin){
 
 function serviceEditorFields(s,original=s){
  const field=k=>{const v=s[k]||'';return original&&s[k]===original[k]?v:v.trim()};
- return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{}),...(s.disable_prefill?{disable_prefill:true}:{})};
+ return {id:field('id'),name:field('name'),url:field('url'),mode:s.mode,group:field('group'),...(navMode(s)&&s.top_nav?{top_nav:s.top_nav}:{}),...(s.disable_prefill?{disable_prefill:true}:{}),...(navMode(s)&&s.prefer_lan?{prefer_lan:true}:{})};
 }
 function previewBatch(){
  const status=$('batchServiceStatus'),button=$('appendServices');
@@ -118,7 +118,14 @@ function editRows(expand=null){
    field.value=key==='mode'?editorMode(s.mode):s[key]||'';
    field.oninput=()=>{s[key]=field.value;refresh()};label.append(field);grid.append(label)
   }
-  addTopNavSetting(grid,s);addPinControl(card,grid,s);addAccount(body,s);
+  addTopNavSetting(grid,s);addPinControl(card,grid,s);
+  const policy=adminNode('label','','wide auto-fill lan-choice'),prefer=document.createElement('input');
+  prefer.type='checkbox';prefer.checked=!!s.prefer_lan;
+  prefer.onchange=()=>{s.prefer_lan=prefer.checked};
+  policy.append(prefer,'内网优先直连',adminNode('small','外网、预填登录或专用证书仍用代理'));
+  policy.hidden=!navMode(s);
+  grid.querySelector('[data-field=mode]').addEventListener('input',()=>{policy.hidden=!navMode(s)});
+  body.append(policy);addAccount(body,s);
   const actions=adminNode('div','','diagactions');
   const up=adminAction('↑ 上移',()=>move(i,i-1)),down=adminAction('↓ 下移',()=>move(i,i+1));
   up.disabled=i===0;down.disabled=i===draft.length-1;

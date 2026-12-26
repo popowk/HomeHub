@@ -93,6 +93,10 @@ func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool
 		slot = &a.pages.isolated
 	}
 	raw := a.siteBytes()
+	// A browser-side public IP lookup is explicit and unavailable to isolated workspaces.
+	if !isolated && bytes.Contains(raw, []byte(`"network":true`)) {
+		w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; connect-src 'self' https://ipinfo.io/json")
+	}
 	slot.serve(w, r, raw, "", func() ([]byte, error) {
 		site := parseSite(raw)
 		if isolated {

@@ -8,6 +8,8 @@ const widgetForm=(()=>{
  }
  function show(){
   const v=siteInfo.widgets||{};
+  for(const name of ['Trends','Network','Costs'])$('show'+name).checked=!!v[name.toLowerCase()];
+  lookForm.reset();
   $('showCalendar').checked=!!v.calendar;weather.checked=!!v.weather;$('hideAddress').checked=!!v.hideAddress;
   $('weatherSettings').hidden=!weather.checked;
   query.value=v.city||'';ticket++;msg.textContent='';
@@ -31,6 +33,7 @@ const widgetForm=(()=>{
   const selected=results[list.selectedIndex];
   if(weather.checked&&!selected){msg.textContent='请先查找并选择城市';query.focus();return null}
   const data={...siteInfo.widgets,calendar:$('showCalendar').checked,hideAddress:$('hideAddress').checked,weather:weather.checked};
+  for(const name of ['Trends','Network','Costs'])data[name.toLowerCase()]=$('show'+name).checked;
   if(selected)Object.assign(data,{city:selected.name,lat:selected.latitude,lon:selected.longitude});
   return data
  }

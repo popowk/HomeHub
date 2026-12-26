@@ -31,17 +31,24 @@ function proxyBlock(s){
 function localAssistant(s){
  return !s?.route&&lanEntry&&s?.mode==='auto'&&[s.name,s.id].some(v=>/^home[ _-]?assistant$/i.test(v?.trim()))&&directAvailable(s)&&!sharedHost(s)
 }
+// This preference changes only the browser's choice on a verified private entry.
+// No LAN discovery, forwarded-header trust, credential transfer or server grant.
+function preferDirect(s){
+ return s?.prefer_lan===true&&lanEntry&&['adapt','auto'].includes(s.mode)&&directAvailable(s)&&
+  !sharedHost(s)&&(!s.prefill||s.disable_prefill)&&!s.tls_pin&&!s.ikuai_tls_target
+}
 function canSetupLAN(s){
- if(lanManaged||localAssistant(s))return false;
+ if(lanManaged||localAssistant(s)||preferDirect(s))return false;
  return navMode(s)&&!sharedProxyDisabled&&['secure_cookie_disabled','lan_http_unavailable'].includes(adaptiveProxyStatus)&&location.protocol==='http:'&&(localIPv4(location.hostname)||(location.hostname==='127.0.0.1'&&loopbackLANSetup));
 }
 function lanSetupButtonLabel(){
  return adaptiveProxyStatus==='lan_http_unavailable'||location.hostname==='127.0.0.1'?'检查页内代理':'启用页内代理';
 }
 function actualRoute(s){
- if(s.mode==='direct'||localAssistant(s))return directAvailable(s)?'direct':'blocked';
+ if(s.mode==='direct'||localAssistant(s)||preferDirect(s))return directAvailable(s)?'direct':'blocked';
  // Prefer the in-tab proxy; direct access remains an explicitly labeled fallback.
  if(!proxyBlock(s))return 'proxy';
+ if(s.prefer_lan)return 'blocked';
  return directAvailable(s)?'direct':'blocked';
 }
 function address(s){
