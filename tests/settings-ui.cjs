@@ -368,7 +368,7 @@ async function checkSettings(browser){
       return .2126*r+.7152*g+.0722*b+.05
      };
      const bg=luminance(style.backgroundColor);
-     const ratios=[card,card.querySelector('small'),card.querySelector('svg')].map(node=>{
+     const ratios=[card,card.querySelector('.scene-caption'),card.querySelector('svg')].map(node=>{
       const fg=luminance(getComputedStyle(node).color);return Math.max(bg,fg)/Math.min(bg,fg)
      });
      return {background:style.backgroundColor,contrast:Math.min(...ratios),dark:bg<.3,

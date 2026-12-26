@@ -62,5 +62,5 @@ body:has(dialog[open])>.weather-sky i{animation-play-state:paused}
 .scene-card{width:min(100%,234px);display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;box-shadow:var(--card-shadow)}
 .scene-card svg{width:32px;height:32px;padding:6px;border-radius:9px;color:var(--accent);background:var(--soft);stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;fill:none;stroke-width:1.7}
 .scene-card b{font-weight:580}
-.scene-card small{margin-left:auto;color:var(--muted);font-size:12px}
+.scene-caption{margin-left:auto;color:var(--muted);font-size:12px}
 #weatherSettings .widget-credit a{color:inherit}
