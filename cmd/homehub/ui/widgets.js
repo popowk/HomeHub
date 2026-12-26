@@ -2,7 +2,11 @@
 const widgets=(()=>{
  const strip=$('dayStrip'),calendar=$('calendarToggle'),month=$('monthPanel');
  let config={},cursor,next=0,sequence=0,loading=false,timer;
- let dayKey=0;
+ let dayKey=0,scene='';
+ function syncSky(){
+  paintSky(document.body,config.weather&&config.weatherScene?scene:'');
+  if(!document.hidden&&typeof widgetForm!=='undefined')widgetForm.preview()
+ }
  const dayFormat=new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'short'});
  function monthNotes(year,m,now){
   const notes=$('monthNotes'),jump=$('nextHoliday');
@@ -115,13 +119,14 @@ const widgets=(()=>{
    $('weatherTemp').textContent=Math.round(c.temperature_2m)+'°';
    $('weatherDescription').textContent=condition(c.weather_code)+(v.stale?' · 缓存':'');
    $('weatherHumidity').textContent='湿度 '+c.relative_humidity_2m+'%';
-   $('weatherTile').title='更新于 '+new Date(v.updated).toLocaleTimeString()+' · Open-Meteo';
+   $('weatherTile').title='更新于 '+new Date(v.updated).toLocaleTimeString();
+   scene=weatherScene(c);syncSky();
    $('weatherTile').dataset.sky=c.weather_code===0?(c.is_day?'sun':'moon'):'cloud';
    next=Date.now()+(v.stale?120000:900000)
   }catch{
    if(sequence!==token)return;
    $('weatherTemp').textContent='—';$('weatherDescription').textContent='暂不可用';$('weatherHumidity').textContent='';
-   $('weatherTile').title='天气暂不可用 · Open-Meteo';
+   $('weatherTile').title='天气暂不可用';scene='';syncSky();
    next=Date.now()+120000
   }finally{if(sequence===token)loading=false}
  }
@@ -150,9 +155,9 @@ const widgets=(()=>{
    sequence++;loading=false;next=0;
    $('weatherCity').textContent=value.city||'';$('weatherTemp').textContent='—';
    $('weatherDescription').textContent=$('weatherHumidity').textContent='';
-   $('weatherTile').title='Open-Meteo';$('weatherTile').dataset.sky='cloud'
+   $('weatherTile').removeAttribute('title');$('weatherTile').dataset.sky='cloud';scene=''
   }
-  refresh()
+  syncSky();refresh()
  }
- return {apply,refresh}
+ return {apply,refresh,sky:()=>scene}
 })();

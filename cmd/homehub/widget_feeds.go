@@ -16,9 +16,9 @@ import (
 
 // Fixed sources only. No caller URLs, cookies, forwarded IPs or search terms.
 type feedCache[T any] struct {
-	mu sync.Mutex
+	mu            sync.Mutex
 	next, updated time.Time
-	value T
+	value         T
 }
 
 func (c *feedCache[T]) read(now time.Time, ttl, stale time.Duration, get func() (T, bool)) (T, time.Time, bool) {
@@ -38,8 +38,8 @@ func (c *feedCache[T]) read(now time.Time, ttl, stale time.Duration, get func() 
 }
 
 type widgetFeeds struct {
-	ranks feedCache[[]trendGroup]
-	host feedCache[networkExit]
+	ranks trendCache
+	host  feedCache[networkExit]
 }
 
 type trendItem struct {
@@ -47,8 +47,12 @@ type trendItem struct {
 	URL   string `json:"url"`
 }
 type trendGroup struct {
-	Source string      `json:"source"`
-	Items  []trendItem `json:"items"`
+	Source  string      `json:"source"`
+	Items   []trendItem `json:"items"`
+	Updated *time.Time  `json:"updated,omitempty"`
+	Pending bool        `json:"pending,omitempty"`
+	Stale   bool        `json:"stale,omitempty"`
+	Retry   int         `json:"retry,omitempty"`
 }
 type networkExit struct {
 	IP      string `json:"ip"`
@@ -62,7 +66,7 @@ type networkExit struct {
 }
 
 var widgetHTTP = &http.Client{
-	Timeout: 4 * time.Second,
+	Timeout:       3 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
@@ -72,6 +76,8 @@ func feedJSON(ctx context.Context, endpoint string, out any) error {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "HomeHub (+https://github.com/popowk/HomeHub)")
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
 	res, err := widgetHTTP.Do(req)
 	if err != nil {
 		return err
@@ -123,7 +129,7 @@ type trendSource struct {
 	id, endpoint, domain string
 }
 
-var trendSources = []trendSource{
+var trendSources = [...]trendSource{
 	{"douyin", "https://www.douyin.com/aweme/v1/web/hot/search/list/", "douyin.com"},
 	{"weibo", "https://weibo.com/ajax/side/hotSearch", "weibo.com"},
 	{"zhihu", "https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=30", "zhihu.com"},
@@ -179,11 +185,19 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 		}
 	case "zhihu":
 		var r struct {
-			Data []struct{ Target struct{ Title, URL string } }
+			Data []struct {
+				Target struct {
+					Title, URL string
+					ID         json.Number
+				}
+			}
 		}
 		if get(ctx, s.endpoint, &r) == nil {
 			for _, v := range r.Data {
 				link := strings.Replace(v.Target.URL, "api.zhihu.com/questions/", "www.zhihu.com/question/", 1)
+				if link == "" && v.Target.ID != "" {
+					link = "https://www.zhihu.com/question/" + url.PathEscape(v.Target.ID.String())
+				}
 				items = append(items, trendItem{v.Target.Title, link})
 			}
 		}
@@ -202,30 +216,120 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 	if rows := s.clean(items); len(rows) != 0 {
 		return rows
 	}
+	if s.id == "bilibili" {
+		var hot struct{ List []struct{ Keyword string } }
+		if get(ctx, "https://s.search.bilibili.com/main/hotword", &hot) == nil {
+			for _, v := range hot.List {
+				items = append(items, trendItem{v.Keyword, "https://search.bilibili.com/all?keyword="+url.QueryEscape(v.Keyword)})
+			}
+			if rows := s.clean(items); len(rows) != 0 {
+				return rows
+			}
+		}
+	}
 	var alternate struct{ Data []trendItem }
+	// DailyHot and NewsNow use different result envelopes. Accept only links to
+	// the expected platform, including when the aggregator returns a redirect link.
 	if get(ctx, "https://api-hot.imsyy.top/"+s.id, &alternate) == nil {
-		return s.clean(alternate.Data)
+		if rows := s.clean(alternate.Data); len(rows) > 0 {
+			return rows
+		}
+	}
+	name := s.id
+	if name == "bilibili" {
+		name = "bilibili-hot-search"
+	}
+	var news struct{ Items []trendItem }
+	if get(ctx, "https://newsnow.busiyi.world/api/s?id="+name, &news) == nil {
+		return s.clean(news.Items)
 	}
 	return nil
 }
 
-func loadTrends() ([]trendGroup, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
-	defer cancel()
-	list := make([]trendGroup, len(trendSources))
-	var wg sync.WaitGroup
+// A slow or unavailable website must not invalidate the other three lists.
+// A shared in-flight request per platform also bounds simultaneous tab opens.
+type trendSlot struct {
+	items         []trendItem
+	updated, next time.Time
+	done          chan struct{}
+}
+
+type trendCache struct {
+	mu    sync.Mutex
+	slots [len(trendSources)]trendSlot
+}
+
+const trendTTL = 10 * time.Minute
+const trendMaxAge = 6 * time.Hour
+
+func (c *trendCache) start(now time.Time, source string, load func(trendSource) []trendItem) []chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var pending []chan struct{}
 	for i, src := range trendSources {
-		wg.Go(func() {
-			list[i] = trendGroup{src.id, src.read(ctx, feedJSON)}
-		})
-	}
-	wg.Wait()
-	for _, g := range list {
-		if len(g.Items) > 0 {
-			return list, true
+		slot := &c.slots[i]
+		if source != "" && source != src.id {
+			continue
+		}
+		if slot.done == nil && !now.Before(slot.next) {
+			slot.done = make(chan struct{})
+			go func() {
+				items := load(src)
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				finished := time.Now()
+				if len(items) > 0 {
+					slot.items, slot.updated = items, finished
+					slot.next = finished.Add(trendTTL)
+				} else {
+					slot.next = finished.Add(12 * time.Second)
+				}
+				close(slot.done)
+				slot.done = nil
+			}()
+		}
+		if slot.done != nil {
+			pending = append(pending, slot.done)
 		}
 	}
-	return nil, false
+	return pending
+}
+
+type trendResult struct {
+	Groups  []trendGroup `json:"groups"`
+	Updated *time.Time   `json:"updated,omitempty"`
+	Stale   bool         `json:"stale"`
+	Pending bool         `json:"pending"`
+}
+
+func (c *trendCache) snapshot(now time.Time) trendResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := trendResult{}
+	for i, src := range trendSources {
+		s := c.slots[i]
+		g := trendGroup{Source: src.id, Pending: s.done != nil}
+		if !s.updated.IsZero() && now.Sub(s.updated) < trendMaxAge {
+			g.Items, g.Updated = s.items, &s.updated
+			g.Stale = now.Sub(s.updated) >= trendTTL
+			if out.Updated == nil || s.updated.After(*out.Updated) {
+				out.Updated = g.Updated
+			}
+		}
+		if !g.Pending && (g.Stale || len(g.Items) == 0) && now.Before(s.next) {
+			g.Retry = 1 + int(s.next.Sub(now)/time.Second)
+		}
+		out.Pending = out.Pending || g.Pending
+		out.Stale = out.Stale || g.Stale
+		out.Groups = append(out.Groups, g)
+	}
+	return out
+}
+
+func loadTrendSource(src trendSource) []trendItem {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return src.read(ctx, feedJSON)
 }
 
 func (a *App) trends(w http.ResponseWriter, r *http.Request) {
@@ -234,14 +338,45 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.site().Widgets.Trends {
-		w.WriteHeader(404)
+		http.NotFound(w, r)
 		return
 	}
-	groups, when, stale := a.feeds.ranks.read(time.Now(), 10*time.Minute, 6*time.Hour, loadTrends)
-	if when.IsZero() {
-		w.WriteHeader(503)
-		return
+	query := r.URL.Query()
+	source := query.Get("source")
+	if source != "" {
+		found := false
+		for _, src := range trendSources {
+			found = found || source == src.id
+		}
+		if !found {
+			http.Error(w, "未知平台", 400)
+			return
+		}
+	}
+	// Return the available lists quickly. The open shelf can make one bounded
+	// follow-up request while the remaining providers finish in the background.
+	cache := &a.feeds.ranks
+	pending := cache.start(time.Now(), source, loadTrendSource)
+	budget := 850 * time.Millisecond
+	if query.Get("wait") == "1" {
+		budget = 11 * time.Second
+	} else if cache.snapshot(time.Now()).Updated != nil {
+		budget = 0
+	}
+	if len(pending) != 0 && budget != 0 {
+		timer := time.NewTimer(budget)
+		defer timer.Stop()
+	wait:
+		for _, done := range pending {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-timer.C:
+				break wait
+			case <-done:
+			}
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"groups": groups, "updated": when, "stale": stale})
+	json.NewEncoder(w).Encode(cache.snapshot(time.Now()))
 }

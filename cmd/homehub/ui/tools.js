@@ -22,7 +22,7 @@ const toolsPanel=(()=>{
  let networkOnLoad,current='',serial=0,feed=[],platform='',rows=[],revision='',editing=-1,saving=false;
  const labels={douyin:'抖音',weibo:'微博',zhihu:'知乎',bilibili:'B站'};
  function close(){
-  current='';serial++;pane.hidden=true;
+  current='';serial++;clearTimeout(retryTimer);pane.hidden=true;$('costAdd').hidden=true;
   for(const key in tabs)$(key+'Toggle').setAttribute('aria-expanded','false')
  }
  function configure(settings){
@@ -37,78 +37,151 @@ const toolsPanel=(()=>{
   if(!settings.network)$('exitGrid').replaceChildren();
   return !!count
  }
+ const ranks=$('trendResults'),filterBox=$('trendFilter'),retry=$('trendRetry'),official=$('trendOfficial');
+ const origins={douyin:'https://www.douyin.com/hot',weibo:'https://s.weibo.com/top/summary',zhihu:'https://www.zhihu.com/hot',bilibili:'https://www.bilibili.com/v/popular/all'};
+ let feedInfo={},busy=false,feedError='',retryTimer;
+ function showRetry(){
+  clearTimeout(retryTimer);
+  if(retry.hidden||current!=='trends')return;
+  const deadlines=feed.filter(g=>(!platform||g.source===platform)&&(!g.items?.length||g.stale)).map(g=>g.retryAt||0);
+  const wait=deadlines.length?Math.ceil((Math.min(...deadlines)-Date.now())/1000):0;
+  retry.disabled=wait>0;
+  retry.textContent=wait>0?wait+' 秒后可重试':platform?'重试':'重试未加载项';
+  if(wait>0)retryTimer=setTimeout(showRetry,1000)
+ }
  function renderTrends(){
-  const results=$('trendResults');results.replaceChildren();
-  const filter=$('trendFilter').value.toLowerCase().trim().split(/[\s,，]+/).filter(Boolean);
+  const before=ranks.scrollTop;ranks.replaceChildren();
+  const filter=filterBox.value.toLowerCase().trim().split(/[\s,，]+/).filter(Boolean);
   for(const b of $('trendTabs').children)b.setAttribute('aria-pressed',String(b.dataset.source===platform));
-  const selected=feed.filter(group=>!platform||platform===group.source);
-  // Interleave by rank so a single source never fills the first page.
+  const selected=feed.filter(g=>!platform||platform===g.source);
+  const loaded=selected.filter(g=>g.items?.length);
   const seen=new Set();
-  for(let i=0;i<30;i++)for(const g of selected){
-   const item=g.items?.[i];if(!item||seen.has(item.title)||filter.some(k=>!item.title.toLowerCase().includes(k)))continue;
+  for(let i=0;i<30;i++)for(const g of loaded){
+   const item=g.items[i];
+   if(!item||seen.has(item.title)||filter.some(k=>!item.title.toLowerCase().includes(k)))continue;
    seen.add(item.title);
    const a=adminNode('a','','headline');
-   a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';
+   a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';a.title=item.title;
    a.append(adminNode('small',String(i+1)),adminNode('span',item.title),adminNode('small',labels[g.source]));
-   results.append(a)
+   ranks.append(a)
   }
-  msg.textContent=seen.size?'':'没有匹配的热点'
- }
- $('trendFilter').oninput=renderTrends;
- async function trends(ticket){
-  $('trendResults').replaceChildren();$('trendTabs').replaceChildren();$('trendFilter').value='';
-  const data=await fetchJSON('/api/trends');
-  if(ticket!==serial)return;
-  feed=data.groups;platform='';
-  const missing=feed.filter(g=>!g.items?.length).map(g=>labels[g.source]);
-  info.textContent=(data.stale?'缓存 · ':'')+new Date(data.updated).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+(missing.length?' · '+missing.join('、')+'暂不可用':'');
-  for(const source of ['',...feed.filter(g=>g.items?.length).map(g=>g.source)]){
-   const tab=adminAction(labels[source]||'综合',()=>{platform=source;renderTrends()});
-   tab.dataset.source=source;$('trendTabs').append(tab)
+  ranks.scrollTop=before;
+  const stale=selected.some(g=>g.stale),missing=selected.filter(g=>!g.items?.length&&!g.pending);
+  const time=platform?selected[0]?.updated:feedInfo.updated;
+  const stamp=time?new Date(time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
+  info.textContent=[stamp,stale?'缓存':'',busy?'更新中':missing.length&&loaded.length?missing.map(g=>labels[g.source]).join('、')+'暂不可用':''].filter(Boolean).join(' · ');
+  retry.hidden=busy||!(feedError||stale||missing.length||!loaded.length);
+  showRetry();
+  msg.textContent=feedError||(!loaded.length?(busy?'正在获取热榜…':'暂未获取到榜单，稍后可重试。'):seen.size?'':'没有匹配的热点');
+  official.replaceChildren();
+  if(!busy&&!loaded.length){
+   for(const source of platform?[platform]:Object.keys(labels)){
+    const link=adminNode('a',labels[source]+' ↗');link.href=origins[source];link.rel='noopener noreferrer';link.target='_blank';
+    official.append(link)
+   }
   }
-  renderTrends()
  }
- function money(cents,currency){
-  return currency+' '+(cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+ filterBox.oninput=()=>{ranks.scrollTop=0;renderTrends()};
+ function buildTabs(){
+  const root=$('trendTabs');root.replaceChildren();
+  for(const source of ['',...Object.keys(labels)]){
+   const tab=adminAction(labels[source]||'综合',()=>{platform=source;ranks.scrollTop=0;renderTrends()});
+   tab.dataset.source=source;root.append(tab)
+  }
  }
+ async function trends(ticket,source){
+  const initial=source===undefined;
+  if(initial){
+   feed=[];feedInfo={};platform='';filterBox.value='';ranks.scrollTop=0;buildTabs()
+  }
+  const url='/api/trends'+(source?'?source='+encodeURIComponent(source):'');
+  busy=true;feedError='';renderTrends();
+  try{
+   for(let pass=0;pass<2;pass++){
+    const data=await fetchJSON(url+(pass?(source?'&':'?')+'wait=1':''));
+    if(ticket!==serial)return;
+    if(!Array.isArray(data.groups))throw Error();
+    feedInfo=data;
+    feed=Object.keys(labels).map(key=>data.groups.find(g=>g?.source===key)||{source:key,items:[]});
+    for(const g of feed)if(g.retry)g.retryAt=Date.now()+g.retry*1000;
+    if(!data.pending)break;
+    renderTrends()
+   }
+  }catch(e){
+   if(ticket!==serial)return;
+   feedError=e.status===401?'登录已过期':e.status===404?'请刷新书签页后重试':e.status?'热榜请求失败（HTTP '+e.status+'）':'热榜连接失败，请稍后重试'
+  }finally{
+   if(ticket===serial){busy=false;renderTrends()}
+  }
+ }
+ retry.onclick=()=>{if(!busy&&current==='trends')trends(serial,platform)};
+ function amount(cents){
+  return (cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+ }
+ function dueLabel(date,today){
+  if(!date)return ['未设置续费日',''];
+  const days=(Date.parse(date)-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000;
+  const short=date.slice(5).replace('-','月')+'日';
+  return [date.slice(0,4)===String(today.getFullYear())?short:date,days===0?'今天续费':days===1?'明天续费':days<=7?days+' 天后续费':'']
+ }
+ const addCost=$('costAdd'),form=$('costForm'),list=$('costRows'),totals=$('costTotals'),del=$('costDelete');
  function showRows(){
-  const list=$('costRows'),totals=$('costTotals');
-  list.replaceChildren();totals.replaceChildren();
-  info.textContent=rows.length+' 项';
+  const today=new Date();
+  list.replaceChildren();totals.replaceChildren();totals.hidden=!rows.length;
+  info.textContent=rows.length?rows.length+' 项':'';
   for(const t of expenseSummary(rows)){
    const block=adminNode('div','','cost-total');
-   block.append(adminNode('small','月均'),adminNode('strong',money(t.month,t.currency)),adminNode('small','全年'),adminNode('b',money(t.year,t.currency)));
+   for(const [label,cents] of [['月均',t.month],['全年',t.year]]){
+    const cell=adminNode('div');
+    cell.append(adminNode('small',label+' · '+t.currency),adminNode('strong',amount(cents)));
+    block.append(cell)
+   }
    totals.append(block)
   }
-  if(!rows.length)list.append(adminNode('span','还没有订阅，添加一笔后会按币种分别汇总。'));
-  rows.map((r,i)=>({r,i,due:nextCycle(r.due,r.months)}))
-   .sort((a,b)=>(a.due||'~').localeCompare(b.due||'~')).forEach(({r,i,due})=>{
-    const row=adminNode('div','','cost-row'),name=adminNode('span','');
-    name.append(adminNode('b',r.name),adminNode('small',due?'下次 '+due:'未设续费日'));
-    const price=money(r.cents,r.currency)+' / '+({1:'月',3:'季',6:'半年',12:'年'})[r.months];
-    row.append(name,adminNode('span',price),adminAction('编辑',()=>edit(i)),adminAction('删除',()=>{
-     if(!saving&&confirm('删除订阅“'+r.name+'”？'))save(rows.filter((_,j)=>i!==j))
-    },'danger'));
-    list.append(row)
+  if(!rows.length)list.append(adminNode('span','暂时没有订阅','cost-empty'));
+  rows.map((r,i)=>({r,i,due:nextCycle(r.due,r.months,today)}))
+   .sort((a,b)=>a.due===b.due?0:!a.due?1:!b.due?-1:a.due.localeCompare(b.due))
+   .forEach(({r,i,due})=>{
+    const row=adminNode('div','','cost-row'),name=adminNode('div','','cost-name');
+    const icon=adminNode('span',Array.from(r.name.trim())[0]?.toUpperCase()||'·','cost-icon');
+    icon.setAttribute('aria-hidden','true');
+    const [date,soon]=dueLabel(due,today),detail=adminNode('small',due?'下次 '+date:date);
+    if(soon)detail.append(adminNode('em',soon));
+    name.append(adminNode('b',r.name),detail);
+    const price=adminNode('div','','cost-price');
+    price.append(adminNode('b',r.currency+' '+amount(r.cents)),adminNode('small',({1:'每月',3:'每季',6:'每半年',12:'每年'})[r.months]));
+    const modify=adminAction('编辑',()=>edit(i));modify.setAttribute('aria-label','编辑 '+r.name);
+    row.append(icon,name,price,modify);list.append(row)
    });
   cancelEdit()
  }
+ function confirmDelete(value){
+  $('costFields').hidden=value;$('costButtons').hidden=value;$('deleteCostLine').hidden=!value;
+  if(value){
+   $('deleteCostLabel').textContent='删除“'+rows[editing].name+'”？';
+   $('keepCost').focus()
+  }
+ }
  function cancelEdit(){
-  $('costForm').hidden=true;$('costForm').reset();editing=-1;
-  $('costAdd').hidden=rows.length>=128;$('costRows').inert=false
+  form.hidden=true;form.reset();editing=-1;confirmDelete(false);
+  list.hidden=false;addCost.hidden=rows.length>=128;msg.textContent=''
  }
  function edit(i){
   const r=rows[i];editing=i;
-  $('costForm').hidden=false;$('costAdd').hidden=true;$('costRows').inert=true;
+  form.hidden=false;addCost.hidden=list.hidden=true;msg.textContent='';
+  $('costEditTitle').textContent=r?'编辑订阅':'新增订阅';del.hidden=!r;
   $('costName').value=r?.name||'';$('costCurrency').value=r?.currency||'CNY';
   $('costPrice').value=r?(r.cents/100).toFixed(2):'';$('costMonths').value=String(r?.months||1);
   $('costDue').value=r?.due||'';$('costName').focus()
  }
+ del.onclick=()=>{if(editing>=0)confirmDelete(true)};
+ $('keepCost').onclick=()=>{confirmDelete(false);del.focus()};
+ $('removeCost').onclick=()=>{if(editing>=0)save(rows.filter((_,i)=>i!==editing))};
  async function costs(ticket){
-  $('costRows').replaceChildren();$('costTotals').replaceChildren();$('costAdd').hidden=$('costForm').hidden=true;
+  list.replaceChildren();totals.replaceChildren();form.hidden=true;
   const data=await fetchJSON('/api/subscriptions');
   if(ticket!==serial)return;
-  revision=data.revision;rows=data.items||[];msg.textContent='';showRows()
+  revision=data.revision;rows=data.items||[];showRows()
  }
  async function save(next){
   if(saving)return;
@@ -117,13 +190,14 @@ const toolsPanel=(()=>{
   try{
    const data=await fetchJSON('/api/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:next,revision})});
    if(ticket!==serial)return;
-   rows=data.items||[];revision=data.revision;msg.textContent='';showRows()
+   rows=data.items||[];revision=data.revision;showRows()
   }catch(e){if(ticket===serial)msg.textContent=e.status===409?'其他页面已修改，请收起后重新打开。':'保存失败，请检查金额和名称。'}
   finally{saving=false;$('costPane').inert=false}
  }
- $('costAdd').onclick=()=>edit(-1);$('costCancel').onclick=cancelEdit;
- $('costForm').onsubmit=e=>{
+ addCost.onclick=()=>edit(-1);$('costCancel').onclick=cancelEdit;
+ form.onsubmit=e=>{
   e.preventDefault();
+  if(!$('deleteCostLine').hidden)return;
   const name=$('costName').value.trim(),cents=Math.round($('costPrice').valueAsNumber*100);
   if(!name||!Number.isSafeInteger(cents)||cents<1){msg.textContent='请检查名称和金额';return}
   const next=rows.slice();

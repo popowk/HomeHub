@@ -1,17 +1,26 @@
-#toolTabs,#toolTabs button,#toolHead,.trend-actions,#trendTabs,.net-actions,.cost-row,.cost-total,#costForm>div{display:flex;align-items:center;gap:8px}
+#toolTabs,#toolTabs button,#toolHead,.trend-actions,#trendTabs,.net-actions,.trend-recovery,#trendOfficial,#costButtons,#deleteCostLine{display:flex;align-items:center;gap:8px}
 .day-line{flex-wrap:wrap;gap:4px 10px}
 #toolTabs{margin-left:auto;gap:3px;flex-wrap:wrap;max-width:100%}
 #toolTabs button,#toolClose,#trendTabs button,.cost-row button{border:none;background:none;color:var(--muted);font-size:13px;min-height:30px;padding:5px 9px;gap:5px}
 #toolTabs svg{width:15px;height:15px;color:inherit}
 #toolTabs button:is(:hover,[aria-expanded=true]),#trendTabs button:is(:hover,[aria-pressed=true]),#toolClose:hover,.cost-row button:hover{color:var(--accent);background:var(--soft)}
 #utilityShelf{background:var(--panel);border:1px solid var(--line);border-radius:11px;margin-top:7px;padding:10px 15px 14px;min-width:0;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
-#toolHead{margin-bottom:8px}#toolHead strong{flex:none;font-size:14px}
+#toolHead{margin-bottom:8px;gap:9px}#toolHead strong{flex:none;font-size:14px}
+#toolInfo{min-width:0;overflow-wrap:anywhere}
+#toolHead #costAdd{margin-left:auto;color:var(--accent);background:var(--soft);border:none;font-size:12px;font-weight:550;padding:6px 10px;min-height:30px}
+#toolHead #costAdd:not([hidden])+#toolClose{margin-left:0}
 #toolClose{margin-left:auto;font-size:18px}
 #toolMessage:not(:empty){margin:8px 0}
 #toolInfo,#toolMessage,#utilityShelf small,#costForm label,#costRows>span{color:var(--muted);font-size:12px}
 #utilityShelf :is(input,select){width:100%;min-width:0;max-width:100%;background:var(--bg);color:var(--ink);padding:7px 9px;border:1px solid var(--line);border-radius:7px;font:inherit}
 .trend-actions,.net-actions{flex-wrap:wrap;justify-content:space-between}
 #trendTabs{flex-wrap:wrap;gap:2px}
+.trend-recovery,#trendOfficial{flex-wrap:wrap}
+.trend-recovery{justify-content:space-between}
+#trendOfficial a,#trendRetry{font-size:12px;color:var(--accent);text-decoration:none;border-radius:7px;padding:6px 9px}
+#trendOfficial a{background:var(--soft)}
+#trendResults:empty{margin-top:0}
+#trendRetry:not([hidden]),#trendOfficial:not(:empty){margin-top:6px}
 #utilityShelf #trendFilter{max-width:240px}
 #trendResults,#costRows{max-height:min(38vh,340px);overflow:auto;overscroll-behavior:contain;margin-top:10px}
 #trendResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr));column-gap:24px}
@@ -19,21 +28,39 @@
 .headline small:last-child{text-align:right}
 .headline span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .headline:hover,.headline:nth-child(-n+3) small:first-child{color:var(--accent)}
-#exitGrid,#costTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
-.net-item,.cost-total{border-radius:8px;padding:11px 14px;background:var(--bg);overflow-wrap:anywhere}
+#exitGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.net-item{border-radius:8px;padding:11px 14px;background:var(--bg);overflow-wrap:anywhere}
 .net-item{display:grid;align-content:start;gap:4px}
-.net-item b,.cost-total strong{font-size:16px;font-weight:570;letter-spacing:-.02em}
+.net-item b{font-size:16px;font-weight:570;letter-spacing:-.02em}
 .net-actions{margin-top:10px}
-#costTotals{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.cost-total{gap:5px 9px;flex-wrap:wrap}
-.cost-total strong{margin-right:auto}
-.cost-row{padding-block:9px;border-bottom:1px solid var(--line)}
-.cost-row span:first-child{display:grid;gap:2px;overflow-wrap:anywhere;min-width:0;flex:1}
-.cost-row .danger:hover{color:var(--bad)}
-#costAdd{margin-top:12px;color:var(--accent)}
-#costForm{display:grid;grid-template-columns:1.5fr 1fr .75fr .8fr 1.2fr auto;gap:9px;align-items:end;margin-top:14px}
-#costForm label{display:grid;gap:5px;min-width:0}
-#costForm>div{justify-content:end}
+#costPane{min-width:0}
+#costTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:8px}
+.cost-total{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-radius:9px;background:var(--bg);padding:12px 2px}
+.cost-total>div{padding-inline:15px;min-width:0;display:grid;gap:3px;align-content:start}
+.cost-total>div+div{border-left:1px solid var(--line)}
+.cost-total strong{font-weight:610;letter-spacing:-.035em;font-size:clamp(16px,2.6cqw,22px);line-height:1.25;overflow-wrap:anywhere}
+.cost-total>div:first-child strong{color:var(--accent)}
+#costRows{margin-top:6px}
+.cost-empty{display:block;padding:20px;text-align:center}
+.cost-row{display:grid;align-items:center;grid-template-columns:34px minmax(0,1fr) minmax(108px,auto) auto;gap:12px;padding:11px 2px}
+.cost-row+.cost-row{border-top:1px solid var(--line)}
+.cost-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent);font-size:15px;font-weight:590}
+.cost-name,.cost-price{display:grid;gap:2px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.cost-row b{font-size:14px;font-weight:560}
+.cost-name small{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px}
+.cost-name em{font-style:normal;font-weight:510;color:var(--warn)}
+.cost-price{text-align:right}
+.cost-row button{font-size:12px}
+#costForm{display:grid;gap:12px;padding:12px 0 0}
+#costFields{display:grid;grid-template-columns:1.5fr 1fr .75fr .8fr 1.2fr;gap:10px;align-items:end}
+#costFields label{display:grid;gap:5px;min-width:0}
+#costFields :is(input,select){height:36px;font-size:14px;color:var(--ink)}
+#costButtons,#deleteCostLine{justify-content:flex-end}
+#deleteCostLine{flex-wrap:wrap}
+#deleteCostLabel{overflow-wrap:anywhere}
+#costDelete,#deleteCostLabel{margin-right:auto}
+#costForm .danger{color:var(--bad);background:none;border:none}
+#costForm #removeCost{background:color-mix(in srgb,var(--bad) 10%,var(--panel))}
 #costForm [data-primary]{background:var(--accent);color:var(--panel);border-color:transparent}
 #tabNotice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:12;width:max-content;max-width:90%;padding:9px 16px;background:var(--ink);color:var(--bg);box-shadow:0 4px 24px #0002;border-radius:9px;font-size:13px;pointer-events:none}
 .live-elsewhere .tile-name:after,.live-elsewhere .device-label:after,#deviceChoices .live-elsewhere span:after{content:' · 已打开';font-size:11px;color:var(--accent);font-weight:500}
@@ -53,7 +80,8 @@
 .service-fields .lan-choice{margin:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px}
 .lan-choice small{color:var(--muted);font-size:12px}
 @container(max-width:850px){
- #costForm{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #costFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #costFields label:first-child{grid-column:span 2}
  #toolTabs:not([hidden]){margin-inline:auto}
 }
 @container(max-width:620px){
@@ -61,12 +89,17 @@
  #toolTabs{width:100%;justify-content:space-evenly}
  #toolTabs button{font-size:12px;padding:6px}
  #utilityShelf #trendFilter{max-width:100%}
- #costForm{grid-template-columns:1fr 1fr}
- #costForm>div{flex-wrap:wrap}
- .cost-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0}
- .cost-row span:first-child{grid-column:1;grid-row:1}
- .cost-row span:nth-child(2){grid-row:2;grid-column:1/-1;font-size:12px}
- .cost-row button{grid-row:1}
+ #costFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #costFields label:first-child{grid-column:1/-1}
+ .cost-row{grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;gap:6px}
+ .cost-name b,.cost-price b{font-size:13px}
+ .cost-price{max-width:36cqw}
+ .cost-icon{display:none}
+ .cost-row button{padding-inline:5px;min-height:40px}
+ .cost-total>div{padding-inline:10px}
+ #toolHead{gap:6px}
+ #toolHead #costAdd{padding-inline:7px}
+ #costFields :is(input,select){font-size:16px;padding-inline:5px}
  #trendTabs{width:100%;justify-content:space-between}
  #trendTabs button{padding:6px;font-size:12px}
  #utilityShelf :is(input,select){font-size:16px}

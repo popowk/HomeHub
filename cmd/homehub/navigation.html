@@ -88,6 +88,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 @media(prefers-reduced-motion:reduce){.site{transition:none}}
 /* page-switch */
 /*ui/appearance.css*/
+{{if and .Signed .Site.Widgets.Weather .Site.Widgets.WeatherScene}}
+/*ui/sky.css*/
+{{end}}
 </style>
 </head>
 <body data-compact="{{.Site.Look.MinimalNav}}" data-day="{{.Site.DayKey}}" data-night="{{.Site.NightKey}}" data-blur="{{.Site.Look.Blur}}" data-opacity="{{.Site.Look.Opacity}}">
@@ -235,4 +238,9 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.isComposing&&document.activeElement===query)performSearch();
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-</script></body></html>
+</script>
+{{if and .Signed .Site.Widgets.Weather .Site.Widgets.WeatherScene}}<script>
+/*ui/sky.js*/
+/*ui/nav-weather.js*/
+</script>{{end}}
+</body></html>

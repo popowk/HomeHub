@@ -1,6 +1,12 @@
 const widgetForm=(()=>{
  const weather=$('showWeather'),query=$('cityQuery'),list=$('cityChoices'),msg=$('cityHint');
  let results=[],ticket=0;
+ const effect=$('weatherScene'),sample=$('sceneSample'),demo=$('sceneTest');
+ function preview(){
+  sample.hidden=!effect.checked||!weather.checked;
+  paintSky(sample,sample.hidden?'':demo.value||widgets.sky()||'sun')
+ }
+ effect.onchange=demo.onchange=preview;
  function options(rows){
   results=rows;list.replaceChildren();
   rows.forEach((v,i)=>list.add(new Option([...new Set([v.name,v.admin1,v.country].filter(Boolean))].join(' · '),String(i))));
@@ -12,10 +18,11 @@ const widgetForm=(()=>{
   lookForm.reset();
   $('showCalendar').checked=!!v.calendar;weather.checked=!!v.weather;$('hideAddress').checked=!!v.hideAddress;
   $('weatherSettings').hidden=!weather.checked;
+  effect.checked=!!v.weatherScene;demo.value='';preview();
   query.value=v.city||'';ticket++;msg.textContent='';
   options(v.city?[{name:v.city,latitude:v.lat,longitude:v.lon}]:[])
  }
- weather.onchange=()=>{$('weatherSettings').hidden=!weather.checked;if(weather.checked)query.focus()};
+ weather.onchange=()=>{$('weatherSettings').hidden=!weather.checked;preview();if(weather.checked)query.focus()};
  query.oninput=()=>{ticket++;options([]);msg.textContent=''};
  $('cityFind').onclick=async()=>{
   const name=query.value.trim();
@@ -32,10 +39,10 @@ const widgetForm=(()=>{
  function read(){
   const selected=results[list.selectedIndex];
   if(weather.checked&&!selected){msg.textContent='请先查找并选择城市';query.focus();return null}
-  const data={...siteInfo.widgets,calendar:$('showCalendar').checked,hideAddress:$('hideAddress').checked,weather:weather.checked};
+  const data={...siteInfo.widgets,calendar:$('showCalendar').checked,hideAddress:$('hideAddress').checked,weather:weather.checked,weatherScene:effect.checked};
   for(const name of ['Trends','Network','Costs'])data[name.toLowerCase()]=$('show'+name).checked;
   if(selected)Object.assign(data,{city:selected.name,lat:selected.latitude,lon:selected.longitude});
   return data
  }
- return {show,read}
+ return {show,read,preview}
 })();

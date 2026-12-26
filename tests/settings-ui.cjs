@@ -47,7 +47,11 @@ async function checkSettings(browser){
    return route.fulfill({json:runtime});
   }
   if(u.pathname==='/api/trends'){
-   trends++;return route.fulfill({json:{updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',items:[{title:'摄影',url:'https://s.weibo.com/weibo?q=test'}]}]}})
+   trends++;
+   if(trends===1)return route.fulfill({json:{pending:true,updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',pending:true,items:null}]}});
+   if(trends===2)assert.equal(u.searchParams.get('wait'),'1');
+   if(trends===3)assert.equal(u.searchParams.get('source'),'zhihu');
+   return route.fulfill({json:{updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',items:[{title:'摄影',url:'https://s.weibo.com/weibo?q=test'}]},{source:'zhihu',items:trends>2?[{title:'相机镜头',url:'https://www.zhihu.com/question/1'}]:null}]}})
   }
   if(u.pathname==='/api/subscriptions'){
    if(method==='POST')ledger=request.postDataJSON().items;
@@ -343,6 +347,11 @@ async function checkSettings(browser){
   await page.locator('#showCalendar').check();await page.locator('#hideAddress').check();
   for(const id of ['showTrends','showCosts','showNetwork','minimalNav','minimalHub'])await page.locator('#'+id).check();
   await page.locator('#showWeather').check();await page.locator('#cityQuery').fill('济南');
+  await page.locator('#weatherScene').check();
+  for(const effect of ['rain','snow','night','sun']){
+   await page.locator('#sceneTest').selectOption(effect);
+   assert.equal(await page.locator('#sceneSample').getAttribute('data-weather'),effect)
+  }
   await page.locator('#cityFind').click();await page.locator('#cityChoices').waitFor();
   await page.locator('#siteForm input[name=title]').fill('Bookmarks');
   await page.locator('#siteForm input[name=hubTitle]').fill('Devices');
@@ -351,18 +360,30 @@ async function checkSettings(browser){
   await page.locator('#closeSettings').click();
   await page.locator('#weatherTemp').filter({hasText:'9°'}).waitFor();
   assert.equal(trends,0,'no feed on first paint');
+  assert.equal(await page.locator('body').getAttribute('data-weather'),'sun');
+  assert.equal(await page.locator('#weatherTile').getAttribute('href'),null);
+  assert.equal((await page.locator('#weatherTile').textContent()).includes('Open-Meteo'),false);
+  const previousURL=page.url();await page.locator('#weatherTile').click();assert.equal(page.url(),previousURL);
   assert.equal(await page.locator('body').getAttribute('data-compact'),'true');
   await page.locator('#trendsToggle').click();
   await page.locator('.headline').nth(1).waitFor();
   await page.locator('#trendFilter').fill('相机');assert.equal(await page.locator('.headline').count(),1);
+  await page.locator('#trendTabs [data-source=zhihu]').click();
+  await page.locator('#trendRetry').click();
+  await page.locator('.headline').filter({hasText:'相机镜头'}).waitFor();
+  assert.equal(await page.locator('#trendFilter').inputValue(),'相机');
   await page.locator('#costsToggle').click();await page.locator('#costAdd').click();
+  assert.ok(await page.locator('#costForm').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'subscription form overflow');
   await page.locator('#costName').fill('订阅测试');await page.locator('#costPrice').fill('19.99');
   await page.locator('#costForm button[type=submit]').click();
   await page.locator('#costTotals').filter({hasText:'239.88'}).waitFor();
   await page.locator('.cost-row button').first().click();await page.locator('#costPrice').fill('20');
   await page.locator('#costForm button[type=submit]').click();
   await page.locator('#costTotals').filter({hasText:'240.00'}).waitFor();
-  page.once('dialog',d=>d.accept());await page.locator('.cost-row .danger').click();
+  assert.ok(await page.locator('#costPane').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'subscription overflow');
+  await page.locator('.cost-row button').first().click();await page.locator('#costDelete').click();
+  await page.locator('#keepCost').click();assert.equal(ledger.length,1);
+  await page.locator('#costDelete').click();await page.locator('#removeCost').click();
   await page.locator('.cost-row').waitFor({state:'detached'});assert.equal(ledger.length,0);
   assert.ok(await page.locator('#dayStrip').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'mobile widget overflow');
   await page.locator('#toolClose').click();
@@ -379,6 +400,7 @@ async function checkSettings(browser){
   await page.locator('#siteSave').click();await page.locator('#siteMessage').filter({hasText:'已保存'}).waitFor();
   assert.equal(await page.locator('#dayStrip').isVisible(),false);
   assert.equal(await page.locator('#hubBrand').getAttribute('href'),'/hub');
+  assert.equal(await page.locator('body > .weather-sky').count(),0);
   await showPass();await page.locator('#passwordForm').waitFor();
   assert.equal(entryReads,0,'opening Settings must not fetch external-entry configuration');
   assert.equal(await page.locator('#passwordOTP').isVisible(),true);
@@ -711,7 +733,7 @@ async function checkCalendar(browser){
   const u=new URL(route.request().url());
   assert.equal(u.origin,origin);
   if(u.pathname==='/hub')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-  if(u.pathname==='/api/config')return route.fulfill({json:{site:{widgets:{calendar:true,weather:true,city:'济南'}},services:[],device_status:[],device_metrics:{},direct_links:[]}});
+  if(u.pathname==='/api/config')return route.fulfill({json:{site:{widgets:{calendar:true,weather:true,weatherScene:true,city:'济南'}},services:[],device_status:[],device_metrics:{},direct_links:[]}});
   if(u.pathname==='/api/weather'){
    forecasts++;
    return route.fulfill({json:{city:'济南',updated:'2026-12-31T15:58:00Z',current:{temperature_2m:7,relative_humidity_2m:61,weather_code:0,is_day:0}}})
@@ -726,6 +748,9 @@ async function checkCalendar(browser){
   await page.clock.setFixedTime(new Date('2026-12-31T23:58:00+08:00'));
   await page.goto(origin+'/hub');
   await page.locator('#weatherTemp').filter({hasText:'7°'}).waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-weather'),'night');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.locator('body > .weather-sky i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
   const toggle=page.locator('#calendarToggle'),panel=page.locator('#monthPanel');
   await toggle.click();
   assert.match(await page.locator('#nextHoliday').textContent(),/元旦/);

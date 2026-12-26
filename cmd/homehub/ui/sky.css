@@ -1,0 +1,37 @@
+/* Keep the two translucent, compositor-animated layers behind cards and dialogs. */
+body[data-weather]{isolation:isolate}
+body[data-weather].pictured:before{z-index:-2}
+.weather-sky{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;contain:strict;--sky:#92bced;--edge:#dddfff;--alpha:.32;--light:#fff}
+@media(prefers-color-scheme:dark){.weather-sky{--sky:#335c91;--edge:#504678;--alpha:.35;--light:#d6eaff}}
+.weather-sky{background:linear-gradient(152deg,var(--sky),transparent 66%),radial-gradient(ellipse at 96% 15%,var(--edge),transparent 56%);opacity:var(--alpha)}
+.weather-sky i{position:absolute;inset:0}
+[data-weather=sun]>.weather-sky{--edge:#ffd586}
+[data-weather=sun]>.weather-sky i:first-child{background:radial-gradient(circle at 89% 20%,#fffdeb 0 3.3%,#fff8d4a3 3.5%,transparent 21%),linear-gradient(121deg,transparent 60%,#fff6 66%,transparent 73%)}
+[data-weather=cloud]>.weather-sky i:first-child,[data-weather=mist]>.weather-sky i:first-child,[data-weather=sun]>.weather-sky i:last-child{inset:0 -14%;background:radial-gradient(ellipse 18% 8% at 25% 25%,#fff9,transparent),radial-gradient(ellipse 26% 12% at 12% 28%,#fffa,transparent),radial-gradient(ellipse 30% 11% at 85% 65%,#fff9,transparent);animation:sky-drift 36s ease-in-out infinite alternate}
+[data-weather=mist]>.weather-sky{--sky:#a1b0bd;--edge:#afbec7}
+[data-weather=night]>.weather-sky{--sky:#253d85;--edge:#af93dd;--alpha:.49;background:linear-gradient(170deg,var(--sky),var(--edge) 170%)}
+@media(prefers-color-scheme:dark){[data-weather=night]>.weather-sky{--sky:#101c43;--edge:#553a82;--alpha:.85}}
+[data-weather=night]>.weather-sky i:first-child{background:radial-gradient(circle at 12% 24%,#fff 1.2px,transparent 1.6px) 0 0/187px 139px,radial-gradient(circle at 49% 66%,#fff 1px,transparent 1.7px) 0 0/113px 161px,radial-gradient(circle at 82% 41%,#fff 1px,transparent 1.8px) 0 0/231px 203px;animation:sky-glow 5s ease-in-out infinite alternate}
+[data-weather=night]>.weather-sky i:last-child{background:radial-gradient(circle at 88% 20%,#fffbe9 0 2.6%,#fff5 2.8%,transparent 10%),radial-gradient(ellipse at 12% 90%,#57bbd480,transparent 53%)}
+[data-weather=rain]>.weather-sky,[data-weather=storm]>.weather-sky,[data-weather=snow]>.weather-sky{--sky:#6788ac;--edge:#9dc8d8;--alpha:.48}
+[data-weather=storm]>.weather-sky{--sky:#424e7e;--edge:#8277b4}
+[data-weather=rain]>.weather-sky i,[data-weather=storm]>.weather-sky i{inset:-220px -12% 0;transform:skewX(-11deg);background:radial-gradient(ellipse 1px 10px at 12% 20%,#7297c1 45%,transparent) 0 0/62px 160px,radial-gradient(ellipse 1px 15px at 73% 53%,var(--light) 32%,transparent) 0 0/97px 160px;animation:sky-rain .72s linear infinite}
+[data-weather=storm]>.weather-sky i{animation-duration:.43s}
+[data-weather=rain]>.weather-sky i:last-child,[data-weather=storm]>.weather-sky i:last-child{left:-15%;opacity:.65;animation-delay:-.24s;animation-duration:1.06s}
+[data-weather=snow]>.weather-sky i{inset:-220px -34px 0;background:radial-gradient(circle at 12% 15%,#fff 2px,transparent 2.8px) 0 0/99px 196px,radial-gradient(circle at 69% 64%,#f9fdff 1.6px,transparent 2px) 0 0/153px 196px,radial-gradient(circle at 34% 78%,#8ca4c1 1px,transparent 2px) 0 0/181px 196px;animation:sky-snow 7.5s linear infinite}
+[data-weather=snow]>.weather-sky i:last-child{left:-7px;animation-delay:-3.4s;animation-duration:12s;opacity:.72}
+body.pictured>.weather-sky{opacity:calc(var(--alpha) * .75)}
+body[data-weather] :is(.group-title,h2,#statusFilters,footer){color:var(--ink)}
+body[data-weather=night] :is(.group-title,h2,#statusFilters,footer){background:color-mix(in srgb,var(--bg) 86%,transparent);width:fit-content;max-width:100%;padding:4px 8px;border-radius:7px}
+body:has(#overview[hidden])>.weather-sky{display:none}
+body:has(dialog[open])>.weather-sky i{animation-play-state:paused}
+@keyframes sky-drift{to{transform:translateX(8%)}}
+@keyframes sky-glow{from{opacity:.65}to{opacity:1}}
+@keyframes sky-rain{to{transform:skewX(-11deg) translateY(160px)}}
+@keyframes sky-snow{0%{transform:translate(0,0)}50%{transform:translate(13px,98px)}100%{transform:translate(0,196px)}}
+@media(prefers-reduced-motion:reduce){[data-weather]>.weather-sky i:nth-child(n){animation:none!important}}
+@media print{.weather-sky{display:none}}
+#sceneSample{position:relative;isolation:isolate;border-radius:8px;min-height:78px;display:flex;align-items:center;justify-content:center;background:var(--bg);overflow:hidden}
+#sceneSample>.weather-sky{position:absolute;--alpha:.8}
+#sceneSample select{width:auto;max-width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit}
+#weatherSettings .widget-credit a{color:inherit}
