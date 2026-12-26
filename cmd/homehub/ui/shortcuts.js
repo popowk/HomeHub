@@ -13,7 +13,8 @@ async function loadDirectLinks(initial){
    }
   }
   $('directLinks').replaceChildren(root)
- }catch{if(ticket===directView)$('directLinks').replaceChildren()}
+ }catch{if(ticket!==directView)return;$('directLinks').replaceChildren()}
+ watchIcons($('directLinks'),$('overview'))
 }
 $('hubHome').onclick=()=>select('');
 function fitTabs(){
@@ -47,6 +48,7 @@ function listDevices(){
   const b=button(s);b.addEventListener('click',()=>$('allDevices').close(),{capture:true});root.append(b);
  }
  if(!root.children.length)root.textContent='没有匹配的设备';
+ watchIcons(root)
 }
 $('deviceQuery').oninput=listDevices;
 $('closeDevices').onclick=()=>$('allDevices').close();

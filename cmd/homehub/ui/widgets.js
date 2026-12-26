@@ -26,6 +26,9 @@ const widgets=(()=>{
    }
   }
  }
+ function dayDetails(info,mark){
+  return [info&&'农历'+info.lunar,info?.term,mark?.label].filter(Boolean).join(' · ')
+ }
  function drawMonth(now=new Date()){
   const year=cursor.getFullYear(),m=cursor.getMonth(),todayKey=holidayCalendar.key(now);
   $('monthLabel').textContent=year+' 年 '+(m+1)+' 月';
@@ -36,13 +39,20 @@ const widgets=(()=>{
   const length=new Date(year,m+1,0).getDate();
   for(let d=1;d<=length;d++){
    const date=year*10000+(m+1)*100+d,mark=holidayCalendar.mark(date);
-   const cell=adminNode('span',d);
+   const info=chineseDate(year,m+1,d);
+   const cell=adminNode('span',''),number=adminNode('span',d,'day-number');
+   cell.append(number);
    if(todayKey===date)cell.setAttribute('aria-current','date');
    if(mark){
     cell.dataset.duty=mark.type;
-    cell.title=(m+1)+'月'+d+'日 · '+mark.label;
-    cell.setAttribute('role','img');cell.setAttribute('aria-label',cell.title);
-    cell.append(adminNode('b',mark.badge))
+    number.append(adminNode('b',mark.badge))
+   }
+   if(info){
+    cell.append(adminNode('small',info.term||info.short,info.term?'solar-term':''));
+   }
+   if(info||mark){
+    cell.title=(m+1)+'月'+d+'日 · '+dayDetails(info,mark);
+    cell.setAttribute('role','img');cell.setAttribute('aria-label',cell.title)
    }
    days.append(cell)
   }
@@ -70,8 +80,13 @@ const widgets=(()=>{
   dayKey=key;
   $('todayLabel').textContent=dayFormat.format(now);
   const mark=holidayCalendar.mark(key),badge=$('dayBadge');
+  const info=chineseDate(now.getFullYear(),now.getMonth()+1,now.getDate());
+  const lunar=$('todayLunar');
+  lunar.hidden=!info;
+  lunar.textContent=info?.term||info?.lunar||'';
+  lunar.classList.toggle('solar-term',!!info?.term);
   badge.hidden=!mark;
-  calendar.title=mark?.label||'查看月历';
+  calendar.title=dayDetails(info,mark)||'查看月历';
   if(mark){
    badge.dataset.duty=mark.type;
    badge.replaceChildren(adminNode('span',mark.name+' '),document.createTextNode(mark.badge))

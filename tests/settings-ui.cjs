@@ -585,6 +585,51 @@ async function checkSettings(browser){
   assert.deepEqual(pageErrors,[]);
  }finally{await ctx.close()}
 }
+async function checkBookmarkLoading(browser){
+ const ctx=await browser.newContext({viewport:{width:390,height:640}});
+ const page=await ctx.newPage(),origin='https://bookmarks.fixture.test',requests=[],errors=[];
+ page.setDefaultTimeout(6000);
+ page.on('pageerror',e=>errors.push(e.message));
+ const items=Array.from({length:100},(_,n)=>({title:'Book '+n,key:'item-'+n}));
+ const services=Array.from({length:24},(_,n)=>({id:'unit-'+n,name:'Device '+n,mode:'direct',url:'http://10.0.0.'+(n+1)+'/'}));
+ await ctx.route('**/*',route=>{
+  const req=route.request(),url=new URL(req.url()),path=url.pathname;
+  assert.equal(url.origin,origin);requests.push(path);
+  if(path==='/hub')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  if(path==='/api/config'){
+   assert.equal(req.headers()['x-homehub-view'],'hub');
+   return route.fulfill({json:{services,verbose_proxy:true,device_status:[],device_metrics:{},direct_links:[{Name:'Private',Items:items}]}})
+  }
+  if(path==='/link-icon/item-1')return route.fulfill({status:404,body:''});
+  if(path.startsWith('/link-icon/')||path.startsWith('/device-icon/')){
+   assert.equal(req.headers().referer,undefined);
+   return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="8"/></svg>'})
+  }
+  return route.fulfill({json:{}})
+ });
+ try{
+  await page.goto(origin+'/hub');
+  const first=page.locator('#directLinks .direct-site').first(),last=page.locator('#directLinks .direct-site').last();
+  await first.locator('img').waitFor();
+  await page.locator('#directLinks .direct-site').nth(1).locator('.device-symbol').filter({hasText:'B'}).waitFor();
+  assert.deepEqual(requests.filter(path=>path.startsWith('/api/')&&path!=='/api/diagnostics/browser'),['/api/config']);
+  assert.equal(await page.locator('#logCapture').isChecked(),true);
+  const count=requests.filter(path=>path.startsWith('/link-icon/')).length;
+  assert.ok(count>0&&count<40,'initial bookmark icon requests: '+count);
+  assert.ok(!requests.includes('/link-icon/item-99')&&!requests.includes('/device-icon/unit-23'));
+  await last.scrollIntoViewIfNeeded();await last.locator('img').waitFor();
+  await first.scrollIntoViewIfNeeded();await first.locator('img').waitFor();
+  const tile=page.locator('#cards .service-tile').last();
+  await tile.scrollIntoViewIfNeeded();await tile.locator('.device-symbol img').waitFor();
+  assert.equal(requests.filter(path=>path==='/link-icon/item-0').length,1);
+  assert.ok(!requests.includes('/link-icon/item-50'),'skipped icons should stay unloaded');
+  await page.evaluate(()=>loadDirectLinks([{Name:'New',Items:[{title:'Updated',key:'replacement'}]}]));
+  await first.scrollIntoViewIfNeeded();await first.locator('img').waitFor();
+  assert.equal(requests.filter(path=>path==='/link-icon/replacement').length,1);
+  assert.deepEqual(errors,[]);
+  console.log('Bookmark first view: one config request, '+count+' of '+items.length+' private icons requested before scrolling')
+ }finally{await ctx.close()}
+}
 async function checkCalendar(browser){
  const ctx=await browser.newContext({viewport:{width:320,height:700},timezoneId:'Asia/Shanghai',colorScheme:'dark'});
  const page=await ctx.newPage(),errors=[];
@@ -617,16 +662,21 @@ async function checkCalendar(browser){
   await page.locator('#nextHoliday').click();
   assert.match(await page.locator('#monthLabel').textContent(),/2027 年 1 月/);
   assert.equal(await page.locator('#monthGrid [data-duty=rest]').count(),3);
-  assert.equal(await page.locator('#monthGrid [data-duty=work]').textContent(),'31班');
+  assert.equal(await page.locator('#monthGrid [data-duty=work] .day-number').textContent(),'31班');
   assert.match(await page.locator('#monthNotes').textContent(),/春节1月31日/);
+  assert.deepEqual(await page.locator('#monthGrid .solar-term').allTextContents(),['小寒','大寒']);
+  assert.match(await page.locator('#monthGrid [data-duty=work]').getAttribute('aria-label'),/农历腊月廿四.*春节补班/);
+  assert.equal(await page.locator('#monthGrid [aria-label^="1月8日"] small').textContent(),'腊月');
   await page.locator('#monthToday').click();
   await setDate('2027-01-01T00:01:00+08:00');
-  assert.equal(await page.locator('#monthGrid [aria-current=date]').textContent(),'1休');
+  assert.equal(await page.locator('#monthGrid [aria-current=date] .day-number').textContent(),'1休');
   assert.equal(await page.locator('#dayBadge').textContent(),'元旦 休');
   assert.equal(forecasts,1,'midnight update should not force a weather lookup');
   await page.locator('#monthNext').click();
   assert.equal(await page.locator('#monthGrid [data-duty=rest]').count(),9);
-  assert.equal(await page.locator('#monthGrid [data-duty=work]').textContent(),'14班');
+  assert.equal(await page.locator('#monthGrid [data-duty=work] .day-number').textContent(),'14班');
+  assert.equal(await page.locator('#monthGrid [aria-label^="2月6日"] small').textContent(),'正月');
+  assert.equal(await page.locator('#monthGrid [aria-label^="2月4日"] small').textContent(),'立春');
   await setDate('2027-01-02T00:01:00+08:00');
   assert.match(await page.locator('#monthLabel').textContent(),/2027 年 2 月/);
   await setDate('2027-01-31T00:01:00+08:00');
@@ -639,11 +689,20 @@ async function checkCalendar(browser){
   await page.keyboard.press('Escape');
   assert.equal(await panel.isVisible(),false);
   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await setDate('2026-04-05T10:00:00+08:00');
+  assert.equal(await page.locator('#todayLunar').innerText(),'清明');
+  await toggle.click();
+  const current=page.locator('#monthGrid [aria-current=date]');
+  assert.equal(await current.locator('b').textContent(),'休');
+  assert.equal(await current.locator('small').textContent(),'清明');
+  assert.match(await current.getAttribute('aria-label'),/农历二月十八.*清明.*放假/);
+  await toggle.click();
   await setDate('2028-02-29T10:00:00+08:00');
   await toggle.click();
   assert.match(await page.locator('#monthNotes').textContent(),/暂未收录/);
   assert.equal(await page.locator('#monthGrid [data-duty]').count(),0);
-  assert.equal(await page.locator('#monthGrid [aria-current=date]').textContent(),'29');
+  assert.equal(await page.locator('#monthGrid [aria-current=date] .day-number').textContent(),'29');
+  assert.equal(await current.locator('small').textContent(),'初五');
   assert.deepEqual(errors,[])
  }finally{await ctx.close()}
 }
@@ -684,8 +743,8 @@ async function checkIsolatedPanels(browser){
   assert.deepEqual(errors,[]);
  }finally{await ctx.close()}
 }
-module.exports=async browser=>{await checkCalendar(browser);await checkSettings(browser);await checkIsolatedPanels(browser)};
+module.exports=async browser=>{await checkBookmarkLoading(browser);await checkCalendar(browser);await checkSettings(browser);await checkIsolatedPanels(browser)};
 if(require.main===module)(async()=>{
  const browser=await require('playwright').chromium.launch({headless:true,...(process.env.HOMEHUB_TEST_CHROMIUM?{executablePath:process.env.HOMEHUB_TEST_CHROMIUM}:{})});
- try{await checkCalendar(browser);await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
+ try{await checkBookmarkLoading(browser);await checkCalendar(browser);await checkSettings(browser);console.log('Settings, password and monitor browser fixtures passed')}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

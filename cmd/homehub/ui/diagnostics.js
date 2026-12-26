@@ -1,4 +1,10 @@
 let captureEnabled=false,browserQueue=[],browserSending=false,logsLoading=false,logsClearing=false,logEvents=[],logCursor='';
+function setCapture(enabled){
+ captureEnabled=enabled;
+ if(!enabled)browserQueue=[];
+ $('logCapture').checked=enabled;
+ syncCaptureTimer()
+}
 function recordBrowser(kind,service,detail,status=0){
  if(!captureEnabled)return;
  if(service&&!services.some(s=>s.id===service))service='';
@@ -30,13 +36,14 @@ async function flushBrowser(){
  if(!captureEnabled||browserSending||logsClearing||!browserQueue.length)return;
  browserSending=true;const batch=browserQueue.splice(0,24);
  try{const r=await fetch('/api/diagnostics/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(batch)});
-  if(!r.ok){if(r.status===409){captureEnabled=false;browserQueue=[];$('logCapture').checked=false;}else if(r.status>=500||r.status===429)browserQueue=batch.concat(browserQueue).slice(-120);else if(r.status===401){captureEnabled=false;browserQueue=[];}}
- }catch(e){browserQueue=batch.concat(browserQueue).slice(-120)}finally{browserSending=false}
+  if(r.status===409||r.status===401)setCapture(false);
+  else if(captureEnabled&&(r.status>=500||r.status===429))browserQueue=batch.concat(browserQueue).slice(-120)
+ }catch{if(captureEnabled)browserQueue=batch.concat(browserQueue).slice(-120)}finally{browserSending=false}
 }
 
 function loadLogSettings(d){
- captureEnabled=!!d.verbose_proxy;
- $('logCapture').checked=captureEnabled;$('logCapture').disabled=false;
+ setCapture(d.verbose_proxy===true);
+ $('logCapture').disabled=false;
  const field=$('logDays');field.disabled=false;field.value=field.defaultValue=String(d.log_days??7);
  $('saveDays').hidden=true;$('retentionStatus').textContent=''
 }
@@ -59,8 +66,8 @@ async function saveLogSettings(days){
   const updated=await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c,...(days?{log_days:n}:{verbose_proxy:wanted})})});
   if(days){loadLogSettings(updated);$('retentionStatus').textContent='已保存保留期限'}
   else{
-   captureEnabled=wanted;
-   if(wanted)recordBrowser('capture','','enabled');else browserQueue=[]
+   setCapture(wanted);
+   if(wanted)recordBrowser('capture','','enabled')
   }
   if(currentPane===$('diag'))refreshBackups();
   await refreshLogs()
@@ -128,12 +135,15 @@ function syncPanelPolling(){
  if(currentPane===$('diag'))logTimer=setInterval(refreshLogs,5000);
  if(checksVisible()&&checking)healthTimer=setTimeout(queryChecks,1800)
 }
+function syncCaptureTimer(){
+ clearInterval(captureTimer);
+ if(captureEnabled&&!document.hidden)captureTimer=setInterval(flushBrowser,4000)
+}
 function watchVisibility(){
- clearInterval(statusTimer);clearInterval(captureTimer);
- syncPanelPolling();
+ clearInterval(statusTimer);
+ syncPanelPolling();syncCaptureTimer();
  if(document.hidden)return;
  statusTimer=setInterval(pollOverview,30000);
- captureTimer=setInterval(()=>{if(captureEnabled&&browserQueue.length)flushBrowser()},4000)
 }
 document.addEventListener('visibilitychange',()=>{
  watchVisibility();
