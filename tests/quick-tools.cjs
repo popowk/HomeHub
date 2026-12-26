@@ -17,3 +17,9 @@ assert.equal(e.nextCycle('2024-02-29',12,new Date(2025,1,28)),'2025-02-28');
 assert.equal(e.nextCycle('',12),'');
 assert.deepEqual(JSON.parse(JSON.stringify(e.expenseSummary([{months:1,cents:2500,currency:'CNY'},{months:3,cents:900,currency:'CNY'},{months:12,cents:1234,currency:'USD'}]))),[{currency:'CNY',month:2800,year:33600},{currency:'USD',month:103,year:1234}]);
 console.log('Pinyin search, arithmetic, units, zones, subscription cycles and currencies passed');
+
+const sky=vm.runInNewContext(source('sky')+';weatherScene');
+for(const [code,day,expected] of [[null,0,''],[0,1,'sun'],[0,0,'night'],[2,1,'cloud'],[3,0,'cloud'],[48,1,'mist'],[56,1,'rain'],[67,0,'rain'],[77,1,'snow'],[82,0,'rain'],[85,0,'snow'],[95,1,'storm']]){
+ assert.equal(sky({weather_code:code,is_day:day}),expected);
+}
+console.log('Weather scenes, rain, snow, night and fog passed');

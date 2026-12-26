@@ -8,16 +8,14 @@
 #calendarToggle .chevron{width:14px;color:var(--muted)}
 #calendarToggle[aria-expanded=true] .chevron{transform:rotate(180deg)}
 #todayLunar{font-size:12px;color:var(--muted)}
-#weatherTile{color:var(--ink);text-decoration:none;min-width:0;padding:4px}
+#weatherTile{color:var(--ink);cursor:default;min-width:0;padding:4px}
 #weatherTile path{display:none}
 #weatherTile[data-sky=sun] .sun,#weatherTile[data-sky=cloud] .cloud,#weatherTile[data-sky=moon] .moon{display:block}
 #weatherTile .sun{color:#d99020}
 #calendarToggle:not([hidden])+#weatherTile{margin-left:auto}
 #weatherTile b{font-size:16px;font-weight:580;letter-spacing:-.03em}
 #weatherCity,#weatherDescription{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#weatherTile small,#weatherHumidity,#weatherDescription,.widget-credit{color:var(--muted);font-size:12px}
-#weatherTile small{font-size:10px;white-space:nowrap}
-#weatherTile:hover small{text-decoration:underline}
+#weatherHumidity,#weatherDescription,.widget-credit{color:var(--muted);font-size:12px}
 #dayStrip{--rest:#167252;--work:#98530d}
 @media(prefers-color-scheme:dark){#dayStrip{--rest:#78d4af;--work:#f8be76}}
 #dayStrip [data-duty=rest]{--duty:var(--rest)}
@@ -49,7 +47,7 @@
 @container(max-width:520px){
  .day-line{padding-inline:4px;gap:2px}
  #calendarToggle,#weatherTile{gap:5px;font-size:12px}
- #dayBadge span,#weatherTile small,#weatherHumidity{display:none}
+ #dayBadge span,#weatherHumidity{display:none}
  #calendarToggle:has(+ #weatherTile:not([hidden])) #todayLunar:not(.solar-term){display:none}
  #weatherTile b{font-size:14px}
 }

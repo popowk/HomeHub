@@ -7,6 +7,7 @@
 /*ui/maintenance.css*/
 /*ui/widgets.css*/
 /*ui/appearance.css*/
+/*ui/sky.css*/
 /*ui/tools.css*/
 </style></head><body>
 <header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" title="快捷搜索 · ⌘ K / Ctrl K" aria-label="搜索设备、书签和网站" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span hidden>更多</span></button><div class="bar is-overview"><a class="action" id="external" target="_blank" rel="noopener noreferrer" aria-label="独立打开" title="独立打开"><span>独立打开</span><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></svg></a></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
@@ -18,10 +19,10 @@
  <div class="hub-content" id="dayStrip" hidden>
   <div class="day-line">
    <button id="calendarToggle" type="button" aria-expanded="false" aria-controls="monthPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2"/></svg><span id="todayLabel"></span><span id="todayLunar" hidden></span><span id="dayBadge" hidden></span><svg class="chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
-   <a id="weatherTile" href="https://open-meteo.com/" target="_blank" rel="noreferrer" aria-description="天气数据来源 Open-Meteo">
+   <div id="weatherTile" role="group" aria-label="当前天气" aria-description="天气数据来源 Open-Meteo">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path class="cloud" d="M6 19a4.5 4.5 0 0 1-.5-9A7 7 0 0 1 19 11a4 4 0 1 1 0 8Z"/><path class="sun" d="M12 7a5 5 0 1 0 .01 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/><path class="moon" d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
-    <span id="weatherCity"></span><b id="weatherTemp"></b><span id="weatherDescription"></span><span id="weatherHumidity"></span><small>Open-Meteo</small>
-   </a>
+    <span id="weatherCity"></span><b id="weatherTemp"></b><span id="weatherDescription"></span><span id="weatherHumidity"></span>
+   </div>
    <div id="toolTabs" hidden>
     <button id="trendsToggle" type="button" aria-expanded="false" aria-controls="utilityShelf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 6-7 4 4 8-9m-7 0h7v7"/></svg>热榜</button>
     <button id="costsToggle" type="button" aria-expanded="false" aria-controls="utilityShelf"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-13 5h3"/></svg>订阅费用</button>
@@ -29,11 +30,12 @@
    </div>
   </div>
   <div id="utilityShelf" hidden>
-   <div id="toolHead"><strong id="toolTitle"></strong><span id="toolInfo"></span><button id="toolClose" type="button" aria-label="收起">×</button></div>
+   <div id="toolHead"><strong id="toolTitle"></strong><span id="toolInfo"></span><button id="costAdd" type="button" hidden>＋ 添加订阅</button><button id="toolClose" type="button" aria-label="收起">×</button></div>
    <div id="toolMessage" role="status"></div>
    <div id="trendPane" hidden>
     <div class="trend-actions"><div id="trendTabs" role="group" aria-label="选择平台"></div><input type="search" id="trendFilter" placeholder="筛选热点" aria-label="筛选热点" maxlength="80"></div>
     <div id="trendResults"></div>
+    <div class="trend-recovery"><div id="trendOfficial"></div><button id="trendRetry" type="button" hidden>重试</button></div>
    </div>
    <div id="networkPane" hidden>
     <div id="exitGrid"></div>
@@ -43,14 +45,17 @@
     <div id="costTotals"></div>
     <div id="costRows"></div>
     <form id="costForm" hidden autocomplete="off">
+     <strong id="costEditTitle">新增订阅</strong>
+     <div id="costFields">
      <label>订阅名称<input id="costName" placeholder="例如 VPS" required maxlength="60"></label>
      <label>每期金额<input id="costPrice" type="number" step="0.01" min="0.01" max="100000000" required inputmode="decimal"></label>
      <label>币种<select id="costCurrency"><option>CNY</option><option>USD</option><option>HKD</option><option>EUR</option><option>GBP</option><option>MYR</option><option>SGD</option></select></label>
      <label>周期<select id="costMonths"><option value="1">每月</option><option value="3">每季</option><option value="6">每半年</option><option value="12">每年</option></select></label>
      <label>续费日（选填）<input id="costDue" type="date" min="2000-01-01" max="9999-12-31"></label>
-     <div><button id="costCancel" type="button">取消</button><button data-primary type="submit">保存</button></div>
+     </div>
+     <div id="costButtons"><button type="button" class="danger" id="costDelete" hidden>删除</button><button id="costCancel" type="button">取消</button><button data-primary type="submit">保存</button></div>
+     <div id="deleteCostLine" hidden><span id="deleteCostLabel"></span><button type="button" id="keepCost">取消</button><button type="button" id="removeCost" class="danger">确认删除</button></div>
     </form>
-    <button type="button" id="costAdd">＋ 添加订阅</button>
    </div>
   </div>
   <div id="monthPanel" role="region" aria-labelledby="monthLabel" hidden>
@@ -171,7 +176,9 @@
   <div id="weatherSettings" hidden>
    <div class="city-search"><input id="cityQuery" maxlength="60" aria-label="天气城市" placeholder="城市名或拼音" autocomplete="off"><button type="button" id="cityFind">查找城市</button></div>
    <select id="cityChoices" aria-label="选择城市" hidden></select><span id="cityHint" role="status"></span>
-   <span class="widget-credit">天气与城市查询由 Open-Meteo 提供，城市数据来自 GeoNames</span>
+   <div class="option-line"><label><input type="checkbox" id="weatherScene" role="switch">天气联动壁纸</label><small>登录后的导航和书签页</small></div>
+   <div id="sceneSample" hidden><select id="sceneTest" aria-label="预览天气效果"><option value="">实况预览</option><option value="sun">晴天</option><option value="cloud">多云</option><option value="rain">下雨</option><option value="snow">下雪</option><option value="mist">薄雾</option><option value="night">星空</option></select></div>
+   <span class="widget-credit">天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 提供，城市数据来自 GeoNames</span>
   </div>
  </section>
  <section id="lookOptions">
@@ -359,6 +366,7 @@
 /*ui/holidays.js*/
 /*ui/almanac.js*/
 /*ui/appearance.js*/
+/*ui/sky.js*/
 /*ui/tools.js*/
 /*ui/widgets.js*/
 /*ui/device-tabs.js*/

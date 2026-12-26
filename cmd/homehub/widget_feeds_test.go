@@ -115,3 +115,105 @@ func TestWidgetSourcesAndStaleCache(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestTrendsIndependentCacheAndRefresh(t *testing.T) {
+	var c trendCache
+	now := time.Now()
+	hold := make(chan struct{})
+	start := c.start(now, "", func(s trendSource) []trendItem {
+		if s.id == "zhihu" {
+			<-hold
+		}
+		if s.id == "weibo" {
+			return nil
+		}
+		return []trendItem{{Title:s.id, URL:"https://"+s.domain}}
+	})
+	for i, done := range start {
+		if trendSources[i].id != "zhihu" {
+			<-done
+		}
+	}
+	v := c.snapshot(time.Now())
+	if !v.Pending || v.Updated == nil || len(v.Groups[0].Items) == 0 || !v.Groups[2].Pending {
+		close(hold)
+		t.Fatal("one provider stalled the dashboard", v)
+	}
+	again := c.start(time.Now(), "", func(trendSource) []trendItem {
+		t.Error("cache or in-flight list requested twice")
+		return nil
+	})
+	close(hold)
+	for _, ch := range start {
+		<-ch
+	}
+	if len(again) != 1 || again[0] != start[2] {
+		t.Fatal("requests did not share the in-flight list")
+	}
+	retry := c.start(now.Add(time.Minute), "weibo", func(s trendSource) []trendItem {
+		return []trendItem{{Title:"test", URL:"https://s.weibo.com/"}}
+	})
+	if len(retry) != 1 {
+		t.Fatal("retry should affect only the missing list")
+	}
+	<-retry[0]
+	v = c.snapshot(time.Now())
+	if v.Pending || v.Stale || len(v.Groups[1].Items) != 1 {
+		t.Fatal("retry", v)
+	}
+	for _, done := range c.start(now.Add(time.Hour), "douyin", func(s trendSource) []trendItem { return nil }) {
+		<-done
+	}
+	if v := c.snapshot(now.Add(time.Hour)); !v.Stale || len(v.Groups[0].Items) != 1 {
+		t.Fatal("provider failure dropped cached data")
+	}
+	if v := c.snapshot(now.Add(7*time.Hour)); v.Updated != nil || len(v.Groups[0].Items) != 0 {
+		t.Fatal("stale data did not expire")
+	}
+}
+
+func TestTrendFallbackAndBoundaries(t *testing.T) {
+	for _, src := range trendSources {
+		items := src.read(context.Background(), func(_ context.Context, endpoint string, v any) error {
+			if !strings.HasPrefix(endpoint, "https://newsnow.busiyi.world/api/s?id=") {
+				return json.Unmarshal([]byte(`{"data":null}`),v)
+			}
+			if src.id == "bilibili" && !strings.HasSuffix(endpoint, "bilibili-hot-search") {
+				t.Fatal("wrong Bilibili source")
+			}
+			return json.Unmarshal([]byte(`{"items":[{"title":"new","url":"https://www.`+src.domain+`/test"},{"title":"bad","url":"https://untrusted.example/"}]}`),v)
+		})
+		if len(items) != 1 || items[0].Title != "new" {
+			t.Fatal(src.id, items)
+		}
+	}
+	a, c := navFixture(t)
+	save := `{"title":"Nav","hubTitle":"Signed","widgets":{"weatherScene":true,"weather":true,"city":"PrivateCity","lat":36.1,"lon":117.2,"trends":true}}`
+	if w := navRequest(a,c,"/api/site-settings",save,""); w.Code != 200 {
+		t.Fatal(w.Code,w.Body.String())
+	}
+	if w := navRequest(a,c,"/api/trends?source=unknown","",""); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	for _, done := range a.feeds.ranks.start(time.Now(),"",func(s trendSource) []trendItem {
+		if s.id == "douyin" {
+			return []trendItem{{Title:"sample",URL:"https://www.douyin.com/"}}
+		}
+		return nil
+	}) {
+		<-done
+	}
+	w := navRequest(a,c,"/api/trends","","")
+	var result trendResult
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Groups)!=4 || len(result.Groups[0].Items)!=1 || result.Pending {
+		t.Fatal("partial list response",w.Code,w.Body.String())
+	}
+	guest := navRequest(a,nil,"/","","")
+	member := navRequest(a,c,"/","","")
+	if strings.Contains(guest.Body.String(),"/api/weather") || strings.Contains(guest.Body.String(),"PrivateCity") || strings.Contains(guest.Body.String(),"weather-sky") {
+		t.Fatal("guest leaked signed weather")
+	}
+	if member.Code != 200 || !strings.Contains(member.Body.String(), "/api/weather") || !strings.Contains(member.Header().Get("Content-Security-Policy"),"connect-src 'self'") {
+		t.Fatal("weather scene not available on signed navigation")
+	}
+}

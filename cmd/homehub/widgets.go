@@ -22,6 +22,7 @@ type widgetSettings struct {
 	Network     bool    `json:"network,omitempty"`
 	Calendar    bool    `json:"calendar"`
 	Weather     bool    `json:"weather"`
+	WeatherScene bool   `json:"weatherScene,omitempty"`
 	HideAddress bool    `json:"hideAddress"`
 	City        string  `json:"city"`
 	Lat         float64 `json:"lat"`
