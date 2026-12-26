@@ -6,7 +6,7 @@ async function loadDirectLinks(initial){
   for(const g of groups||[]){
    root.append(adminNode('h3',(g.Icon?g.Icon+'  ':'')+g.Name,'group-title'));
    for(const b of g.Items){
-    const link=adminNode('a','','direct-site');link.href='/go/'+encodeURIComponent(b.key);link.target='_blank';link.rel='noopener noreferrer';
+    const link=adminNode('a','','direct-site');link.href='/go/'+encodeURIComponent(b.key);link.title=b.description||b.title;link.target='_blank';link.rel='noopener noreferrer';
     const copy=adminNode('span','','link-copy');copy.append(adminNode('b',b.title));
     if(b.description)copy.append(adminNode('span',b.description));
     link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(link)
@@ -48,7 +48,7 @@ quickDialog.onclose=()=>{
  quickTicket++;quickInput.value='';quickSites=[];choices.replaceChildren();$('quickStatus').textContent=''
 };
 function matchesDevice(s,q){
- return [s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q)
+ return assistant.matches([s.id,s.name,s.group,s.url,/^(nas|dsm|synology)$/i.test(s.name)?'群晖':/^baota$/i.test(s.name)?'宝塔':/^ikuai$/i.test(s.name)?'爱快':''].join(' ').toLowerCase(),q)
 }
 async function readQuickSites(){
  const ticket=++quickTicket;
@@ -73,30 +73,35 @@ function launchChoice(node,e){
  const device=node.device;
  if(device){
   quickDialog.close();
-  if(!nativePanel&&actualRoute(device)==='direct'&&!canSetupLAN(device)&&!localAssistant(device)){
+  if(!nativePanel&&actualRoute(device)==='direct'&&!canSetupLAN(device)&&!localAssistant(device)&&!preferDirect(device)){
    if(confirmDirect(device))window.open(device.url,'_blank','noopener,noreferrer')
   }else openDevice(device,e)
  }else node.click()
 }
 function listDevices(){
  const q=quickInput.value.trim().toLowerCase();
+ const answer=assistant.answer(q);
+ if(answer){
+  const row=adminAction('= '+answer,()=>{quickInput.value=answer;quickInput.select()},'quick-answer');
+  choices.replaceChildren(row);quickRow=0;$('quickStatus').textContent='回车选中结果';return
+ }
  if(q&&!quickState)readQuickSites();
  const results=document.createDocumentFragment();
  let count=0;
  function add(title,kind,group,href,device){
   if(++count>80)return;
   const node=document.createElement(device?'button':'a');
-  if(device){node.device=device;node.onclick=e=>launchChoice(node,e)}
+  if(device){node.device=device;node.dataset.launch=device.id;node.onclick=e=>launchChoice(node,e)}
   else{node.href=href;node.target='_blank';node.rel='noopener noreferrer';node.onclick=()=>quickDialog.close()}
   node.append(adminNode('span',title),adminNode('small',kind+(group?' · '+group:'')));
   results.append(node)
  }
  for(const s of services)if(matchesDevice(s,q))add(s.name,'设备',s.group,'',s);
  for(const g of privateGroups)for(const b of g.Items){
-  if([g.Name,b.title,b.description].join(' ').toLowerCase().includes(q))add(b.title,'书签',g.Name,'/go/'+encodeURIComponent(b.key))
+  if(assistant.matches([g.Name,b.title,b.description].join(' ').toLowerCase(),q))add(b.title,'书签',g.Name,'/go/'+encodeURIComponent(b.key))
  }
- if(q)for(const b of quickSites)if(b.text.includes(q))add(b.title,'导航',b.group,b.url);
- choices.replaceChildren(results);
+ if(q)for(const b of quickSites)if(assistant.matches(b.text,q))add(b.title,'导航',b.group,b.url);
+ choices.replaceChildren(results);deviceTabs.paint();
  if(count)highlightQuickRow(Math.min(quickRow,choices.children.length-1));
  $('quickStatus').textContent=q&&quickState==='failed'?'导航读取失败，请重新打开搜索':count>80?'共 '+count+' 项，请输入更具体的关键词':count?'':q&&quickState==='loading'?'搜索中…':'没有匹配项'
 }

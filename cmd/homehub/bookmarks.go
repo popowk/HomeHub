@@ -31,7 +31,7 @@ var initialBookmarks []byte
 //go:embed navigation.html
 var navigationHTML string
 
-var navigationPage = template.Must(template.New("navigation").Parse(withPageSwitch(navigationHTML)))
+var navigationPage = template.Must(template.New("navigation").Parse(withPageSwitch(assembleUI(navigationHTML))))
 
 type bookmark struct {
 	Visibility  string `json:"visibility,omitempty"`

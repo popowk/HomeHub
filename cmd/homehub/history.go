@@ -365,6 +365,12 @@ func (a *App) previewSnapshot(kind string, current, data []byte) ([]string, erro
 		if !bytes.Equal(old.Logo, next.Logo) {
 			changes = append(changes, "站点图标")
 		}
+		if old.Look != next.Look || !bytes.Equal(old.Day, next.Day) || !bytes.Equal(old.Night, next.Night) {
+			changes = append(changes, "外观与壁纸")
+		}
+		if costRevision(old.Costs) != costRevision(next.Costs) {
+			changes = append(changes, "订阅费用")
+		}
 		if old.Widgets != next.Widgets {
 			changes = append(changes, "书签小组件与地址显示")
 		}

@@ -46,6 +46,7 @@ function shouldFill(s){
  return !nativePanel&&s.prefill&&!s.disable_prefill&&s.mode!=='browser'&&actualRoute(s)==='proxy'&&!canSetupLAN(s)
 }
 function openDevice(s,event,newTab=false){
+ if(!newTab&&event.isTrusted&&deviceTabs.reuse(s,event))return;
  if(!event.isTrusted||!shouldFill(s)){if(!newTab)select(s.id);return}
  event.preventDefault();
  // As with select(), make the selected device the source for this navigation.

@@ -24,6 +24,9 @@ svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:
 .brand small{display:block;font-size:10px}
 .action,nav a[aria-current],#menu:hover{color:var(--blue);background:var(--soft)}
 .action{font-weight:600;padding:6px 14px;border-radius:8px;white-space:nowrap}
+#searchBar{position:relative}
+#instant{position:absolute;z-index:10;top:calc(100% + 8px);left:0;min-width:100%;max-width:calc(100vw - 20px);border:1px solid var(--line);box-shadow:0 6px 20px #0001;background:var(--paper);font-size:16px;font-weight:570;letter-spacing:.01em;padding:12px 14px;color:var(--blue);border-radius:9px;overflow-wrap:anywhere}
+#searchBar:not(:focus-within) #instant{display:none}
 #searchBar{display:flex;align-items:center;gap:9px;flex:1;min-width:0;max-width:560px;margin:0 auto;background:var(--bg);height:34px;border:1px solid var(--line);border-radius:10px;padding-inline:7px}
 #searchBar:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
 #engine{cursor:pointer;color:var(--blue);font-weight:600;font-size:13px;max-width:104px;padding:0 4px;border-right:1px solid var(--line)}
@@ -84,14 +87,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 @media(max-width:360px){#searchBar button{width:24px}.site{padding:8px 6px;gap:5px}.copy small{display:none}}
 @media(prefers-reduced-motion:reduce){.site{transition:none}}
 /* page-switch */
+/*ui/appearance.css*/
 </style>
 </head>
-<body>
+<body data-compact="{{.Site.Look.MinimalNav}}" data-day="{{.Site.DayKey}}" data-night="{{.Site.NightKey}}" data-blur="{{.Site.Look.Blur}}" data-opacity="{{.Site.Look.Opacity}}">
 <script>try{if(matchMedia('(min-width:761px)').matches&&localStorage.getItem('nav.fold')==='1')document.body.classList.add('fold')}catch{}</script>
 <header>
 <button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <a class="brand" href="/" aria-label="{{.Site.Title}}">{{if .Site.Logo}}<img src="{{.Site.LogoPath}}" alt="">{{else}}<svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>{{end}}<span>{{.Site.Title}}{{if .Site.Subtitle}}<small>{{.Site.Subtitle}}</small>{{end}}</span></a>
-<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索网站、分类或网址" aria-label="搜索网站" autocomplete="off">{{if .Signed}}<a href="/hub#search" title="快捷搜索设备、书签和网站"><kbd>⌘ K</kbd></a>{{else}}<kbd>⌘ K</kbd>{{end}}<button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
+<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><output id="instant" aria-live="polite" hidden></output><input id="search" type="search" placeholder="搜索网站、分类或网址" aria-label="搜索网站" autocomplete="off">{{if .Signed}}<a href="/hub#search" title="快捷搜索设备、书签和网站"><kbd>⌘ K</kbd></a>{{else}}<kbd>⌘ K</kbd>{{end}}<button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
 {{if .Signed}}<div class="page-switch" role="group" aria-label="切换页面"><a href="/" aria-current="page">导航</a><a href="/hub">书签</a></div><a id="openSettings" href="/hub#settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></a>{{else}}<a href="/login" class="action">登录</a>{{end}}
 </header>
 <div id="shade"></div>
@@ -176,6 +180,9 @@ links.forEach((link,i)=>link.addEventListener('click',()=>{clickedSection=sectio
 content.addEventListener('scroll',scheduleSync,{passive:true});
 window.addEventListener('resize',scheduleSync);sync();
 const engine=document.querySelector('#engine');
+/*ui/appearance.js*/
+/*ui/assist.js*/
+const instant=document.querySelector('#instant');
 const engines={baidu:'https://www.baidu.com/s?wd=',bing:'https://www.bing.com/search?q=',google:'https://www.google.com/search?q=',duck:'https://duckduckgo.com/?q='};
 function choose(){
  query.placeholder=engine.value==='local'?(mobile.matches?'搜索网站':'搜索网站、分类或网址'):'用'+engine.selectedOptions[0].textContent+'搜索网页';
@@ -187,13 +194,16 @@ engine.onchange=()=>{try{localStorage.setItem('nav.engine',engine.value)}catch{}
 function performSearch(){
  const term=query.value.trim();
  if(!term){query.focus();return}
+ if(!instant.hidden){query.value=instant.textContent.slice(2);query.select();query.oninput();return}
  if(engine.value==='local')document.querySelector('.site:not([hidden])')?.click();
  else if(Object.hasOwn(engines,engine.value))window.open(engines[engine.value]+encodeURIComponent(term),'_blank','noopener,noreferrer');
 }
 document.querySelector('#doSearch').onclick=performSearch;
 let lastTerm='',searchIndex;
 query.oninput=()=>{
- const term=engine.value==='local'?query.value.toLowerCase().trim():'';
+ const answer=assistant.answer(query.value);
+ instant.hidden=!answer;instant.textContent=answer?'= '+answer:'';
+ const term=!answer&&engine.value==='local'?query.value.toLowerCase().trim():'';
  if(term===lastTerm)return;
  lastTerm=term;
  searchIndex??=sections.map((s,i)=>({
@@ -203,7 +213,7 @@ query.oninput=()=>{
  for(const {s,link,cards,badge} of searchIndex){
   let count=0;
   for(const [a,text] of cards){
-   const show=text.includes(term);
+   const show=assistant.matches(text,term);
    if(a.hidden===show)a.hidden=!show;
    if(show)count++
   }

@@ -24,7 +24,7 @@ for(const [key,id] of Object.entries(adminViews)){
 $('menuCatalog').onclick=()=>adminPage();
 let siteInfo={},logoFileURL='',removeLogo=false;
 function applySite(info,logoChanged=false){
- siteInfo=info||{};loadLayouts(siteInfo);widgets.apply(siteInfo.widgets);
+ siteInfo=info||{};backdrop.apply(siteInfo);loadLayouts(siteInfo);widgets.apply(siteInfo.widgets);
  const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
  brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
  $('settingsTitle').textContent=title;
@@ -68,7 +68,7 @@ $('sitePanel').addEventListener('close',()=>{if(logoFileURL)URL.revokeObjectURL(
 $('siteForm').onsubmit=async e=>{
  e.preventDefault();
  const msg=$('siteMessage'),body=Object.fromEntries(new FormData(e.target));
- body.widgets=widgetForm.read();if(!body.widgets)return;
+ body.widgets=widgetForm.read();if(!body.widgets||!lookForm.read(body))return;
  const file=$('logoFile').files[0];body.logoURL=$('logoURL').value.trim();body.removeLogo=removeLogo;
  $('siteSave').disabled=true;msg.textContent='正在保存…';
  try{
@@ -76,7 +76,7 @@ $('siteForm').onsubmit=async e=>{
    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)
   });
   const info=await fetchJSON('/api/site-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  applySite(info,true);fitTabs();$('logoFile').value=$('logoURL').value='';removeLogo=false;logoPreview();msg.textContent='已保存'
+  applySite(info,true);lookForm.reset();fitTabs();paintStatus();$('logoFile').value=$('logoURL').value='';removeLogo=false;logoPreview();msg.textContent='已保存'
  }catch(err){msg.textContent=err.status===400?'请检查标题和图片，网址需指向公网图片。':err.message}
  finally{$('siteSave').disabled=false}
 };

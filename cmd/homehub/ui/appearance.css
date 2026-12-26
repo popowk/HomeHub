@@ -1,0 +1,19 @@
+body.pictured{isolation:isolate}
+body.pictured:before{position:fixed;inset:calc(-2 * var(--mist));content:'';z-index:-1;pointer-events:none;background:var(--wall) center / cover no-repeat;filter:blur(var(--mist));opacity:var(--strength)}
+body.pictured :is(.group-title,h2,#statusFilters,footer){background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:7px;padding:4px 8px;width:fit-content;max-width:100%;color:var(--ink)}
+body.pictured :is(.group-title,h2):after{display:none}
+body[data-compact=true] :is(.site,.direct-site,.service-tile){padding:8px 11px;gap:8px;min-height:46px}
+body[data-compact=true] .mark{width:26px;height:26px;border-radius:7px}
+body[data-compact=true] .mark img{padding:2px}
+body[data-compact=true] :is(.copy small,.link-copy span,.link-arrow,.tile-address,.tile-metrics){display:none}
+body[data-compact=true] .service-tile .tile-head{display:flex;min-width:0}
+body[data-compact=true] .tile-head .tile-name{font-weight:550}
+body[data-compact=true] .service-tile[data-category=issue] .tile-icon{box-shadow:inset 0 0 0 1px var(--warn)}
+body[data-compact=true] .tile-head :is(.tile-state,a:not(.card-target)){display:none}
+body[data-compact=true] .tile-head .card-target{min-height:27px}
+body[data-compact=true] .service-tile:is(:hover,:focus-within) .tile-head a:not(.card-target){display:grid}
+@media(hover:none){body[data-compact=true] .tile-head a:not(.card-target){display:grid}}
+@container (max-width:185px){body[data-compact=true] .tile-head{gap:5px}}
+body[data-compact=true] .direct-site{font-size:13px}
+body[data-compact=true] .direct-site b{font-weight:550}
+body[data-compact=true] .site:focus-visible,body[data-compact=true] .site:hover{border-color:var(--blue)}

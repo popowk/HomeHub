@@ -143,7 +143,8 @@ const widgets=(()=>{
   const changed=['weather','city','lat','lon'].some(key=>config[key]!==value[key]);
   config=value;expand(false);
   $('overview').classList.toggle('hide-address',!!value.hideAddress);
-  strip.hidden=!value.calendar&&!value.weather;
+  const enabled=toolsPanel.configure(value);
+  strip.hidden=!value.calendar&&!value.weather&&!enabled;
   calendar.hidden=!value.calendar;$('weatherTile').hidden=!value.weather;
   if(changed){
    sequence++;loading=false;next=0;

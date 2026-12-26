@@ -9,7 +9,7 @@ async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
  const page=await ctx.newPage();page.setDefaultTimeout(5000);
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
- let policyHours=12,firstHub=true;
+ let policyHours=12,firstHub=true,ledger=[],trends=0;
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
@@ -45,6 +45,13 @@ async function checkSettings(browser){
   if(u.pathname==='/api/runtime'){
    if(method==='POST')runtime=request.postDataJSON();
    return route.fulfill({json:runtime});
+  }
+  if(u.pathname==='/api/trends'){
+   trends++;return route.fulfill({json:{updated:new Date().toISOString(),groups:[{source:'douyin',items:[{title:'新相机',url:'https://www.douyin.com/search/test'}]},{source:'weibo',items:[{title:'摄影',url:'https://s.weibo.com/weibo?q=test'}]}]}})
+  }
+  if(u.pathname==='/api/subscriptions'){
+   if(method==='POST')ledger=request.postDataJSON().items;
+   return route.fulfill({json:{items:ledger,revision:'test'}})
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
@@ -334,6 +341,7 @@ async function checkSettings(browser){
   await atSettings();await page.locator('#menuSite').click();
   assert.equal(await page.locator('#dayStrip').isVisible(),false);
   await page.locator('#showCalendar').check();await page.locator('#hideAddress').check();
+  for(const id of ['showTrends','showCosts','showNetwork','minimalNav','minimalHub'])await page.locator('#'+id).check();
   await page.locator('#showWeather').check();await page.locator('#cityQuery').fill('济南');
   await page.locator('#cityFind').click();await page.locator('#cityChoices').waitFor();
   await page.locator('#siteForm input[name=title]').fill('Bookmarks');
@@ -342,6 +350,22 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#hubBrand').textContent(),'Devices');
   await page.locator('#closeSettings').click();
   await page.locator('#weatherTemp').filter({hasText:'9°'}).waitFor();
+  assert.equal(trends,0,'no feed on first paint');
+  assert.equal(await page.locator('body').getAttribute('data-compact'),'true');
+  await page.locator('#trendsToggle').click();
+  await page.locator('.headline').nth(1).waitFor();
+  await page.locator('#trendFilter').fill('相机');assert.equal(await page.locator('.headline').count(),1);
+  await page.locator('#costsToggle').click();await page.locator('#costAdd').click();
+  await page.locator('#costName').fill('订阅测试');await page.locator('#costPrice').fill('19.99');
+  await page.locator('#costForm button[type=submit]').click();
+  await page.locator('#costTotals').filter({hasText:'239.88'}).waitFor();
+  await page.locator('.cost-row button').first().click();await page.locator('#costPrice').fill('20');
+  await page.locator('#costForm button[type=submit]').click();
+  await page.locator('#costTotals').filter({hasText:'240.00'}).waitFor();
+  page.once('dialog',d=>d.accept());await page.locator('.cost-row .danger').click();
+  await page.locator('.cost-row').waitFor({state:'detached'});assert.equal(ledger.length,0);
+  assert.ok(await page.locator('#dayStrip').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'mobile widget overflow');
+  await page.locator('#toolClose').click();
   assert.equal(await page.locator('.tile-address:visible').count(),0);
   await page.locator('#calendarToggle').click();
   await page.locator('#monthGrid [aria-current=date]').waitFor();
@@ -350,6 +374,7 @@ async function checkSettings(browser){
   await page.locator('#calendarToggle').click();
   await atSettings();await page.locator('#menuSite').click();
   assert.equal(await page.locator('#showCalendar').isChecked(),true);
+  for(const id of ['showTrends','showCosts','showNetwork','minimalNav','minimalHub'])await page.locator('#'+id).uncheck();
   await page.locator('#showWeather').uncheck();await page.locator('#showCalendar').uncheck();await page.locator('#hideAddress').uncheck();
   await page.locator('#siteSave').click();await page.locator('#siteMessage').filter({hasText:'已保存'}).waitFor();
   assert.equal(await page.locator('#dayStrip').isVisible(),false);

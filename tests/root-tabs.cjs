@@ -81,6 +81,14 @@ module.exports=async function rootTabs(browser){
     assert.deepEqual(result,['/lovelace',tag,device.id,device.id,'shared='+device.id,{tag,method:'POST',auth:tag+' Bearer fake'},tag]);
    }))
   }
+  // A second normal launch must not create a new NAS frame or repeat login.
+  const hub=await ctx.newPage();hub.setDefaultTimeout(6500);
+  await hub.goto(origin+'/hub');
+  const duplicate=hub.locator('.card-target[data-launch=nas].live-elsewhere');
+  await duplicate.waitFor();await duplicate.click();
+  await hub.locator('#tabNotice').waitFor();
+  assert.equal(await hub.locator('#workspace iframe').count(),0);
+  await hub.close();
   // Exercise desktop and preview assumptions within actual nested frames.
   for(const id of ['qbit','peerbanhelper']){
    const tag=id+'.'+'C'.repeat(22);
