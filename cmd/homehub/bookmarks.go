@@ -201,6 +201,8 @@ type catalogSnapshot struct {
 	revision string
 	catalog  bookmarkCatalog
 	icons    map[bool]map[string]iconSource
+	linksMu  sync.Mutex
+	links    []*privateIndex
 }
 
 type iconSource struct {

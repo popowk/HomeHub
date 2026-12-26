@@ -98,6 +98,8 @@ async function refreshLogs(){
   const query=logCursor?'?cursor='+encodeURIComponent(logCursor):'';
   const d=await fetchJSON('/api/diagnostics'+query);
   showDiagnostics(d.report);
+  updateBusy=updatePending||['queued','checking','verifying','downloading','installing'].includes(d.report.update?.last_state);
+  logDelay=logCursor&&d.cursor===logCursor?Math.min(logDelay*2,60000):5000;
   if(!d.cursor||logCursor!==d.cursor){
    const keep=d.keep||0;
    if(keep>logEvents.length){logCursor='';throw Error('日志已变化，请刷新')}
@@ -106,8 +108,8 @@ async function refreshLogs(){
    paintLogs()
   }
   $('logsState').textContent='采集'+(captureEnabled?'已开启':'已关闭')+' · '+logEvents.length+' 条'
- }catch(e){$('logsState').textContent=e.message}
- finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false}
+ }catch(e){$('logsState').textContent=e.message;logDelay=Math.min(logDelay*2,60000)}
+ finally{logsLoading=false;if(!logsClearing)$('logsClear').disabled=false;scheduleLogRead()}
 }
 $('logsRefresh').onclick=refreshLogs;
 $('logsClear').onclick=async()=>{
@@ -126,13 +128,24 @@ $('logsClear').onclick=async()=>{
 $('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;$('logSearch').oninput=paintLogs;
 // Keep periodic work scoped to the visible tab and the active admin page.
 let statusTimer,logTimer,captureTimer,healthTimer;
+let logDelay=5000,updateBusy=false,logsInView=!window.IntersectionObserver;
+function scheduleLogRead(){
+ clearTimeout(logTimer);
+ if(document.hidden||currentPane!==$('diag'))return;
+ if(updatePending||updateBusy||logsInView)logTimer=setTimeout(refreshLogs,updatePending||updateBusy?5000:logDelay)
+}
+if(window.IntersectionObserver){
+ new IntersectionObserver(([entry])=>{
+  logsInView=entry.isIntersecting;
+  scheduleLogRead()
+ },{root:$('adminBody')}).observe($('logsData').closest('section'))
+}
 function checksVisible(){
  return !document.hidden&&$('settingsMenu').open&&!currentPane&&!$('healthBar').hidden
 }
 function syncPanelPolling(){
- clearInterval(logTimer);clearTimeout(healthTimer);
+ clearTimeout(healthTimer);scheduleLogRead();
  if(document.hidden)return;
- if(currentPane===$('diag'))logTimer=setInterval(refreshLogs,5000);
  if(checksVisible()&&checking)healthTimer=setTimeout(queryChecks,1800)
 }
 function syncCaptureTimer(){

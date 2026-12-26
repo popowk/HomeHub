@@ -65,13 +65,24 @@ function watchIcons(list,root=null){
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
 function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
-function render(keepNative,links){
+// A label, group or order change must not reset an unrelated live device.
+function frameBinding(s){
+ return JSON.stringify([s.id,s.url,s.mode,s.route,s.tls_pin,s.tls_pin_target,s.ikuai_tls_target,actualRoute(s),
+  canFrame(s),localAssistant(s),inlineWorkspace(s),navSettings.workspaces?.includes(s.id)])
+}
+function render(keepNative,links,previous=new Map()){
  const adaptive=!nativePanel&&services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
  $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||!block;
  $('adaptiveSummary').textContent=block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理';
  $('adaptiveAdvice').textContent=adaptiveSetupAdvice(adaptiveProxyStatus);
- secondary='';for(const f of frames.values())f.remove();frames.clear();
+ for(const [id,frame] of frames){
+  const service=services.find(s=>s.id===id);
+  if(!service||previous.get(id)!==frameBinding(service))discardFrame(id,frame);
+  else frame.title=service.name
+ }
+ if(!frames.has(secondary))secondary='';
+ const retained=frames.has(active)?active:'';
  $('tabs').replaceChildren();$('cards').replaceChildren();
  const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
  loadDirectLinks(links);
@@ -133,7 +144,7 @@ function render(keepNative,links){
  if(!services.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='暂无设备';$('cards').append(empty)}
  const requested=new URLSearchParams(location.search).get('device');
  const launch=document.body.dataset.openDevice;delete document.body.dataset.openDevice;
- select(keepNative||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus();
+ select(keepNative||retained||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus();
  watchIcons($('tabs'));watchIcons($('cards'),$('overview'))
 }
 let configLoaded=false,loadingConfig=false;
@@ -149,6 +160,7 @@ async function load(){
   const {data:d,token,error}=await (pending||readHubConfig());
   if(error)throw error;
   if(!Array.isArray(d.services))throw Error('配置响应异常');
+  const previous=new Map(services.filter(s=>frames.has(s.id)).map(s=>[s.id,frameBinding(s)]));
   servicesRevision=/^[0-9a-f]{64}$/.test(token)?token:"";
   pinOTPRequired=!!d.device_pin_totp_required;
   navSettings=d.device_top_nav||{};
@@ -160,7 +172,7 @@ async function load(){
   metrics=d.device_metrics;metricsLimit=d.metrics_limit||16;
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
-  render(nativePanel?.configure(d),d.direct_links);
+  render(nativePanel?.configure(d),d.direct_links,previous);
   configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}

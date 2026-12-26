@@ -1,4 +1,4 @@
-let directView=0;
+let directView=0,privateGroups=[];
 async function loadDirectLinks(initial){
  const root=document.createDocumentFragment(),ticket=++directView;
  try{
@@ -12,19 +12,20 @@ async function loadDirectLinks(initial){
     link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(link)
    }
   }
-  $('directLinks').replaceChildren(root)
- }catch{if(ticket!==directView)return;$('directLinks').replaceChildren()}
- watchIcons($('directLinks'),$('overview'))
+  privateGroups=groups||[];$('directLinks').replaceChildren(root)
+ }catch{if(ticket!==directView)return;privateGroups=[];$('directLinks').replaceChildren()}
+ watchIcons($('directLinks'),$('overview'));
+ if($('allDevices').open)listDevices()
 }
 $('hubHome').onclick=()=>select('');
 function fitTabs(){
  const root=$('tabs'),more=$('devicePicker'),buttons=[...root.children];
- const gap=parseFloat(getComputedStyle(root.parentElement).columnGap)||0;
- const available=root.clientWidth+(more.hidden?0:more.offsetWidth+gap);
+ const label=more.querySelector('span');label.hidden=true;
+ const available=root.clientWidth;
  for(const b of buttons)b.hidden=false;
  const widths=buttons.map(b=>b.getBoundingClientRect().width+3);
- more.hidden=widths.reduce((a,b)=>a+b,0)<=available+3;
- if(more.hidden)return;
+ if(widths.reduce((a,b)=>a+b,0)<=available+3)return;
+ label.hidden=false;
  const limit=root.clientWidth+3;let space=limit;
  const selected=buttons.findIndex(b=>b.dataset.id===active);
  if(selected>=0&&widths[selected]<=space)space-=widths[selected];
@@ -34,24 +35,85 @@ function fitTabs(){
   if(!b.hidden)space-=widths[i]
  }
 }
-$('devicePicker').onclick=()=>{
- $('deviceQuery').value='';listDevices();$('allDevices').showModal();$('deviceQuery').focus();
+const quickDialog=$('allDevices'),quickInput=$('deviceQuery'),choices=$('deviceChoices');
+let quickSites=[],quickTicket=0,quickState='',quickRow=0;
+function showQuickSearch(){
+ if(!configLoaded||document.querySelector('dialog[open]'))return;
+ quickInput.value='';quickState='';quickSites=[];quickRow=0;
+ quickDialog.showModal();quickInput.focus();listDevices()
+}
+$('devicePicker').onclick=showQuickSearch;
+$('closeDevices').onclick=()=>quickDialog.close();
+quickDialog.onclose=()=>{
+ quickTicket++;quickInput.value='';quickSites=[];choices.replaceChildren();$('quickStatus').textContent=''
 };
 function matchesDevice(s,q){
  return [s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q)
 }
-function listDevices(){
- const q=$('deviceQuery').value.trim().toLowerCase();
- const root=$('deviceChoices');root.replaceChildren();
- for(const s of services){
-  if(!matchesDevice(s,q))continue;
-  const b=button(s);b.addEventListener('click',()=>$('allDevices').close(),{capture:true});root.append(b);
- }
- if(!root.children.length)root.textContent='没有匹配的设备';
- watchIcons(root)
+async function readQuickSites(){
+ const ticket=++quickTicket;
+ quickState='loading';
+ try{
+  const rows=await fetchJSON('/api/quick-sites');
+  if(ticket!==quickTicket)return;
+  quickSites=rows.map(b=>({...b,text:[b.title,b.group,b.url,b.keywords,b.description].join(' ').toLowerCase()}));
+  quickState='ready'
+ }catch{if(ticket!==quickTicket)return;quickState='failed'}
+ if(quickDialog.open)listDevices()
 }
-$('deviceQuery').oninput=listDevices;
-$('closeDevices').onclick=()=>$('allDevices').close();
+function highlightQuickRow(index){
+ const rows=choices.children;
+ if(!rows.length)return;
+ rows[quickRow]?.classList.remove('current');
+ quickRow=(index+rows.length)%rows.length;
+ rows[quickRow].classList.add('current');
+ rows[quickRow].scrollIntoView({block:'nearest'})
+}
+function launchChoice(node,e){
+ const device=node.device;
+ if(device){
+  quickDialog.close();
+  if(!nativePanel&&actualRoute(device)==='direct'&&!canSetupLAN(device)&&!localAssistant(device)){
+   if(confirmDirect(device))window.open(device.url,'_blank','noopener,noreferrer')
+  }else openDevice(device,e)
+ }else node.click()
+}
+function listDevices(){
+ const q=quickInput.value.trim().toLowerCase();
+ if(q&&!quickState)readQuickSites();
+ const results=document.createDocumentFragment();
+ let count=0;
+ function add(title,kind,group,href,device){
+  if(++count>80)return;
+  const node=document.createElement(device?'button':'a');
+  if(device){node.device=device;node.onclick=e=>launchChoice(node,e)}
+  else{node.href=href;node.target='_blank';node.rel='noopener noreferrer';node.onclick=()=>quickDialog.close()}
+  node.append(adminNode('span',title),adminNode('small',kind+(group?' · '+group:'')));
+  results.append(node)
+ }
+ for(const s of services)if(matchesDevice(s,q))add(s.name,'设备',s.group,'',s);
+ for(const g of privateGroups)for(const b of g.Items){
+  if([g.Name,b.title,b.description].join(' ').toLowerCase().includes(q))add(b.title,'书签',g.Name,'/go/'+encodeURIComponent(b.key))
+ }
+ if(q)for(const b of quickSites)if(b.text.includes(q))add(b.title,'导航',b.group,b.url);
+ choices.replaceChildren(results);
+ if(count)highlightQuickRow(Math.min(quickRow,choices.children.length-1));
+ $('quickStatus').textContent=q&&quickState==='failed'?'导航读取失败，请重新打开搜索':count>80?'共 '+count+' 项，请输入更具体的关键词':count?'':q&&quickState==='loading'?'搜索中…':'没有匹配项'
+}
+quickInput.oninput=()=>{quickRow=0;choices.scrollTop=0;listDevices()};
+quickInput.onkeydown=e=>{
+ if(e.isComposing||!choices.children.length)return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();highlightQuickRow(quickRow+(e.key==='ArrowDown'?1:-1))
+ }else if(e.key==='Enter'&&!e.repeat){
+  e.preventDefault();launchChoice(choices.children[quickRow],e)
+ }
+};
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='k'||$('settingsMenu').open)return;
+ e.preventDefault();
+ if(quickDialog.open){quickInput.focus();quickInput.select()}else showQuickSearch()
+});
 // Showing the overflow picker changes the observed width. Commit those
 // changes after the current observer delivery, once per animation frame.
 let tabFrame=0;

@@ -91,7 +91,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 <header>
 <button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <a class="brand" href="/" aria-label="{{.Site.Title}}">{{if .Site.Logo}}<img src="{{.Site.LogoPath}}" alt="">{{else}}<svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>{{end}}<span>{{.Site.Title}}{{if .Site.Subtitle}}<small>{{.Site.Subtitle}}</small>{{end}}</span></a>
-<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索网站、分类或网址" aria-label="搜索网站" autocomplete="off"><kbd>⌘ K</kbd><button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
+<div id="searchBar"><select id="engine" aria-label="搜索引擎"><option value="local">站内</option><option value="baidu">百度</option><option value="bing">必应</option><option value="google">Google</option><option value="duck">DuckDuckGo</option></select><input id="search" type="search" placeholder="搜索网站、分类或网址" aria-label="搜索网站" autocomplete="off">{{if .Signed}}<a href="/hub#search" title="快捷搜索设备、书签和网站"><kbd>⌘ K</kbd></a>{{else}}<kbd>⌘ K</kbd>{{end}}<button id="doSearch" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
 {{if .Signed}}<div class="page-switch" role="group" aria-label="切换页面"><a href="/" aria-current="page">导航</a><a href="/hub">书签</a></div><a id="openSettings" href="/hub#settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></a>{{else}}<a href="/login" class="action">登录</a>{{end}}
 </header>
 <div id="shade"></div>
@@ -154,13 +154,27 @@ for(const img of document.querySelectorAll('.mark img')){
  const ready=()=>{if(img.naturalWidth)img.className='ready'};
  img.onload=ready;ready();
 }
-function sync(){
- const visible=sections.filter(s=>!s.hidden);
- const active=visible.filter(s=>s.getBoundingClientRect().top<=80).pop()||visible[0];
- links.forEach((a,i)=>{if(sections[i]===active)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')});
-}
 const content=document.querySelector('main');
-content.addEventListener('scroll',sync,{passive:true});sync();
+let activeSection=null,syncFrame=0,clickedSection=null;
+function sync(){
+ syncFrame=0;
+ const visible=sections.filter(s=>!s.hidden);
+ const atEnd=content.scrollHeight>content.clientHeight+1&&content.scrollHeight-content.scrollTop-content.clientHeight<=2;
+ let active=visible[0];
+ if(atEnd)active=clickedSection&&visible.includes(clickedSection)?clickedSection:visible.at(-1);
+ else{
+  clickedSection=null;
+  for(const s of visible){if(s.getBoundingClientRect().top>80)break;active=s}
+ }
+ if(activeSection===active)return;
+ if(activeSection)links[sections.indexOf(activeSection)].removeAttribute('aria-current');
+ if(active)links[sections.indexOf(active)].setAttribute('aria-current','location');
+ activeSection=active
+}
+function scheduleSync(){if(!syncFrame)syncFrame=requestAnimationFrame(sync)}
+links.forEach((link,i)=>link.addEventListener('click',()=>{clickedSection=sections[i];scheduleSync()}));
+content.addEventListener('scroll',scheduleSync,{passive:true});
+window.addEventListener('resize',scheduleSync);sync();
 const engine=document.querySelector('#engine');
 const engines={baidu:'https://www.baidu.com/s?wd=',bing:'https://www.bing.com/search?q=',google:'https://www.google.com/search?q=',duck:'https://duckduckgo.com/?q='};
 function choose(){
@@ -177,22 +191,35 @@ function performSearch(){
  else if(Object.hasOwn(engines,engine.value))window.open(engines[engine.value]+encodeURIComponent(term),'_blank','noopener,noreferrer');
 }
 document.querySelector('#doSearch').onclick=performSearch;
+let lastTerm='',searchIndex;
 query.oninput=()=>{
  const term=engine.value==='local'?query.value.toLowerCase().trim():'';
- sections.forEach((s,i)=>{
+ if(term===lastTerm)return;
+ lastTerm=term;
+ searchIndex??=sections.map((s,i)=>({
+  s,link:links[i],badge:s.querySelector('h2 small'),
+  cards:Array.from(s.querySelectorAll('.site'),a=>[a,(links[i].title+' '+a.title+' '+a.dataset.tags).toLowerCase()])
+ }));
+ for(const {s,link,cards,badge} of searchIndex){
   let count=0;
-  for(const a of s.querySelectorAll('.site')){
-   a.hidden=!(links[i].title+' '+a.title+' '+a.dataset.tags).toLowerCase().includes(term);
-   if(!a.hidden)count++;
+  for(const [a,text] of cards){
+   const show=text.includes(term);
+   if(a.hidden===show)a.hidden=!show;
+   if(show)count++
   }
-  links[i].hidden=s.hidden=count===0;
-  s.querySelector('h2 small').textContent=count;
- });
+  if(s.hidden!==(count===0))link.hidden=s.hidden=count===0;
+  if(badge.textContent!==String(count))badge.textContent=count
+ }
  document.querySelector('#empty').hidden=sections.some(s=>!s.hidden);
- content.scrollTo(0,0);sync();
+ clickedSection=null;content.scrollTo(0,0);scheduleSync()
 };
 document.addEventListener('keydown',e=>{
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();query.focus();query.select()}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
+  e.preventDefault();
+  const quick=document.querySelector('#searchBar a');
+  if(quick)quick.click();else{query.focus();query.select()}
+  return
+ }
  if(e.key==='Escape'&&mobile.matches&&document.body.classList.contains('fold')){toggle(false);mobileMenu.focus();return}
  if(e.key==='Escape'){query.value='';query.oninput();if(mobile.matches)toggle(false)}
  if(e.key==='Enter'&&!e.isComposing&&document.activeElement===query)performSearch();

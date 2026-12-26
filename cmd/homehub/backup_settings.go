@@ -111,12 +111,16 @@ func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		p = next
 	}
 	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(a.backupSummary(p))
+}
+
+func (a *App) backupSummary(p backupSettings) map[string]any {
 	last, e := os.ReadFile(a.dataPath("backup-last-run"))
 	next := p.nextRun(time.Now(), string(last))
 	if e != nil && !os.IsNotExist(e) {
 		next = "unknown"
 	}
-	json.NewEncoder(w).Encode(map[string]any{"settings": p, "revision": p.revision(), "next": next})
+	return map[string]any{"settings": p, "revision": p.revision(), "next": next}
 }
 
 // A completed run is recorded separately so removing its files does not

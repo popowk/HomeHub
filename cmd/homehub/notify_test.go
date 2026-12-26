@@ -1,7 +1,7 @@
 package main
 import("testing";"encoding/json";"strings";"net/http/httptest";"time")
 func TestNoticeFormats(t *testing.T){
- v:=Notice{"nas","unreachable",0,"2026-01-01T00:00:00Z"}
+ v:=Notice{Service: "nas", State: "unreachable", Status: 0, Time: "2026-01-01T00:00:00Z"}
  for _,format:=range []string{"json","dingtalk","feishu"}{b,e:=json.Marshal(noticePayload(format,v));if e!=nil||!strings.Contains(string(b),"nas"){t.Fatal(format,e)}}
  a:=&App{}
  w:=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("POST","http://hub/api/notify/test",nil));if w.Code==200||w.Code==202{t.Fatal("unauthorized")}

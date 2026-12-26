@@ -57,5 +57,10 @@ function openDevice(s,event,newTab=false){
  document.body.append(form);form.requestSubmit();form.remove()
 }
 watchVisibility();
-load().then(()=>{if(location.hash==='#settings'&&configLoaded){history.replaceState(null,'',location.pathname);openSettings()}});
+load().then(()=>{
+ const target=location.hash;
+ if(!configLoaded||!['#settings','#search'].includes(target))return;
+ history.replaceState(null,'',location.pathname+location.search);
+ if(target==='#settings')openSettings();else showQuickSearch()
+});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

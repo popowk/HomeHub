@@ -345,6 +345,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case adminScript.path:adminScript.serve(w,r)
  case hubScript.path:hubScript.serve(w,r)
  case "/api/direct-links":a.hubLinks(w,r)
+ case "/api/quick-sites":a.quickSites(w,r)
  case "/api/layout":a.layoutAPI(w,r)
  case "/api/weather":a.weather(w,r)
  case "/api/weather/cities":a.citySearch(w,r)

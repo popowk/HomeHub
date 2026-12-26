@@ -148,6 +148,7 @@ const selectedSites=new Set(),healthBySite=new Map();
 let bulkMode=false,healthRequest=0,checking=false;
 const healthNames={missing:'疑似失效',uncertain:'待复查',restricted:'受限',ok:'正常'};
 function clearSiteTools(){
+ closeImport();
  checking=false;bulkMode=false;selectedSites.clear();healthBySite.clear();healthRequest++;clearTimeout(healthTimer);
  $('bulkBar').hidden=$('healthBar').hidden=true;
  $('bulkMode').textContent='批量管理';$('showChecks').setAttribute('aria-expanded','false');
@@ -294,12 +295,12 @@ function clearCatalog(){
 async function readBooks(){
  clearSiteTools();
  resetUndo();const ticket=++catalogRead;
- revision='';$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
+ revision='';$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
  try{
   const data=await fetchJSON('/api/bookmarks');if(ticket!==catalogRead)return;
   books=data.items;categories=data.groups;revision=data.revision;if($('settingsMenu').open)listBooks();$('catalogMessage').textContent='';
-  $('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
+  $('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
  }catch{if(ticket===catalogRead)$('catalogMessage').textContent='无法读取导航，请重新打开设置。'}
 }
 $('manageBookmarks').onclick=()=>editBook();

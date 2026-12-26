@@ -201,3 +201,29 @@ func TestSiteLayoutAcrossBrowsers(t *testing.T) {
 		t.Fatal("first paint layout or title")
 	}
 }
+
+func TestQuickSitesVisibility(t *testing.T) {
+	a, c := navFixture(t)
+	const api = "/api/quick-sites"
+	if w := navRequest(a, nil, api, "", ""); w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	const data = `{"groups":[{"name":"main"},{"name":"personal","hub":true,"visibility":"signed"},{"name":"hide","visibility":"hidden"}],
+	"items":[{"group":"main","title":"Public","url":"https://public.example"},
+	{"group":"main","title":"Member","url":"https://member.example","visibility":"signed"},
+	{"group":"main","title":"Guest","url":"https://guest.example","visibility":"guest"},
+	{"group":"main","title":"Hidden","url":"https://item.example","visibility":"hidden"},
+	{"group":"hide","title":"Hidden","url":"https://hidden.example"},
+	{"group":"personal","title":"Private","url":"http://192.168.1.2/secret"}]}`
+	_, rev, _ := a.bookmarks()
+	if w := navRequest(a, c, "/api/bookmarks", data, rev); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	w := navRequest(a, c, api, "", "")
+	var sites []bookmark
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" ||
+		json.Unmarshal(w.Body.Bytes(), &sites) != nil || len(sites) != 2 ||
+		sites[0].Title != "Public" || sites[1].Title != "Member" || strings.Contains(w.Body.String(), "secret") {
+		t.Fatal("invalid search scope")
+	}
+}

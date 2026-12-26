@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -21,13 +22,21 @@ type Notice struct {
 	State   string `json:"state"`
 	Status  int    `json:"status"`
 	Time    string `json:"time"`
+	Started string `json:"started,omitempty"`
 }
 type incident struct {
 	target string
 	state  string
+	since  string
+}
+type pendingIncident struct {
+	target, since string
+	count         int
 }
 type Notifier struct {
 	active                 map[string]incident
+	streaks                map[string]pendingIncident
+	threshold              int
 	a                      *App
 	secret                 string
 	restricted, publicOnly bool
@@ -96,6 +105,21 @@ func noticePayload(format string, v Notice) any {
 		msg = "HomeHub · " + title
 		if v.State != "test" {
 			msg += "\n设备 " + v.Service
+		}
+		if v.State == "reachable" && v.Started != "" {
+			start, err := time.Parse(time.RFC3339, v.Started)
+			end, e := time.Parse(time.RFC3339, v.Time)
+			if err == nil && e == nil && !end.Before(start) {
+				seconds := int(end.Sub(start).Seconds())
+				switch {
+				case seconds >= 3600:
+					msg += fmt.Sprintf("\n异常持续 %d 小时 %d 分钟", seconds/3600, seconds/60%60)
+				case seconds >= 60:
+					msg += fmt.Sprintf("\n异常持续 %d 分 %d 秒", seconds/60, seconds%60)
+				default:
+					msg += fmt.Sprintf("\n异常持续 %d 秒", seconds)
+				}
+			}
 		}
 		if v.Status > 0 {
 			msg += fmt.Sprintf(" · HTTP %d", v.Status)
@@ -195,9 +219,11 @@ func (n *Notifier) restoreIncidents(results map[string]monitorEntry) {
 	}
 	for id, m := range results {
 		key := incidentKey(m.Target)
-		switch state := saved[key]; state {
+		// Older releases stored the state without the first failed probe time.
+		state, since, _ := strings.Cut(saved[key], "@")
+		switch state {
 		case "restricted", "unreachable", "degraded":
-			n.active[id] = incident{key, state}
+			n.active[id] = incident{key, state, since}
 		}
 	}
 }
@@ -207,7 +233,7 @@ func (n *Notifier) persistIncidents() {
 	}
 	saved := make(map[string]string, len(n.active))
 	for _, v := range n.active {
-		saved[v.target] = v.state
+		saved[v.target] = v.state + "@" + v.since
 	}
 	data, _ := json.Marshal(saved)
 	if writePrivate(filepath.Join(n.spoolDir, "incidents.json"), data) != nil {
@@ -224,6 +250,14 @@ func (a *App) notifyRound(results map[string]monitorEntry) {
 	if n.active == nil {
 		n.restoreIncidents(results)
 	}
+	if n.streaks == nil {
+		n.streaks = make(map[string]pendingIncident)
+	}
+	for id := range n.streaks {
+		if _, ok := results[id]; !ok {
+			delete(n.streaks, id)
+		}
+	}
 	changed := false
 	for id, old := range n.active {
 		if next, ok := results[id]; !ok || old.target != incidentKey(next.Target) {
@@ -233,28 +267,45 @@ func (a *App) notifyRound(results map[string]monitorEntry) {
 	}
 	for id, next := range results {
 		state := probeState(next.Result)
-		switch state {
-		case "restricted":
-			if !n.restricted && next.Result.Status != 404 {
+		previous, open := n.active[id]
+		outage := state == "unreachable" || state == "degraded" ||
+			state == "restricted" && (n.restricted || next.Result.Status == 404)
+		if !outage {
+			delete(n.streaks, id)
+			if !open || state != "reachable" {
 				continue
 			}
-		case "reachable", "unreachable", "degraded":
-		default:
+		} else if open {
 			continue
 		}
-		_, open := n.active[id]
-		if (open && state != "reachable") || (!open && state == "reachable") {
-			continue
+		now := next.CheckedAt
+		if now == "" {
+			now = time.Now().UTC().Format(time.RFC3339)
 		}
-		if !n.enqueue(Notice{id, state, next.Result.Status, time.Now().UTC().Format(time.RFC3339)}) {
-			continue
+		notice := Notice{Service: id, State: state, Status: next.Result.Status, Time: now}
+		if !open {
+			key := incidentKey(next.Target)
+			streak := n.streaks[id]
+			if streak.target != key {
+				streak = pendingIncident{target: key, since: now}
+			}
+			streak.count++
+			n.streaks[id] = streak
+			if streak.count < n.threshold || !n.enqueue(notice) {
+				continue
+			}
+			delete(n.streaks, id)
+			n.active[id] = incident{key, state, streak.since}
+		} else {
+			if n.format == "feishu" {
+				notice.Started = previous.since
+			}
+			if !n.enqueue(notice) {
+				continue
+			}
+			delete(n.active, id)
 		}
 		changed = true
-		if open {
-			delete(n.active, id)
-		} else {
-			n.active[id] = incident{incidentKey(next.Target), state}
-		}
 	}
 	if changed {
 		n.persistIncidents()
@@ -287,7 +338,7 @@ func (a *App) testNotification(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
-	notice := Notice{"homehub", "test", 0, time.Now().UTC().Format(time.RFC3339)}
+	notice := Notice{Service: "homehub", State: "test", Time: time.Now().UTC().Format(time.RFC3339)}
 	ok, status, retry := n.deliver(n.client(), notice)
 	n.recordDelivery(notice, status, ok, "test_failed")
 	w.Header().Set("Content-Type", "application/json")

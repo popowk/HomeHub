@@ -18,6 +18,14 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert.equal(await page.locator('.site:visible').count(),1);
    assert.equal(await page.locator('.site:visible').getAttribute('href'),'https://creator.douyin.com/creator-micro/home');
    await page.locator('#engine').selectOption('bing');
+   await page.setViewportSize({width:1280,height:520});
+   await page.evaluate(()=>{const main=document.querySelector('main');main.scrollTop=main.scrollHeight});
+   await page.locator('nav a:last-child[aria-current]').waitFor({state:'attached'});
+   const scroll=await page.locator('main').evaluate(m=>m.scrollTop);
+   assert.ok(scroll>0);
+   await page.locator('#search').fill('homehub');
+   assert.equal(await page.locator('main').evaluate(m=>m.scrollTop),scroll);
+
    assert.equal(await page.locator('.site:visible').count(),82);
    await page.reload();
    assert.equal(await page.locator('#engine').inputValue(),'bing');

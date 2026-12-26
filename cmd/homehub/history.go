@@ -428,8 +428,38 @@ func (a *App) restoreSection(kind string, raw []byte) error {
 	return badSnapshot
 }
 
+// Listings only include metadata. Revisions remain scoped to individual
+// sections so a preview, deletion or restore still checks the right version.
+func (a *App) historySummary(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	a.scheduleMu.Lock()
+	defer a.scheduleMu.Unlock()
+	var policy map[string]any
+	if p, err := a.backupPolicy(); err == nil {
+		policy = a.backupSummary(p)
+	}
+	histories := make(map[string]any, len(historyKinds))
+	for _, kind := range historyKinds {
+		unlock := a.lockHistory(kind)
+		current, err := a.currentSection(kind)
+		rows, scanErr := a.snapshots(kind)
+		unlock()
+		if err != nil || scanErr != nil {
+			w.WriteHeader(500)
+			return
+		}
+		histories[kind] = map[string]any{"revision": fmt.Sprintf("%x", sha256.Sum256(current)), "items": rows}
+	}
+	json.NewEncoder(w).Encode(map[string]any{"policy": policy, "histories": histories})
+}
+
 func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
+	if kind == "all" && r.Method == http.MethodGet {
+		a.historySummary(w)
+		return
+	}
 	var in struct{ Action, ID string }
 	if r.Method != "GET" {
 		if r.Method != "POST" || !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
