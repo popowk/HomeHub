@@ -227,23 +227,41 @@ func (s trendSource) read(ctx context.Context, get func(context.Context, string,
 			}
 		}
 	}
-	var alternate struct{ Data []trendItem }
-	// DailyHot and NewsNow use different result envelopes. Accept only links to
-	// the expected platform, including when the aggregator returns a redirect link.
-	if get(ctx, "https://api-hot.imsyy.top/"+s.id, &alternate) == nil {
-		if rows := s.clean(alternate.Data); len(rows) > 0 {
-			return rows
+	// The 60s instance returns a platform-specific data array. Its Bilibili route
+	// is not available, so use the official hot search above and UAPI below.
+	if s.id != "bilibili" {
+		var daily struct {
+			Status  int
+			Updated string `json:"update_time"`
+			Data    []trendItem
+		}
+		if get(ctx, "https://60s.7se.cn/v2/"+s.id, &daily) == nil && daily.Status == 200 &&
+			validTrendTime(daily.Updated, time.Now()) {
+			if rows := s.clean(daily.Data); len(rows) > 0 {
+				return rows
+			}
 		}
 	}
-	name := s.id
-	if name == "bilibili" {
-		name = "bilibili-hot-search"
+	var board struct {
+		Type    string
+		Updated string `json:"update_time"`
+		List    []trendItem
 	}
-	var news struct{ Items []trendItem }
-	if get(ctx, "https://newsnow.busiyi.world/api/s?id="+name, &news) == nil {
-		return s.clean(news.Items)
+	if get(ctx, "https://uapis.cn/api/v1/misc/hotboard?type="+s.id, &board) == nil && board.Type == s.id &&
+		validTrendTime(board.Updated, time.Now()) {
+		return s.clean(board.List)
 	}
 	return nil
+}
+
+// Do not republish an obsolete upstream snapshot as a newly fetched list.
+// UAPI timestamps include a timezone. 60s reports a Beijing wall clock.
+func validTrendTime(stamp string, now time.Time) bool {
+	t, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t, err = time.ParseInLocation(time.DateTime, stamp, time.FixedZone("UTC+8", 8*60*60))
+	}
+	return err == nil && now.Sub(t) < trendMaxAge && !t.After(now.Add(5*time.Minute))
 }
 
 // A slow or unavailable website must not invalidate the other three lists.
