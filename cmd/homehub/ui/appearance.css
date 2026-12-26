@@ -1,7 +1,57 @@
-body.pictured{isolation:isolate}
-body.pictured:before{position:fixed;inset:calc(-2 * var(--mist));content:'';z-index:-1;pointer-events:none;background:var(--wall) center / cover no-repeat;filter:blur(var(--mist));opacity:var(--strength)}
-body.pictured :is(.group-title,h2,#statusFilters,footer){background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:7px;padding:4px 8px;width:fit-content;max-width:100%;color:var(--ink)}
-body.pictured :is(.group-title,h2):after{display:none}
+/* Both views inherit the same palette. Only the settings sample can override the system. */
+body:is(.pictured,[data-weather]),#sceneSample[data-weather]{
+ --bg:var(--light-page);--panel:var(--light-card);--accent:var(--light-accent);--sky:var(--light-sky);--glow:var(--light-glow);
+ --text:#1e3046;--secondary:#455671;--line:#1939561c;--card-shadow:0 2px 6px #19395607;
+ --ink:color-mix(in srgb,var(--text) 92%,var(--accent));--muted:color-mix(in srgb,var(--secondary) 82%,var(--accent));
+ --paper:var(--panel);--blue:var(--accent);--soft:color-mix(in srgb,var(--accent) 12%,var(--panel));
+ --chrome:color-mix(in srgb,var(--panel) 58%,var(--bg))
+}
+@media(prefers-color-scheme:dark){
+ body:is(.pictured,[data-weather]),#sceneSample[data-weather]:not([data-tone=light]){
+  --bg:var(--dark-page);--panel:var(--dark-card);--accent:var(--dark-accent);--sky:var(--dark-sky);--glow:var(--dark-glow);
+  --text:#e9eef6;--secondary:#a7b6cb;--line:#ffffff17;--card-shadow:0 2px 7px #0000000f
+ }
+}
+#sceneSample[data-tone=light]{color-scheme:light}
+#sceneSample[data-tone=dark]{
+ color-scheme:dark;
+ --bg:var(--dark-page);--panel:var(--dark-card);--accent:var(--dark-accent);--sky:var(--dark-sky);--glow:var(--dark-glow);
+ --text:#e9eef6;--secondary:#a7b6cb;--line:#ffffff17;--card-shadow:0 2px 7px #0000000f
+}
+body:is(.pictured,[data-weather])>:is(header,aside){background:var(--chrome)}
+body:is(.pictured,[data-weather])>header :is(#tabs,.bar,#tabs button:not(.active)){background:transparent}
+body:is(.pictured,[data-weather])>header #tabs button:not(.active):hover{background:var(--soft)}
+body:is(.pictured,[data-weather]) :is(.site,.direct-site,.service-tile,.day-line){border-radius:13px;box-shadow:var(--card-shadow)}
+body:is(.pictured,[data-weather]) .card-target:after{border-radius:13px}
+body:is(.pictured,[data-weather]) :is(.tile-icon,.direct-site .device-symbol){color:var(--accent)}
+body:is(.pictured,[data-weather]) .mark img{background:color-mix(in srgb,#fff 78%,var(--soft))}
+body:is(.pictured,[data-weather]) :is(.group-title,main>section>h2){color:var(--ink);letter-spacing:.01em}
+body:is(.pictured,[data-weather]) :is(.group-title,main>section>h2):after{background:linear-gradient(90deg,var(--line),transparent)}
+body:is(.pictured,[data-weather]) :is(.group-title,main>section>h2) small{border:0;padding:0;font-weight:450;color:inherit;opacity:.8}
+body:is(.pictured,[data-weather]) #statusFilters button:not([aria-pressed=true]){color:color-mix(in srgb,var(--ink) 77%,var(--muted))}
+body:is(.pictured,[data-weather]) :is(.site,.direct-site,.service-tile):is(:hover,:focus-within){border-color:color-mix(in srgb,var(--accent) 52%,var(--line))}
+
+/* A photo takes precedence over the forecast. Bound the tint even on saturated images. */
+body.pictured{
+ isolation:isolate;--photo:var(--wall-color,#7c91ad);--brightness:var(--wall-light,.5);
+ --light-page:color-mix(in srgb,#f2f5fa,var(--photo) 10%);
+ --light-card:color-mix(in srgb,white,var(--photo) calc(5% + 6% * var(--brightness)));
+ --light-accent:color-mix(in srgb,#192b41,var(--photo) 27%);
+ --dark-page:color-mix(in srgb,#0e1722,var(--photo) 7%);
+ --dark-card:color-mix(in srgb,#18212e,var(--photo) calc(15% - 8% * var(--brightness)));
+ --dark-accent:color-mix(in srgb,#eaf2ff,var(--photo) 29%)
+}
+body>.wallpaper{position:fixed;top:calc(-2 * var(--mist));left:calc(-2 * var(--mist));z-index:-2;pointer-events:none;
+ width:calc(100% + 4 * var(--mist));height:calc(100% + 4 * var(--mist));object-fit:cover;filter:blur(var(--mist));opacity:var(--strength)}
+/* Feather the backing only behind exposed text so a busy photo stays legible. */
+body.pictured :is(.group-title,main>section>h2,#statusFilters,footer,#empty){isolation:isolate;position:relative;max-width:100%;width:fit-content;color:var(--ink);text-shadow:0 0 3px var(--bg)}
+body.pictured :is(footer,#empty){margin-inline:auto}
+body.pictured :is(.group-title,main>section>h2,#statusFilters,footer,#empty):before{content:"";position:absolute;z-index:-1;inset:-3px -7px;pointer-events:none;background:var(--bg);opacity:calc(.35 + .6 * var(--strength));filter:blur(6px)}
+body.pictured :is(.group-title,main>section>h2):after{display:none}
+@supports not (color:color-mix(in srgb,white,black)){
+ body:is(.pictured,[data-weather]),#sceneSample[data-weather]{--ink:var(--text);--muted:var(--secondary);--soft:var(--bg);--chrome:var(--panel)}
+ body.pictured{--light-page:#e8eef6;--light-card:#fafbfe;--light-accent:#405f82;--dark-page:#101926;--dark-card:#1b293c;--dark-accent:#afcaff}
+}
 body[data-compact=true] :is(.site,.direct-site,.service-tile){padding:8px 11px;gap:8px;min-height:46px}
 body[data-compact=true] .mark{width:26px;height:26px;border-radius:7px}
 body[data-compact=true] .mark img{padding:2px}
