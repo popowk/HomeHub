@@ -395,3 +395,29 @@ func TestDeleteLegacySnapshotAndRejectSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCombinedHistoryMatchesSectionMetadata(t *testing.T) {
+	a, c := navFixture(t)
+	const path = "/api/history?kind=all"
+	if w := navRequest(a, nil, path, "", ""); w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	if w := navRequest(a, c, path, `{"action":"backup"}`, ""); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	w := navRequest(a, c, path, "", "")
+	var data struct {
+		Policy    struct{ Revision string }
+		Histories map[string]json.RawMessage
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Histories) != 4 ||
+		data.Policy.Revision == "" || strings.Contains(w.Body.String(), "192.168.") {
+		t.Fatal("invalid summary", w.Code)
+	}
+	for _, kind := range historyKinds {
+		individual := navRequest(a, c, "/api/history?kind="+kind, "", "")
+		if strings.TrimSpace(individual.Body.String()) != string(data.Histories[kind]) {
+			t.Fatal("metadata or revision differs", kind)
+		}
+	}
+}

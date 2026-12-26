@@ -44,6 +44,7 @@ function paintStatus(){
 let polling=false,statusFailures=0,statusRetryAt=0;
 function pollOverview(){
  if(document.hidden||Date.now()<statusRetryAt)return;
+ if($('settingsMenu').open&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
  if(configLoaded&&$('overview').hidden&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
  refreshStatus()
 }
@@ -76,6 +77,7 @@ function renderNotify(n){
  const form=$('notifyForm');
  form.reset();form.hidden=!!n.managed;
  $('notifySummary').textContent=(n.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 待发送 '+n.queued:n.configured?'通知已暂停':'未配置')+(n.managed?' · 环境变量管理':'');
+ $('notifyThreshold').value=String(n.threshold||(n.configured?1:2));
  $('notifyEnabled').checked=!!n.enabled;$('notifyRestricted').checked=!!n.restricted;
  $('notifyEndpoint').placeholder=n.configured?'已保存，留空保留原地址':'https://open.feishu.cn/open-apis/bot/v2/hook/…';
  $('notifySecret').placeholder=n.signed?'已保存，更换地址时请重新输入':'机器人启用签名校验时填写';
@@ -94,7 +96,7 @@ $('notifyDetails').ontoggle=async()=>{
 };
 async function submitNotify(remove=false){
  const status=$('notifyResult'),panel=$('notifyDetails'),id=notifyTicket;
- const data={enabled:$('notifyEnabled').checked,endpoint:$('notifyEndpoint').value.trim(),secret:$('notifySecret').value.trim(),restricted:$('notifyRestricted').checked,clearSecret:$('clearSign').checked,remove};
+ const data={threshold:Number($('notifyThreshold').value),enabled:$('notifyEnabled').checked,endpoint:$('notifyEndpoint').value.trim(),secret:$('notifySecret').value.trim(),restricted:$('notifyRestricted').checked,clearSecret:$('clearSign').checked,remove};
  if(!remove&&data.enabled&&!$('monitorEnabled').checked){status.textContent='请先启用并保存定时检测。';return}
  panel.inert=true;status.textContent='保存中…';
  try{

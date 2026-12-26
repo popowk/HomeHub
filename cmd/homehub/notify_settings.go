@@ -14,6 +14,7 @@ type botSettings struct {
 	Enabled    bool   `json:"enabled"`
 	Endpoint   string `json:"endpoint"`
 	Secret     string `json:"secret"`
+	Threshold  int    `json:"threshold,omitempty"`
 	Restricted bool   `json:"restricted"`
 }
 
@@ -39,7 +40,7 @@ func (a *App) readBot() (botSettings, error) {
 	if err != nil {
 		return cfg, err
 	}
-	if json.Unmarshal(raw, &cfg) != nil || (cfg.Endpoint != "" && !feishuEndpoint.MatchString(cfg.Endpoint)) {
+	if json.Unmarshal(raw, &cfg) != nil || cfg.Threshold < 0 || cfg.Threshold > 3 || (cfg.Endpoint != "" && !feishuEndpoint.MatchString(cfg.Endpoint)) {
 		return botSettings{}, errors.New("invalid bot configuration")
 	}
 	return cfg, nil
@@ -61,7 +62,7 @@ func (a *App) prepareBot(cfg botSettings) *Notifier {
 	if !cfg.Enabled || !feishuEndpoint.MatchString(cfg.Endpoint) {
 		return nil
 	}
-	n := &Notifier{a: a, endpoint: cfg.Endpoint, secret: cfg.Secret, format: "feishu", restricted: cfg.Restricted, publicOnly: true}
+	n := &Notifier{a: a, endpoint: cfg.Endpoint, secret: cfg.Secret, format: "feishu", restricted: cfg.Restricted, threshold: cfg.Threshold, publicOnly: true}
 	if !n.initSpool() {
 		return nil
 	}
@@ -117,6 +118,13 @@ func (a *App) notifySettings(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg.Enabled = in.Enabled
 		cfg.Restricted = in.Restricted
+		if in.Threshold < 0 || in.Threshold > 3 {
+			w.WriteHeader(400)
+			return
+		}
+		if in.Threshold != 0 {
+			cfg.Threshold = in.Threshold
+		}
 		if in.Remove {
 			cfg = botSettings{}
 		}
@@ -147,6 +155,10 @@ func (a *App) notifySettings(w http.ResponseWriter, r *http.Request) {
 	out["configured"] = cfg.Endpoint != "" || managed
 	out["signed"] = cfg.Secret != ""
 	out["restricted"] = cfg.Restricted
+	out["threshold"] = max(1, cfg.Threshold)
+	if cfg.Endpoint == "" && !managed {
+		out["threshold"] = 2
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
 }

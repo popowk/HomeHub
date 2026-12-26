@@ -27,7 +27,7 @@ function openMaintenance(){
  if(active)s.value=active;
  // Reapply the reset filters even if the server returns the same events.
  paintLogs();
- refreshBackups();readCaptureSetting().then(refreshLogs)
+ refreshBackups();readCaptureSetting();refreshLogs()
 }
 $('config').oninput=()=>{$('config').dataset.edited='true'};
 $('keepDraft').onclick=()=>{$('deviceGuard').hidden=true;$('save').focus()};
@@ -112,13 +112,10 @@ async function refreshBackups(message='',tone='success'){
  $('versionCount').textContent='';
  try{
   const groups=new Map();
-  const [policy,...histories]=await Promise.all([
-   fetchJSON('/api/history/settings').catch(()=>null),
-   ...Object.keys(sections).map(async kind=>[kind,await fetchJSON('/api/history?kind='+kind)])
-  ]);
+  const {policy,histories}=await fetchJSON('/api/history?kind=all');
   let bytes=0;
   if(view!==backupView)return;
-  for(const [kind,{items,revision}] of histories)for(const item of items){
+  for(const [kind,{items,revision}] of Object.entries(histories))for(const item of items){
    bytes+=item.size;
    // Only snapshots made in the same server operation share an exact ID.
    if(!groups.has(item.id))groups.set(item.id,{...item,parts:[]});

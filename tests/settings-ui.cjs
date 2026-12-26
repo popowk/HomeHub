@@ -58,6 +58,13 @@ async function checkSettings(browser){
   }
   if(u.pathname==='/api/history'){
    const kind=u.searchParams.get('kind'),devices=kind==='services';
+   if(kind==='all'&&method==='GET'){
+    const histories={};
+    for(const key of ['bookmarks','site','services','runtime']){
+     histories[key]={revision:'history1',items:snapshot&&!deleted.has(key)?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}
+    }
+    return route.fulfill({json:{policy:{settings:policy,revision:'policy1'},histories}})
+   }
    if(method==='POST'){
     const {action}=request.postDataJSON();
     if(kind==='all'){
@@ -505,6 +512,29 @@ async function checkSettings(browser){
   await page.locator('#cancel').click();assert.equal(accounts.length,2);
   await page.locator('#menuCatalog').click();await page.locator('#catalogPage').waitFor();
   await page.locator('#closeSettings').click();
+  // The exported markup is inert; nothing is saved or fetched on preview.
+  await atSettings();
+  await page.locator('#openImport').click();
+  const exportHTML='<DL><p><DT><H3>Public</H3><DL><p><DT><A HREF="https://new.example">A &amp; B</A>'+
+   '<DT><A HREF="https://new.example/">Duplicate</A><DT><A HREF="javascript:void(0)">Skip</A>'+
+   '<DT><H3>LAN</H3><DL><p><DT><A HREF="http://192.168.1.2">Local</A></DL></DL></DL>';
+  await page.locator('#importFile').setInputFiles({name:'favorites.html',mimeType:'text/html',buffer:Buffer.from(exportHTML)});
+  const rows=page.locator('#importPreview label');
+  await rows.nth(1).waitFor();
+  assert.equal(await rows.count(),2);
+  assert.ok((await rows.first().innerText()).includes('A & B'));
+  assert.equal(catalog.items.some(b=>b.title==='Local'),false);
+  assert.equal(await page.locator('#importArea').inputValue(),'private');
+  await page.locator('#importArea').selectOption('public');
+  assert.equal(await rows.count(),1);
+  await page.locator('#importArea').selectOption('private');
+  await page.locator('#applyImport').click();
+  await page.locator('#catalogMessage').filter({hasText:'已导入 2 个网站'}).waitFor();
+  const imported=catalog.items.slice(-2);
+  assert.equal(imported[1].group,'Public / LAN');
+  assert.notEqual(imported[0].group,'Public');
+  assert.ok(imported.every(b=>b.visibility==='signed'&&catalog.groups.some(g=>g.name===b.group&&g.hub)));
+  await page.locator('#closeSettings').click();
   // Success returns to a clean login URL, never to an upstream device.
   await atSettings();await showPass();await page.locator('#passwordForm').waitFor();reply='ok';await fill();
   await Promise.all([page.waitForURL(origin+'/login'),save()]);assert.deepEqual(writes.at(-1),{current:'fixture-old',next:'fixture-new',otp:''});
@@ -600,6 +630,10 @@ async function checkBookmarkLoading(browser){
    assert.equal(req.headers()['x-homehub-view'],'hub');
    return route.fulfill({json:{services,verbose_proxy:true,device_status:[],device_metrics:{},direct_links:[{Name:'Private',Items:items}]}})
   }
+  if(path==='/api/quick-sites'){
+   assert.equal(url.search,'','search query stays on the device');
+   return route.fulfill({json:[{title:'Example',url:'https://example.org/',group:'Favorites'}]})
+  }
   if(path==='/link-icon/item-1')return route.fulfill({status:404,body:''});
   if(path.startsWith('/link-icon/')||path.startsWith('/device-icon/')){
    assert.equal(req.headers().referer,undefined);
@@ -614,6 +648,17 @@ async function checkBookmarkLoading(browser){
   await page.locator('#directLinks .direct-site').nth(1).locator('.device-symbol').filter({hasText:'B'}).waitFor();
   assert.deepEqual(requests.filter(path=>path.startsWith('/api/')&&path!=='/api/diagnostics/browser'),['/api/config']);
   assert.equal(await page.locator('#logCapture').isChecked(),true);
+  await page.keyboard.press('Control+k');
+  const input=page.locator('#deviceQuery');
+  await input.fill('Book 99');
+  assert.equal(await page.locator('#deviceChoices a').getAttribute('href'),'/go/item-99');
+  await input.fill('favorites');
+  await page.locator('#deviceChoices a').filter({hasText:'Example'}).waitFor();
+  assert.equal(await page.locator('#deviceChoices a').getAttribute('href'),'https://example.org/');
+  await input.fill('Device 23');
+  assert.equal(await page.locator('#deviceChoices button').count(),1);
+  assert.equal(requests.filter(path=>path==='/api/quick-sites').length,1);
+  await page.locator('#closeDevices').click();
   const count=requests.filter(path=>path.startsWith('/link-icon/')).length;
   assert.ok(count>0&&count<40,'initial bookmark icon requests: '+count);
   assert.ok(!requests.includes('/link-icon/item-99')&&!requests.includes('/device-icon/unit-23'));

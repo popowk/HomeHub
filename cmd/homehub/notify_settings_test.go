@@ -28,13 +28,14 @@ func TestFeishuSettings(t *testing.T) {
 	}
 	set(`{"enabled":true,"endpoint":"https://fake.example.org/fixture-key"}`, 400)
 	set(`{"endpoint":"`+endpoint+`","secret":"fixture-key"}`, 200)
-	set(`{"restricted":true}`, 200)
+	set(`{"threshold":4}`, 400)
+	set(`{"restricted":true,"threshold":3}`, 200)
 	raw, err := os.ReadFile(a.dataPath("feishu.bin"))
 	if err != nil || bytes.Contains(raw, []byte("fixture")) {
 		t.Fatal("storage")
 	}
 	cfg, err := a.readBot()
-	if err != nil || cfg.Secret != "fixture-key" || cfg.Endpoint != endpoint || !cfg.Restricted {
+	if err != nil || cfg.Secret != "fixture-key" || cfg.Endpoint != endpoint || cfg.Threshold != 3 || !cfg.Restricted {
 		t.Fatal("round trip")
 	}
 	set(`{"clearSecret":true}`, 200)
@@ -50,7 +51,7 @@ func TestFeishuSettings(t *testing.T) {
 }
 func TestFeishuResponseAndSignature(t *testing.T) {
 	n := &Notifier{format: "feishu", secret: "fixture-secret", endpoint: "https://fixture.invalid/"}
-	v := Notice{"box", "degraded", 503, "2026-12-20T00:15:00Z"}
+	v := Notice{Service: "box", State: "degraded", Status: 503, Time: "2026-12-20T00:15:00Z"}
 	raw := n.payload(v, time.Unix(1234567890, 0))
 	var payload map[string]any
 	if json.Unmarshal(raw, &payload) != nil || payload["sign"] != "VJyZrMWHyjNpXr6pCE+/jYUGKlheqSAPZR8zKCy2E6c=" || !strings.Contains(string(raw), "08:15:00 北京时间") {
@@ -87,5 +88,45 @@ func TestFeishuStateTransitions(t *testing.T) {
 	a.notifyRound(map[string]monitorEntry{"box": entry(200)})
 	if len(q) != 1 || (<-q).State != "reachable" {
 		t.Fatal("recovery following a restricted response")
+	}
+}
+
+func TestFeishuThresholdAndRecoveryDuration(t *testing.T) {
+	q := make(chan Notice, 8)
+	n := &Notifier{format: "feishu", threshold: 2, queue: q}
+	a := &App{notifier: n}
+	target := Service{ID: "nas", URL: "http://192.168.1.2"}
+	at := time.Date(2026, 12, 26, 6, 0, 0, 0, time.UTC)
+	round := func(code int) {
+		a.notifyRound(map[string]monitorEntry{"nas": {
+			Target: target, Result: Probe{Status: code}, CheckedAt: at.Format(time.RFC3339),
+		}})
+		at = at.Add(time.Minute)
+	}
+	for _, code := range []int{503, 200, 503, 403, 503} {
+		round(code)
+	}
+	target.URL += "/other"
+	round(503)
+	if len(q) != 0 {
+		t.Fatal("outage streak crossed a recovery, skipped probe, or device change")
+	}
+	round(502)
+	round(503)
+	if len(q) != 1 || (<-q).State != "degraded" {
+		t.Fatal("expected one confirmed outage")
+	}
+	n.spoolDir = t.TempDir()
+	n.persistIncidents()
+	n.active = nil
+	n.restoreIncidents(map[string]monitorEntry{"nas": {Target: target}})
+	n.spoolDir = ""
+	round(200)
+	if len(q) != 1 {
+		t.Fatal("missing recovery after restart")
+	}
+	got := <-q
+	if got.State != "reachable" || !strings.Contains(string(n.payload(got, at)), "异常持续 3 分 0 秒") {
+		t.Fatal(got)
 	}
 }

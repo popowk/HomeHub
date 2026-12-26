@@ -284,8 +284,15 @@ func (a *App) privateLinkKey(cookie, target string) string {
 	return a.sign("private-link/v1\x00" + cookie + "\x00" + target)[:32]
 }
 
-// Only send session-bound handles, never the destination URLs.
-func (a *App) hubSections(r *http.Request) ([]hubSection, error) {
+// The snapshot is replaced on any catalog change. Keep at most eight
+// session indices per snapshot and never retain raw cookie values.
+type privateIndex struct {
+	session  [32]byte
+	sections []hubSection
+	byKey    map[string]bookmark
+}
+
+func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
 	cookie, err := r.Cookie(requestSessionCookie(r))
 	if err != nil {
 		return nil, err
@@ -294,15 +301,58 @@ func (a *App) hubSections(r *http.Request) ([]hubSection, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := []hubSection{}
+	session := sha256.Sum256([]byte(cookie.Value))
+	snap.linksMu.Lock()
+	defer snap.linksMu.Unlock()
+	for _, index := range snap.links {
+		if index.session == session {
+			return index, nil
+		}
+	}
+	index := &privateIndex{session, []hubSection{}, make(map[string]bookmark)}
 	for _, g := range snap.catalog.sections(true, true) {
 		section := hubSection{Name: g.Name, Icon: g.Icon}
 		for _, b := range g.Items {
-			section.Items = append(section.Items, hubLink{b.Title, b.Description, a.privateLinkKey(cookie.Value, b.URL)})
+			key := a.privateLinkKey(cookie.Value, b.URL)
+			index.byKey[key] = b
+			section.Items = append(section.Items, hubLink{b.Title, b.Description, key})
 		}
-		result = append(result, section)
+		index.sections = append(index.sections, section)
 	}
-	return result, nil
+	if len(snap.links) == 8 {
+		copy(snap.links, snap.links[1:])
+		snap.links = snap.links[:7]
+	}
+	snap.links = append(snap.links, index)
+	return index, nil
+}
+
+func (a *App) hubSections(r *http.Request) ([]hubSection, error) {
+	index, err := a.privateLinks(r)
+	if err != nil {
+		return nil, err
+	}
+	return index.sections, nil
+}
+
+// Only send navigation items already visible on the signed-in front page.
+// The search text never leaves the browser.
+func (a *App) quickSites(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(405)
+		return
+	}
+	snap, err := a.readCatalog()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	sites := []bookmark{}
+	for _, g := range snap.catalog.sections(true, false) {
+		sites = append(sites, g.Items...)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(sites)
 }
 
 func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
@@ -310,45 +360,38 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	if r.URL.Path == "/api/direct-links" {
-		result, err := a.hubSections(r)
-		if err != nil {
+	index, err := a.privateLinks(r)
+	if err != nil {
+		if err == http.ErrNoCookie {
+			w.WriteHeader(401)
+		} else {
 			http.Error(w, "书签读取失败", 500)
+		}
+		return
+	}
+	if r.URL.Path == "/api/direct-links" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(index.sections)
+		return
+	}
+	prefix, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	b, ok := index.byKey[key]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	switch prefix {
+	case "go":
+		if dst := r.Header.Get("Sec-Fetch-Dest"); dst != "" && dst != "document" {
+			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(result)
-		return
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Location", b.URL)
+		w.WriteHeader(http.StatusFound)
+	case "link-icon":
+		a.cachedIcon(w, r, b.IconKey(), func(ctx context.Context) []byte { return fetchIcon(ctx, b, false) })
+	default:
+		http.NotFound(w, r)
 	}
-	cookie, err := r.Cookie(requestSessionCookie(r))
-	if err != nil {
-		w.WriteHeader(401)
-		return
-	}
-	snap, err := a.readCatalog()
-	if err != nil {
-		http.Error(w, "书签读取失败", 500)
-		return
-	}
-	for _, g := range snap.catalog.sections(true, true) {
-		for _, b := range g.Items {
-			key := a.privateLinkKey(cookie.Value, b.URL)
-			switch r.URL.Path {
-			case "/go/" + key:
-				if dst := r.Header.Get("Sec-Fetch-Dest"); dst != "" && dst != "document" {
-					http.NotFound(w, r)
-					return
-				}
-				w.Header().Set("Referrer-Policy", "no-referrer")
-				w.Header().Set("Location", b.URL)
-				w.WriteHeader(http.StatusFound)
-				return
-			case "/link-icon/" + key:
-				// Do not fetch private paths, tokens or send domains to an icon service.
-				a.cachedIcon(w, r, b.IconKey(), func(ctx context.Context) []byte { return fetchIcon(ctx, b, false) })
-				return
-			}
-		}
-	}
-	http.NotFound(w, r)
 }

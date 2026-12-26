@@ -20,10 +20,12 @@ $('save').onclick=async()=>{
  }
  if(services.some(o=>o.prefill&&!draft.some(s=>s.id.trim()===o.id&&savedAccount(s)&&!accountEdits.get(s)?.remove))&&!confirm('移除设备、更改地址或模式、选择清除账号后，原有预填凭据将被删除。继续保存？'))return;
  if(rows.some(s=>s.mode!=='direct'&&!services.some(o=>o.id===s.id&&o.mode===s.mode&&o.url===s.url))&&!confirm('路径代理与 HomeHub 同源，可能访问其他管理服务。仅添加完全可信的应用；是否继续？'))return;
+ const changed=JSON.stringify(rows)!==JSON.stringify(configRows(services));
+ if(!changed&&!pending.length){$('editor').close();return}
  b.disabled=true;$('editor').inert=true;msg.textContent='正在保存…';
  let saved=false;
  try{
-  if(JSON.stringify(rows)!==JSON.stringify(configRows(services))){
+  if(changed){
    const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json',...(draftRevision?{'X-HomeHub-Services-Revision':draftRevision}:{})},body:JSON.stringify(rows)});
    if(r.status===412)throw Error('其他页面已修改设备列表。当前草稿未写入，请复制需要保留的内容后刷新页面。');
    if(!r.ok)throw Error(await r.text())
