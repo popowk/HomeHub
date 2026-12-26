@@ -2,7 +2,7 @@
 const widgets=(()=>{
  const strip=$('dayStrip'),calendar=$('calendarToggle'),month=$('monthPanel');
  let config={},cursor,next=0,sequence=0,loading=false,timer;
- let dayKey=0,scene='';
+ let dayKey=0,scene=document.body.dataset.weather||'',firstConfig=true;
  function syncSky(){
   paintSky(document.body,config.weather&&config.weatherScene?scene:'');
   if(!document.hidden&&typeof widgetForm!=='undefined')widgetForm.preview()
@@ -155,9 +155,10 @@ const widgets=(()=>{
    sequence++;loading=false;next=0;
    $('weatherCity').textContent=value.city||'';$('weatherTemp').textContent='—';
    $('weatherDescription').textContent=$('weatherHumidity').textContent='';
-   $('weatherTile').removeAttribute('title');$('weatherTile').dataset.sky='cloud';scene=''
+   $('weatherTile').removeAttribute('title');$('weatherTile').dataset.sky='cloud';
+   if(!firstConfig||!value.weather||!value.weatherScene)scene=''
   }
-  syncSky();refresh()
+  firstConfig=false;syncSky();refresh()
  }
  return {apply,refresh,sky:()=>scene}
 })();

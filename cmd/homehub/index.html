@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><!--brand-title--></title>
+<script data-wallpaper-settings>/*ui/appearance.js*/</script>
 <script>/*ui/start.js*/</script>
 <style>
 /*ui/hub.css*/
@@ -10,6 +11,10 @@
 /*ui/sky.css*/
 /*ui/tools.css*/
 </style></head><body>
+<script>backdrop.refresh();
+/*ui/sky.js*/
+restoreSky();
+</script>
 <header><a id="hubBrand" href="/hub" aria-label="返回书签页" title="返回书签页"><svg data-default-mark width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#3467db"/><path d="M5 11 12 5l7 6v7H5z" fill="white"/><path d="M10 18v-5h4v5" fill="#3467db"/></svg><img alt="" data-site-image hidden><span><!--brand-title--></span></a><nav id="tabs" aria-label="设备导航"></nav><button id="devicePicker" title="快捷搜索 · ⌘ K / Ctrl K" aria-label="搜索设备、书签和网站" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span hidden>更多</span></button><div class="bar is-overview"><a class="action" id="external" target="_blank" rel="noopener noreferrer" aria-label="独立打开" title="独立打开"><span>独立打开</span><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></svg></a></div><div class="page-switch" role="group" aria-label="切换页面"><a href="/">导航</a><button type="button" id="hubHome" aria-current="page">书签</button></div><button id="openSettings" aria-label="设置" title="设置" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 2.4-2.2 1.3L4.8 5l-2 3.5 1.8 1.8v3.4l-1.8 1.8 2 3.5 2.4-.7 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.4.7 2-3.5-1.8-1.8v-3.4l1.8-1.8-2-3.5-2.4.7-2.2-1.3L14 2Z"/><circle cx="12" cy="12" r="3.3"/></svg></button></header>
 <div id="connectionNotice" class="connection-notice" hidden><span id="connectionMessage" role="status"></span><button id="retryConnection" type="button">重试连接</button><a id="loginAgain" class="action" href="/login?reason=session" hidden>重新登录</a></div>
 <div id="fillStatus" role="status"></div>
@@ -365,8 +370,6 @@
 /*ui/settings.js*/
 /*ui/holidays.js*/
 /*ui/almanac.js*/
-/*ui/appearance.js*/
-/*ui/sky.js*/
 /*ui/tools.js*/
 /*ui/widgets.js*/
 /*ui/device-tabs.js*/

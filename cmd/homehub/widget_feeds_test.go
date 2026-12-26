@@ -75,7 +75,7 @@ func TestWallpaperVersionAndRemoval(t *testing.T) {
 		t.Fatal("upload validation")
 	}
 	p := "/site-wallpaper?slot=day&v="+photoKey(buf.Bytes())
-	if res := navRequest(a, nil, p, "", ""); res.Code != 200 || !bytes.Equal(res.Body.Bytes(), buf.Bytes()) {
+	if res := navRequest(a, nil, p, "", ""); res.Code != 200 || !strings.Contains(res.Header().Get("Cache-Control"), "immutable") || !bytes.Equal(res.Body.Bytes(), buf.Bytes()) {
 		t.Fatal("wallpaper version", res.Code)
 	}
 	if save("") != 200 || navRequest(a, nil, p, "", "").Code != 404 {
@@ -85,7 +85,11 @@ func TestWallpaperVersionAndRemoval(t *testing.T) {
 
 func TestWidgetSourcesAndStaleCache(t *testing.T) {
 	for _, src := range trendSources {
+		if src.id == "ithome" || src.id == "smzdm" {
+			continue // HTML layouts and JSON fallback are tested separately.
+		}
 		raw := map[string]string{
+			"hupu": `{"data":{"topicThreads":[{"title":"test","tid":1234}]}}`,
 			"bilibili": `{"data":{"list":[{"bvid":"BV11","title":"test"}]}}`,
 			"weibo": `{"data":{"realtime":[{"word":"test"}]}}`,
 			"douyin": `{"data":{"word_list":[{"word":"test"}]}}`,
@@ -189,7 +193,7 @@ func TestTrendProviderTimestamps(t *testing.T) {
 func TestTrendRegionalFormats(t *testing.T) {
 	stamp := time.Now().In(time.FixedZone("CST", 8*60*60)).Format(time.DateTime)
 	for _, src := range trendSources {
-		if src.id == "bilibili" {
+		if src.id != "douyin" && src.id != "weibo" && src.id != "zhihu" {
 			continue
 		}
 		calls := 0
@@ -212,6 +216,9 @@ func TestTrendRegionalFormats(t *testing.T) {
 func TestTrendFallbackAndBoundaries(t *testing.T) {
 	stamp := time.Now().UTC().Format(time.RFC3339)
 	for _, src := range trendSources {
+		if src.id == "ithome" || src.id == "smzdm" {
+			continue
+		}
 		items := src.read(context.Background(), func(_ context.Context, endpoint string, v any) error {
 			if endpoint != "https://uapis.cn/api/v1/misc/hotboard?type="+src.id {
 				if src.id == "bilibili" && strings.Contains(endpoint, "7se.cn") {
@@ -248,7 +255,7 @@ func TestTrendFallbackAndBoundaries(t *testing.T) {
 	}
 	w := navRequest(a,c,"/api/trends","","")
 	var result trendResult
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Groups)!=4 || len(result.Groups[0].Items)!=1 || result.Pending {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Groups)!=len(trendSources) || len(result.Groups[0].Items)!=1 || result.Pending {
 		t.Fatal("partial list response",w.Code,w.Body.String())
 	}
 	guest := navRequest(a,nil,"/","","")

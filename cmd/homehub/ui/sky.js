@@ -9,6 +9,12 @@ function weatherScene(current){
  if(!current.is_day)return code===3?'cloud':'night';
  return code===0?'sun':'cloud'
 }
+function restoreSky(){
+ const hint=document.body.dataset.skyHint;
+ if(!hint)return;
+ const [weather_code,is_day]=hint.split(',').map(Number);
+ paintSky(document.body,weatherScene({weather_code,is_day}))
+}
 function paintSky(root,scene){
  const old=root.querySelector(':scope > .weather-sky');
  if(!scene){old?.remove();root.removeAttribute('data-weather');return}

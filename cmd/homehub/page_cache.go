@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Only cache rendered HTML whose complete inputs are represented here.
 // No cookies, requests, login forms, device prefill or proxy responses.
 type pageKey struct {
 	site     [32]byte
+	sky      string
 	revision string
 }
 type pageSlot struct {
@@ -23,6 +25,33 @@ type pageSlot struct {
 }
 type pageCache struct {
 	guest, member, hub, isolated pageSlot
+	siteMu                       sync.Mutex
+	digest                       [32]byte
+	settings                     siteSettings
+}
+
+// The hub shell, image and configuration requests share a parsed snapshot.
+// Recheck the file contents on every read, including after restores or manual
+// edits. Never mutate a slice in a cached siteSettings: replace it on write.
+func (a *App) readSite() (siteSettings, [32]byte) {
+	raw := a.siteBytes()
+	key := sha256.Sum256(raw)
+	c := &a.pages
+	c.siteMu.Lock()
+	defer c.siteMu.Unlock()
+	if c.digest != key {
+		c.settings, c.digest = parseSite(raw), key
+	}
+	return c.settings, key
+}
+
+func (a *App) sitePage(signed bool) (siteSettings, pageKey) {
+	site, digest := a.readSite()
+	key := pageKey{site: digest}
+	if signed && site.Widgets.Weather && site.Widgets.WeatherScene {
+		key.sky = a.forecast.hint(site.Widgets, time.Now())
+	}
+	return site, key
 }
 
 func wantsGzip(h http.Header) bool {
@@ -70,9 +99,9 @@ func (p *pageSlot) body(key pageKey, compress bool, render func() ([]byte, error
 	return p.compressed, nil
 }
 
-func (p *pageSlot) serve(w http.ResponseWriter, r *http.Request, site []byte, revision string, render func() ([]byte, error)) {
+func (p *pageSlot) serve(w http.ResponseWriter, r *http.Request, key pageKey, render func() ([]byte, error)) {
 	compressed := wantsGzip(r.Header)
-	data, err := p.body(pageKey{sha256.Sum256(site), revision}, compressed, render)
+	data, err := p.body(key, compressed, render)
 	if err != nil {
 		http.Error(w, "页面生成失败", 500)
 		return
@@ -92,16 +121,15 @@ func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool
 	if isolated {
 		slot = &a.pages.isolated
 	}
-	raw := a.siteBytes()
+	site, key := a.sitePage(!isolated)
 	// A browser-side public IP lookup is explicit and unavailable to isolated workspaces.
-	if !isolated && bytes.Contains(raw, []byte(`"network":true`)) {
+	if !isolated && site.Widgets.Network {
 		w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; connect-src 'self' https://ipinfo.io/json")
 	}
-	slot.serve(w, r, raw, "", func() ([]byte, error) {
-		site := parseSite(raw)
+	slot.serve(w, r, key, func() ([]byte, error) {
 		if isolated {
 			return []byte(site.hubPage(true)), nil
 		}
-		return []byte(site.brandHub(hubScript.shell)), nil
+		return []byte(site.brandHub(hubScript.shell, key.sky)), nil
 	})
 }

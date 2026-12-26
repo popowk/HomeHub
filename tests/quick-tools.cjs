@@ -23,3 +23,21 @@ for(const [code,day,expected] of [[null,0,''],[0,1,'sun'],[0,0,'night'],[2,1,'cl
  assert.equal(sky({weather_code:code,is_day:day}),expected);
 }
 console.log('Weather scenes, rain, snow, night and fog passed');
+
+const day='a'.repeat(32),night='b'.repeat(32);
+for(const [hour,d,n,opacity,slot] of [[6,day,night,45,'night'],[7,day,night,45,'day'],[18,day,night,45,'day'],[19,day,night,45,'night'],[22,day,'',45,'day'],[10,'',night,45,'night'],[10,day,night,0,''],[10,'invalid','',35,''],[10,'','',50,'']]){
+ const links=[],style={},look={day:d,night:n,opacity};
+ const document={currentScript:{dataset:look},head:{append:x=>links.push(x)},createElement:()=>({}),addEventListener(){}};
+ class Clock extends Date{constructor(...p){super(...(p.length?p:[2026,11,26,hour]))}}
+ const b=vm.runInNewContext(source('appearance')+';backdrop',{Date:Clock,document,clearTimeout(){},setTimeout(){}});
+ assert.equal(links.length,slot?1:0);
+ document.body={style:{setProperty:(k,v)=>style[k]=v},classList:{toggle(){}},dataset:{}};
+ b.refresh();
+ if(slot){
+  const href='/site-wallpaper?slot='+slot+'&v='+look[slot];
+  assert.equal(links[0].href,href);assert.equal(links[0].as,'image');assert.equal(links[0].fetchPriority,'high');
+  assert.equal(style['--wall'],'url("'+href+'")');
+ }else assert.equal(style['--wall'],'none');
+ b.apply({look:{opacity:0}});assert.equal(style['--wall'],'none');
+}
+console.log('Single early wallpaper preload, local clock boundaries, opacity and removal passed');

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script data-day="{{.Site.DayKey}}" data-night="{{.Site.NightKey}}" data-blur="{{.Site.Look.Blur}}" data-opacity="{{.Site.Look.Opacity}}">/*ui/appearance.js*/</script>
 <title>{{.Site.Title}}{{if .Site.Subtitle}} · {{.Site.Subtitle}}{{end}}</title>
 {{if .Site.Logo}}<link rel="icon" href="{{.Site.LogoPath}}">{{end}}
 {{if .Site.Description}}<meta name="description" content="{{.Site.Description}}">{{end}}
@@ -93,7 +94,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 {{end}}
 </style>
 </head>
-<body data-compact="{{.Site.Look.MinimalNav}}" data-day="{{.Site.DayKey}}" data-night="{{.Site.NightKey}}" data-blur="{{.Site.Look.Blur}}" data-opacity="{{.Site.Look.Opacity}}">
+<body data-compact="{{.Site.Look.MinimalNav}}"{{if .Sky}} data-sky-hint="{{.Sky}}"{{end}}>
+<script>backdrop.refresh()</script>
+{{if and .Signed .Site.Widgets.Weather .Site.Widgets.WeatherScene}}<script>
+/*ui/sky.js*/
+restoreSky();
+</script>{{end}}
 <script>try{if(matchMedia('(min-width:761px)').matches&&localStorage.getItem('nav.fold')==='1')document.body.classList.add('fold')}catch{}</script>
 <header>
 <button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
@@ -183,7 +189,6 @@ links.forEach((link,i)=>link.addEventListener('click',()=>{clickedSection=sectio
 content.addEventListener('scroll',scheduleSync,{passive:true});
 window.addEventListener('resize',scheduleSync);sync();
 const engine=document.querySelector('#engine');
-/*ui/appearance.js*/
 /*ui/assist.js*/
 const instant=document.querySelector('#instant');
 const engines={baidu:'https://www.baidu.com/s?wd=',bing:'https://www.bing.com/search?q=',google:'https://www.google.com/search?q=',duck:'https://duckduckgo.com/?q='};
@@ -240,7 +245,6 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 </script>
 {{if and .Signed .Site.Widgets.Weather .Site.Widgets.WeatherScene}}<script>
-/*ui/sky.js*/
 /*ui/nav-weather.js*/
 </script>{{end}}
 </body></html>

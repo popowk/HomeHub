@@ -20,7 +20,7 @@ const toolsPanel=(()=>{
  const pane=$('utilityShelf'),info=$('toolInfo'),msg=$('toolMessage');
  const tabs={trends:['全网热榜','trendPane'],costs:['订阅费用','costPane'],network:['网络信息','networkPane']};
  let networkOnLoad,current='',serial=0,feed=[],platform='',rows=[],revision='',editing=-1,saving=false;
- const labels={douyin:'抖音',weibo:'微博',zhihu:'知乎',bilibili:'B站'};
+ const labels={douyin:'抖音',weibo:'微博',zhihu:'知乎',bilibili:'B站',hupu:'虎扑',ithome:'IT之家',smzdm:'什么值得买'};
  function close(){
   current='';serial++;clearTimeout(retryTimer);pane.hidden=true;$('costAdd').hidden=true;
   for(const key in tabs)$(key+'Toggle').setAttribute('aria-expanded','false')
@@ -38,7 +38,14 @@ const toolsPanel=(()=>{
   return !!count
  }
  const ranks=$('trendResults'),filterBox=$('trendFilter'),retry=$('trendRetry'),official=$('trendOfficial');
- const origins={douyin:'https://www.douyin.com/hot',weibo:'https://s.weibo.com/top/summary',zhihu:'https://www.zhihu.com/hot',bilibili:'https://www.bilibili.com/v/popular/all'};
+ const origins={douyin:'https://www.douyin.com/hot',weibo:'https://s.weibo.com/top/summary',zhihu:'https://www.zhihu.com/hot',bilibili:'https://www.bilibili.com/v/popular/all',
+  hupu:'https://bbs.hupu.com/all-gambia',ithome:'https://m.ithome.com/rankm/',smzdm:'https://www.smzdm.com/top/'};
+ function rankingName(group){
+  if(group?.source==='hupu')return '步行街';
+  if(group?.source==='ithome')return '日榜';
+  if(group?.source==='smzdm')return group.items[0].url.startsWith('https://post.smzdm.com/')?'今日热文':'好价热榜';
+  return ''
+ }
  let feedInfo={},busy=false,feedError='',retryTimer;
  function showRetry(){
   clearTimeout(retryTimer);
@@ -62,6 +69,8 @@ const toolsPanel=(()=>{
    seen.add(item.title);
    const a=adminNode('a','','headline');
    a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';a.title=item.title;
+   const kind=rankingName(g);
+   if(kind)a.title=kind+' · '+a.title;
    a.append(adminNode('small',String(i+1)),adminNode('span',item.title),adminNode('small',labels[g.source]));
    ranks.append(a)
   }
@@ -69,7 +78,7 @@ const toolsPanel=(()=>{
   const stale=selected.some(g=>g.stale),missing=selected.filter(g=>!g.items?.length&&!g.pending);
   const time=platform?selected[0]?.updated:feedInfo.updated;
   const stamp=time?new Date(time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
-  info.textContent=[stamp,stale?'缓存':'',busy?'更新中':missing.length&&loaded.length?missing.map(g=>labels[g.source]).join('、')+'暂不可用':''].filter(Boolean).join(' · ');
+  info.textContent=[platform&&rankingName(loaded[0]),stamp,stale?'缓存':'',busy?'更新中':missing.length&&loaded.length?missing.map(g=>labels[g.source]).join('、')+'暂不可用':''].filter(Boolean).join(' · ');
   retry.hidden=busy||!(feedError||stale||missing.length||!loaded.length);
   showRetry();
   msg.textContent=feedError||(!loaded.length?(busy?'正在获取热榜…':'暂未获取到榜单，稍后可重试。'):seen.size?'':'没有匹配的热点');
