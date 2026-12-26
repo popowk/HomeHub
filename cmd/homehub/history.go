@@ -365,6 +365,9 @@ func (a *App) previewSnapshot(kind string, current, data []byte) ([]string, erro
 		if !bytes.Equal(old.Logo, next.Logo) {
 			changes = append(changes, "站点图标")
 		}
+		if old.Widgets != next.Widgets {
+			changes = append(changes, "书签小组件与地址显示")
+		}
 		if old.Nav != next.Nav {
 			changes = append(changes, "导航布局")
 		}

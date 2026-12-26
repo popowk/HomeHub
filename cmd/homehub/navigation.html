@@ -8,8 +8,8 @@
 {{if .Site.Description}}<meta name="description" content="{{.Site.Description}}">{{end}}
 {{if .Site.Keywords}}<meta name="keywords" content="{{.Site.Keywords}}">{{end}}
 <style>
-:root{--nav-width:{{.Site.Nav.Width}}%;--nav-card:{{.Site.Nav.Card}}px;color-scheme:light dark;--bg:#f6f8fc;--paper:#fff;--ink:#1b283f;--muted:#697892;--line:#e3e9f2;--blue:#315ecc;--soft:#eaf0ff;--rail:192px;--gap:10px}
-@media(prefers-color-scheme:dark){:root{--bg:#10151f;--paper:#192231;--ink:#e9eff8;--muted:#a6b4c8;--line:#303c51;--blue:#93b7ff;--soft:#263959}}
+:root{--nav-width:{{.Site.Nav.Width}}%;--nav-card:{{.Site.Nav.Card}}px;color-scheme:light dark;--bg:#f8f8fa;--paper:#fff;--ink:#22232a;--muted:#676976;--line:#e4e4e9;--blue:#5958cc;--soft:#efeffc;--rail:192px;--gap:10px}
+@media(prefers-color-scheme:dark){:root{--bg:#101113;--paper:#191a1e;--ink:#eeeef1;--muted:#a5a6b1;--line:#303137;--blue:#aaaaff;--soft:#292942}}
 *{box-sizing:border-box}
 body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;margin:0;background:var(--bg);font:14px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
 a,button{color:inherit;text-decoration:none;cursor:pointer}
@@ -44,14 +44,14 @@ nav a:hover{color:var(--blue);background:var(--bg)}
 #menu{color:var(--muted);font-size:12px;margin-bottom:8px}
 #mobileMenu,#shade{display:none}
 main{flex:1;min-height:0;overflow:auto;margin-left:var(--rail);padding:20px clamp(14px,1.5vw,26px) 40px;scrollbar-gutter:stable}
-section{scroll-margin-top:18px;margin:0 auto 22px;width:var(--nav-width,100%);max-width:2160px}
-h2{font-size:16px;margin:0 0 10px 2px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+section{scroll-margin-top:18px;margin:0 auto 18px;width:var(--nav-width,100%);max-width:2160px}
+h2{font-size:14px;font-weight:600;margin:0 0 10px 2px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 small{font:12px system-ui;color:var(--muted)}
 h2 small{font-size:11px;font-weight:550;border:1px solid var(--line);padding:1px 6px;border-radius:10px}
 h2:after{content:'';height:1px;background:var(--line);flex:1;margin-left:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--nav-card,208px)),1fr));gap:var(--gap)}
-.site{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;background:var(--paper);border:1px solid var(--line);border-radius:12px;transition:border-color .15s,box-shadow .15s}
-.site:hover,.site:focus-visible{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 52%,var(--line));box-shadow:0 4px 12px #1d3b7110}
+.site{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;background:var(--paper);border:1px solid var(--line);border-radius:9px;transition:border-color .15s,box-shadow .15s}
+.site:hover,.site:focus-visible{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 52%,var(--line));box-shadow:0 2px 5px #1616340a}
 .mark{display:grid;place-items:center;position:relative;width:33px;height:33px;border-radius:10px;flex:none;font-weight:650;color:var(--blue);background:var(--soft);overflow:hidden}
 .mark img{position:absolute;width:100%;height:100%;padding:4px;object-fit:contain;background:#fff;opacity:0}
 img.ready{opacity:1}
@@ -87,6 +87,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 </style>
 </head>
 <body>
+<script>try{if(matchMedia('(min-width:761px)').matches&&localStorage.getItem('nav.fold')==='1')document.body.classList.add('fold')}catch{}</script>
 <header>
 <button id="mobileMenu" aria-controls="categories" aria-label="切换分类栏"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <a class="brand" href="/" aria-label="{{.Site.Title}}">{{if .Site.Logo}}<img src="{{.Site.LogoPath}}" alt="">{{else}}<svg viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#3467db" stroke="none"/><path d="M9 7h10v15l-5-3.6L9 22z" stroke="white" fill="white"/><path d="M12 11h4" stroke="#3467db"/></svg>{{end}}<span>{{.Site.Title}}{{if .Site.Subtitle}}<small>{{.Site.Subtitle}}</small>{{end}}</span></a>

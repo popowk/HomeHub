@@ -16,21 +16,35 @@ type hubBundle struct {
 	cache       pageSlot
 }
 
-var hubScript = newHubBundle(index)
+var hubScript, adminScript = newHubBundle(index)
 
-func newHubBundle(page string) *hubBundle {
+func bundleFor(script string) *hubBundle {
+	digest := sha256.Sum256([]byte(script))
+	return &hubBundle{path: "/api/ui/" + hex.EncodeToString(digest[:]) + ".js", source: []byte(script)}
+}
+
+func (b *hubBundle) integrity() string {
+	digest := sha256.Sum256(b.source)
+	return "sha256-" + base64.StdEncoding.EncodeToString(digest[:])
+}
+
+func newHubBundle(page string) (*hubBundle, *hubBundle) {
 	before, tail, ok := strings.Cut(page, `<script id="hubUI">`)
 	script, after, closed := strings.Cut(tail, "</script>")
 	if !ok || !closed || script == "" {
 		panic("missing hub UI script")
 	}
-	digest := sha256.Sum256([]byte(script))
-	path := "/api/ui/" + hex.EncodeToString(digest[:]) + ".js"
-	integrity := "sha256-" + base64.StdEncoding.EncodeToString(digest[:])
-	tag := `<script defer src="` + path + `" integrity="` + integrity + `" onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
+	core, tail, ok := strings.Cut(script, "/*admin-start*/")
+	admin, boot, end := strings.Cut(tail, "/*admin-end*/")
+	if !ok || !end || admin == "" {
+		panic("missing admin UI script")
+	}
+	hub, settings := bundleFor(core+boot), bundleFor(admin)
+	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `" data-admin="` + settings.path + `" data-integrity="` + settings.integrity() + `" onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
 	fallback := `<p hidden id="hubLoadError" role="alert">页面资源加载失败，<a href="/hub">重新加载</a></p>`
 	shell := strings.Replace(before+fallback+after, "</head>", tag+"</head>", 1)
-	return &hubBundle{path: path, shell: shell, source: []byte(script)}
+	hub.shell = shell
+	return hub, settings
 }
 
 func (b *hubBundle) serve(w http.ResponseWriter, r *http.Request) {

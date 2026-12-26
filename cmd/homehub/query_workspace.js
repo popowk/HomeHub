@@ -64,7 +64,27 @@ function dsmReadQueue(){
    !p.has('compound')&&!p.has('action')&&reads.has(p.get('api')+':'+p.get('method'))
  }
  let credit=3,last=performance.now(),timer,failures=0,until=0;
- const queue=[];
+ const queue=[],pending=new Map(),peers=new Map();
+ // Share only anonymous pacing signals. Never send the route, request or reply.
+ let bus,peer;
+ function connect(){
+  if(!window.BroadcastChannel||bus)return;
+  try{
+   peer=window.crypto.randomUUID?.()||Array.from(window.crypto.getRandomValues(new Uint8Array(18)),n=>n.toString(16).padStart(2,'0')).join('');
+   bus=new window.BroadcastChannel('homehub-dsm-reads');
+   bus.onmessage=({data})=>{
+    if(typeof data!=='string'||data.length!==36||data===peer)return;
+    if(peers.size<16||peers.has(data))peers.set(data,performance.now())
+   }
+  }catch{bus=null}
+ }
+ connect();
+ window.addEventListener?.('pagehide',()=>{bus?.close();bus=null;peers.clear()});
+ window.addEventListener?.('pageshow',connect);
+ function gapFor(now){
+  for(const [key,seen] of peers)if(now-seen>10000)peers.delete(key);
+  return Math.max(document.hidden?2500:750,750*(1+peers.size))
+ }
  function result(status){
   if(!status||status===429||status>=500){
    failures=Math.min(failures+1,4);
@@ -76,15 +96,19 @@ function dsmReadQueue(){
   while(queue.length){
    const item=queue[0];
    if(item.cancelled){queue.shift();continue}
-   const now=performance.now(),gap=document.hidden?2500:750;
+   const now=performance.now(),gap=gapFor(now);
    credit=Math.min(document.hidden?1:3,credit+(now-last)/gap);last=now;
    const delay=Math.max(until-now,(1-credit)*gap);
    if(delay>0){timer=setTimeout(drain,Math.ceil(delay));return}
-   queue.shift();credit--;item.start()
+   queue.shift();credit--;bus?.postMessage(peer);item.start()
   }
  }
  document.addEventListener('visibilitychange',drain);
- function enqueue(item){queue.push(item);drain()}
+ function enqueue(item){
+  for(let i=queue.length-1;i>=0;i--)if(queue[i].cancelled)queue.splice(i,1);
+  if(queue.length>=24){item.overflow();return}
+  queue.push(item);drain()
+ }
  const requests=new WeakMap(),proto=XMLHttpRequest.prototype;
  patch(proto,'open',old=>function(method,url,...args){
   const prev=requests.get(this);if(prev)prev.cancelled=true;
@@ -101,6 +125,13 @@ function dsmReadQueue(){
   const item=requests.get(this);
   if(item?.start)throw new DOMException('Request already sent','InvalidStateError');
   if(!item||this.readyState!==1||!eligible(item.url,body))return old.call(this,body);
+  item.overflow=()=>{
+   queueMicrotask(()=>{
+    if(item.cancelled||requests.get(this)!==item)return;
+    requests.delete(this);this.abort();
+    this.dispatchEvent(new ProgressEvent('abort'));this.dispatchEvent(new ProgressEvent('loadend'))
+   })
+  };
   item.start=()=>{
    if(this.readyState!==1||requests.get(this)!==item)return;
    this.addEventListener('loadend',()=>{if(!item.cancelled)result(this.status)},{once:true});
@@ -111,8 +142,15 @@ function dsmReadQueue(){
  patch(window,'fetch',old=>function(arg,init){
   if(arg instanceof Request||String(init?.method).toUpperCase()!=='POST'||!eligible(tag(arg),init.body))return old.call(this,arg,init);
   const target=tag(arg),options={...init,headers:new Headers(init.headers)},signal=options.signal;
-  return new Promise((resolve,reject)=>{
-   const item={start:()=>{
+  // Share identical, queued, signal-free fetch reads within one document only.
+  // Stop sharing on dispatch so a later read cannot reuse a pre-write response.
+  const key=!signal&&Object.keys(init).every(k=>['body','headers','method','credentials','cache'].includes(k))?
+   JSON.stringify([target,options.body,[...options.headers],options.credentials,options.cache]):null;
+  if(key&&pending.has(key))return pending.get(key).then(response=>response.clone());
+  let queued=true;
+  const promise=new Promise((resolve,reject)=>{
+   const item={overflow:()=>{queued=false;signal?.removeEventListener('abort',cancel);reject(new DOMException('Read queue full','AbortError'))},start:()=>{
+    queued=false;if(key)pending.delete(key);
     signal?.removeEventListener('abort',cancel);
     old.call(this,target,options).then(r=>{result(r.status);resolve(r)},e=>{if(!signal?.aborted)result(0);reject(e)})
    }};
@@ -120,7 +158,13 @@ function dsmReadQueue(){
    if(signal?.aborted){cancel();return}
    signal?.addEventListener('abort',cancel,{once:true});
    enqueue(item)
-  })
+  });
+  if(key&&queued){
+   pending.set(key,promise);
+   // Allow queued followers to clone before the first caller consumes the body.
+   return promise.then(response=>response)
+  }
+  return promise
  })
 }
 if(device==='nas')dsmReadQueue();

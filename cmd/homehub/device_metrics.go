@@ -44,10 +44,16 @@ type DeviceMetrics struct{
  generation uint64
  wake chan struct{}
 }
+// Probes run sequentially. Never allow more targets than the device editor supports.
+func metricsLimit() int {
+ n,err:=strconv.Atoi(os.Getenv("HOMEHUB_METRICS_LIMIT"))
+ if err==nil&&n>=1&&n<=64{return n}
+ return 16
+}
 func parseMetricsTargets(raw string)(map[string]string,error){
  out:=map[string]string{}
  if raw==""{return out,nil}
- if len(raw)>16384||json.Unmarshal([]byte(raw),&out)!=nil||out==nil||len(out)>8{return nil,errors.New("invalid metrics targets")}
+ if len(raw)>16384||json.Unmarshal([]byte(raw),&out)!=nil||out==nil||len(out)>metricsLimit(){return nil,errors.New("invalid metrics targets")}
  for id,rawURL:=range out{
   u,e:=url.Parse(rawURL)
   if !idRE.MatchString(id)||len(rawURL)>1024||e!=nil||u.User!=nil||u.Fragment!=""||u.RawQuery!=""||u.ForceQuery||u.Path!="/metrics"||u.RawPath!=""||(u.Scheme!="http"&&u.Scheme!="https"){return nil,errors.New("invalid metrics target")}

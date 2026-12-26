@@ -109,6 +109,13 @@ func (a *App) monitorLoop(){
 func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
  w.Header().Set("Content-Type","application/json")
+ if r.Header.Get("X-HomeHub-View")=="hub"{
+  a.mu.RLock()
+  data:=map[string]any{"device_status":a.statusForServices(a.services),"device_metrics":a.metricsSnapshotLocked()}
+  a.mu.RUnlock()
+  _=json.NewEncoder(w).Encode(data)
+  return
+ }
  _=json.NewEncoder(w).Encode(a.monitorSnapshot())
 }
 func (a *App) backupDir()string{return filepath.Join(filepath.Dir(a.file),"backups")}

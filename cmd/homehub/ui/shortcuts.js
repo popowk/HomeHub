@@ -36,6 +36,9 @@ function fitTabs(){
 $('devicePicker').onclick=()=>{
  $('deviceQuery').value='';listDevices();$('allDevices').showModal();$('deviceQuery').focus();
 };
+function matchesDevice(s,q){
+ return [s.id,s.name,s.group,s.url].join(' ').toLowerCase().includes(q)
+}
 function listDevices(){
  const q=$('deviceQuery').value.trim().toLowerCase();
  const root=$('deviceChoices');root.replaceChildren();
@@ -47,5 +50,10 @@ function listDevices(){
 }
 $('deviceQuery').oninput=listDevices;
 $('closeDevices').onclick=()=>$('allDevices').close();
-new ResizeObserver(fitTabs).observe($('tabs'));
+// Showing the overflow picker changes the observed width. Commit those
+// changes after the current observer delivery, once per animation frame.
+let tabFrame=0;
+new ResizeObserver(()=>{
+ if(!tabFrame)tabFrame=requestAnimationFrame(()=>{tabFrame=0;fitTabs()})
+}).observe($('tabs'));
 // Never include credential drafts in services, JSON exports or backup previews.
