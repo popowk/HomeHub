@@ -182,7 +182,16 @@ restoreSky();
    <div class="city-search"><input id="cityQuery" maxlength="60" aria-label="天气城市" placeholder="城市名或拼音" autocomplete="off"><button type="button" id="cityFind">查找城市</button></div>
    <select id="cityChoices" aria-label="选择城市" hidden></select><span id="cityHint" role="status"></span>
    <div class="option-line"><label title="登录后在导航和书签页生效"><input type="checkbox" id="weatherScene" role="switch" aria-description="登录后在导航和书签页生效">天气联动壁纸</label></div>
-   <div id="sceneSample" hidden><select id="sceneTest" aria-label="预览天气效果"><option value="">实况预览</option><option value="sun">晴天</option><option value="cloud">多云</option><option value="rain">下雨</option><option value="snow">下雪</option><option value="mist">薄雾</option><option value="night">星空</option></select></div>
+   <div id="sceneSample" hidden>
+    <div class="scene-controls">
+     <select id="sceneTest" aria-label="预览天气效果"><option value="">实况预览</option><option value="sun">晴天</option><option value="cloud">多云</option><option value="rain">下雨</option><option value="storm">雷雨</option><option value="snow">下雪</option><option value="mist">薄雾</option><option value="night">晴夜</option></select>
+     <select id="sceneTone" aria-label="预览配色，仅影响示例"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">暗色</option></select>
+    </div>
+    <div class="scene-card" aria-hidden="true">
+     <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg>
+     <b>家庭设备</b><span class="scene-caption">卡片预览</span>
+    </div>
+   </div>
    <span class="widget-credit">天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 提供，城市数据来自 GeoNames</span>
   </div>
  </section>

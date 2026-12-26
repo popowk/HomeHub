@@ -24,6 +24,10 @@ for(const [code,day,expected] of [[null,0,''],[0,1,'sun'],[0,0,'night'],[2,1,'cl
 }
 console.log('Weather scenes, rain, snow, night and fog passed');
 
+function mockBody(style){
+ return {style:{setProperty:(k,v)=>style[k]=v},classList:{toggle(){},remove(){}},dataset:{},
+  prepend(img){this.image=img;img.remove=()=>{if(img===this.image)delete this.image}}}
+}
 const day='a'.repeat(32),night='b'.repeat(32);
 for(const [hour,d,n,opacity,slot] of [[6,day,night,45,'night'],[7,day,night,45,'day'],[18,day,night,45,'day'],[19,day,night,45,'night'],[22,day,'',45,'day'],[10,'',night,45,'night'],[10,day,night,0,''],[10,'invalid','',35,''],[10,'','',50,'']]){
  const links=[],style={},look={day:d,night:n,opacity};
@@ -31,13 +35,51 @@ for(const [hour,d,n,opacity,slot] of [[6,day,night,45,'night'],[7,day,night,45,'
  class Clock extends Date{constructor(...p){super(...(p.length?p:[2026,11,26,hour]))}}
  const b=vm.runInNewContext(source('appearance')+';backdrop',{Date:Clock,document,clearTimeout(){},setTimeout(){}});
  assert.equal(links.length,slot?1:0);
- document.body={style:{setProperty:(k,v)=>style[k]=v},classList:{toggle(){}},dataset:{}};
+ document.body=mockBody(style);
  b.refresh();
  if(slot){
   const href='/site-wallpaper?slot='+slot+'&v='+look[slot];
   assert.equal(links[0].href,href);assert.equal(links[0].as,'image');assert.equal(links[0].fetchPriority,'high');
-  assert.equal(style['--wall'],'url("'+href+'")');
- }else assert.equal(style['--wall'],'none');
- b.apply({look:{opacity:0}});assert.equal(style['--wall'],'none');
+  assert.equal(document.body.image.src,href);
+ }else assert.equal(document.body.image,undefined);
+ b.apply({look:{opacity:0}});assert.equal(document.body.image,undefined);
 }
 console.log('Single early wallpaper preload, local clock boundaries, opacity and removal passed');
+
+{
+ const images=[],style={},look={day,night,opacity:45};
+ let hour=18,pixels;
+ class Clock extends Date{constructor(...p){super(...(p.length?p:[2026,11,26,hour]))}}
+ const ctx={drawImage(){},getImageData(){return {data:pixels}}};
+ const document={currentScript:{dataset:look},head:{append(){}},addEventListener(){},
+  createElement(tag){
+   if(tag==='canvas')return {getContext:()=>ctx};
+   const el={};if(tag==='img')images.push(el);return el
+  }};
+ const b=vm.runInNewContext(source('appearance')+';backdrop',{Date:Clock,document,clearTimeout(){},setTimeout(){}});
+ assert.equal(images.length,0,'head only preloads');
+ document.body=mockBody(style);
+ b.refresh();b.refresh();
+ assert.equal(images.length,1);
+ assert.equal(images[0].src,'/site-wallpaper?slot=day&v='+day);
+ hour=19;b.refresh();
+ assert.equal(images[1].src,'/site-wallpaper?slot=night&v='+night);
+ pixels=[10,40,120,255,20,44,126,255,255,255,255,255];
+ images[1].onload();
+ assert.equal(style['--wall-color'],'rgb(15,42,123)');
+ assert.ok(Math.abs(+style['--wall-light']-.444)<.01);
+ pixels=[255,255,255,255];images[0].onload();
+ assert.equal(style['--wall-color'],'rgb(15,42,123)','late day image must not retint night');
+ hour=7;b.refresh();images[2].onload();
+ assert.equal(+style['--wall-light'],1);
+ b.apply({nightKey:night,look});assert.equal(style['--wall-color'],'');
+ ctx.getImageData=()=>{throw Error('blocked')};
+ images[3].onload();assert.equal(style['--wall-color'],'');
+ b.apply({dayKey:day,look});b.apply({dayKey:day,look:{opacity:0}});
+ ctx.getImageData=()=>({data:pixels});images[4].onload();
+ assert.equal(images.length,5);
+ b.apply({dayKey:day,look});images[5].onerror();
+ assert.equal(document.body.image,undefined);b.refresh();assert.equal(images.length,7);
+ assert.equal(style['--wall-color'],'');assert.equal(style['--wall-light'],'');
+}
+console.log('Dominant tint, luminance, stale loads, restricted canvas and hidden wallpaper passed');

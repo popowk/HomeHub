@@ -1,12 +1,13 @@
 const widgetForm=(()=>{
  const weather=$('showWeather'),query=$('cityQuery'),list=$('cityChoices'),msg=$('cityHint');
  let results=[],ticket=0;
- const effect=$('weatherScene'),sample=$('sceneSample'),demo=$('sceneTest');
+ const effect=$('weatherScene'),sample=$('sceneSample'),demo=$('sceneTest'),tone=$('sceneTone');
  function preview(){
   sample.hidden=!effect.checked||!weather.checked;
+  sample.dataset.tone=tone.value;
   paintSky(sample,sample.hidden?'':demo.value||widgets.sky()||'sun')
  }
- effect.onchange=demo.onchange=preview;
+ effect.onchange=demo.onchange=tone.onchange=preview;
  function options(rows){
   results=rows;list.replaceChildren();
   rows.forEach((v,i)=>list.add(new Option([...new Set([v.name,v.admin1,v.country].filter(Boolean))].join(' · '),String(i))));
@@ -18,7 +19,7 @@ const widgetForm=(()=>{
   lookForm.reset();
   $('showCalendar').checked=!!v.calendar;weather.checked=!!v.weather;$('hideAddress').checked=!!v.hideAddress;
   $('weatherSettings').hidden=!weather.checked;
-  effect.checked=!!v.weatherScene;demo.value='';preview();
+  effect.checked=!!v.weatherScene;demo.value=tone.value='';preview();
   query.value=v.city||'';ticket++;msg.textContent='';
   options(v.city?[{name:v.city,latitude:v.lat,longitude:v.lon}]:[])
  }

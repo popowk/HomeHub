@@ -1,6 +1,32 @@
 const { chromium, firefox, webkit }=require('playwright');
 const assert=require('node:assert/strict');
 const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
+async function checkWallpaper(page){
+ const tile=page.locator('.site').first();
+ const background=()=>tile.evaluate(el=>getComputedStyle(el).backgroundColor);
+ const original=await background();
+ const image=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  canvas.width=canvas.height=24;ctx.fillStyle='#2060a0';ctx.fillRect(0,0,24,24);
+  return canvas.toDataURL('image/jpeg').split(',')[1]
+ });
+ const requests=[];
+ await page.route('**/site-wallpaper?*',route=>{
+  requests.push(route.request().url());
+  return route.fulfill({contentType:'image/jpeg',body:Buffer.from(image,'base64')})
+ });
+ await page.evaluate(()=>backdrop.apply({dayKey:'a'.repeat(32),look:{opacity:55}}));
+ await page.locator('body[style*="--wall-color"]').waitFor({state:'attached',timeout:5000});
+ assert.equal(requests.length,1);
+ assert.ok(requests[0].endsWith('/site-wallpaper?slot=day&v='+'a'.repeat(32)));
+ assert.equal(await page.locator('body > img.wallpaper').count(),1);
+ assert.notEqual(await background(),original);
+ assert.notEqual(await background(),'rgba(0, 0, 0, 0)');
+ assert.equal(await page.locator('body > .weather-sky').count(),0);
+ await page.evaluate(()=>backdrop.apply({look:{opacity:0}}));
+ assert.equal(await page.locator('body > img.wallpaper').count(),0);
+ assert.equal(await background(),original)
+}
 (async()=>{
  for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
   const browser=await engine.launch({headless:true});
@@ -14,6 +40,7 @@ const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
    assert.equal(await page.locator('.site').count(),82);
    assert.equal(await page.locator('section').count(),12);
    assert.equal(await page.locator('a[href="/hub"]').count(),0);
+   await checkWallpaper(page);
    await page.locator('#search').fill('dy');
    assert.ok(await page.locator('.site:visible').filter({hasText:'抖音'}).count()>0);
    await page.locator('#search').fill('300000×0.5%');

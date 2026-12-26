@@ -351,10 +351,36 @@ async function checkSettings(browser){
   for(const id of ['showTrends','showCosts','showNetwork','minimalNav','minimalHub'])await page.locator('#'+id).check();
   await page.locator('#showWeather').check();await page.locator('#cityQuery').fill('济南');
   await page.locator('#weatherScene').check();
-  for(const effect of ['rain','snow','night','sun']){
+  const palettes=new Set();
+  for(const effect of ['rain','storm','mist','cloud','snow','night','sun']){
    await page.locator('#sceneTest').selectOption(effect);
-   assert.equal(await page.locator('#sceneSample').getAttribute('data-weather'),effect)
+   const sample=page.locator('#sceneSample');
+   assert.equal(await sample.getAttribute('data-weather'),effect);
+   for(const tone of ['light','dark']){
+    await page.locator('#sceneTone').selectOption(tone);
+    const result=await sample.evaluate(el=>{
+     const card=el.querySelector('.scene-card'),style=getComputedStyle(card);
+     const ctx=document.createElement('canvas').getContext('2d');
+     const luminance=color=>{
+      ctx.fillStyle=color;ctx.fillRect(0,0,1,1);
+      const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data,v=>v/255)
+       .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+      return .2126*r+.7152*g+.0722*b+.05
+     };
+     const bg=luminance(style.backgroundColor);
+     const ratios=[card,card.querySelector('.scene-caption'),card.querySelector('svg')].map(node=>{
+      const fg=luminance(getComputedStyle(node).color);return Math.max(bg,fg)/Math.min(bg,fg)
+     });
+     return {background:style.backgroundColor,contrast:Math.min(...ratios),dark:bg<.3,
+      gradient:getComputedStyle(el.querySelector('.weather-sky')).backgroundImage!=='none',
+      fits:el.scrollWidth<=el.clientWidth+1}
+    });
+    assert.ok(result.gradient&&result.fits&&result.contrast>=4.5,effect+' '+tone+' '+JSON.stringify(result));
+    assert.equal(result.dark,tone==='dark');palettes.add(result.background)
+   }
   }
+  assert.equal(palettes.size,14);
+  assert.equal(await page.locator('body').getAttribute('data-weather'),null,'preview must stay local');
   await page.locator('#cityFind').click();await page.locator('#cityChoices').waitFor();
   await page.locator('#siteForm input[name=title]').fill('Bookmarks');
   await page.locator('#siteForm input[name=hubTitle]').fill('Devices');
@@ -364,6 +390,7 @@ async function checkSettings(browser){
   await page.locator('#weatherTemp').filter({hasText:'9°'}).waitFor();
   assert.equal(trends,0,'no feed on first paint');
   assert.equal(await page.locator('body').getAttribute('data-weather'),'sun');
+  assert.equal(await page.locator('.day-line').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 253, 249)');
   assert.equal(await page.locator('#weatherTile').getAttribute('href'),null);
   assert.equal((await page.locator('#weatherTile').textContent()).includes('Open-Meteo'),false);
   const previousURL=page.url();await page.locator('#weatherTile').click();assert.equal(page.url(),previousURL);
@@ -764,7 +791,12 @@ async function checkCalendar(browser){
   await page.goto(origin+'/hub');
   await page.locator('#weatherTemp').filter({hasText:'7°'}).waitFor();
   assert.equal(await page.locator('body').getAttribute('data-weather'),'night');
-  await page.emulateMedia({reducedMotion:'reduce'});
+  const cardColor=()=>page.locator('.day-line').evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.equal(await cardColor(),'rgb(27, 41, 60)');
+  await page.emulateMedia({colorScheme:'light'});
+  assert.equal(await cardColor(),'rgb(246, 248, 253)');
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  assert.equal(await cardColor(),'rgb(27, 41, 60)');
   assert.equal(await page.locator('body > .weather-sky i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
   const toggle=page.locator('#calendarToggle'),panel=page.locator('#monthPanel');
   await toggle.click();
