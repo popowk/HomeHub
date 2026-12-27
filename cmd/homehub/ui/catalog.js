@@ -41,7 +41,7 @@ function editBook(i=-1,group='',privateGroups=null){
  const b=books[i];$('bookHeading').textContent=b?'编辑网站':privateGroups?'添加私密书签':'添加网站';
  $('bookTitle').placeholder=privateGroups?'填写标题或点「自动获取」':'自动识别或手动填写';
  $('bookURL').value=b?.url||'';$('bookTitle').value=b?.title||'';
- $('bookTags').value=b?.keywords||'';$('bookDescription').value=b?.description||'';
+ $('bookTags').value=b?.keywords||'';$('bookDescription').value=b?.description||'';$('bookNote').value=b?.note||'';
  $('bookGroup').replaceChildren(...(privateGroups||categories).map(g=>new Option((g.hub?'私密 · ':'')+g.name,g.name)));
  if(privateGroups){
   $('bookGroup').add(new Option('＋ 新建私密分类',''));$('privateName').value=privateGroups.length?'':privateDraft.name
@@ -265,7 +265,7 @@ function listBooks(){
  const byGroup=new Map();
  for(const b of books){
   if(filter&&healthBySite.get(b)?.state!==filter)continue;
-  if(q&&![b.group,b.title,b.url,b.keywords,b.description].join(' ').toLowerCase().includes(q))continue;
+  if(q&&![b.group,b.title,b.url,b.keywords,b.description,b.note].join(' ').toLowerCase().includes(q))continue;
   if(!byGroup.has(b.group))byGroup.set(b.group,[]);
   byGroup.get(b.group).push(b)
  }
@@ -295,12 +295,12 @@ function clearCatalog(){
 async function readBooks(){
  clearSiteTools();
  resetUndo();const ticket=++catalogRead;
- revision='';$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
+ revision='';$('manageCards').disabled=$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
  $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
  try{
   const data=await fetchJSON('/api/bookmarks');if(ticket!==catalogRead)return;
   books=data.items;categories=data.groups;revision=data.revision;if($('settingsMenu').open)listBooks();$('catalogMessage').textContent='';
-  $('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
+  $('manageCards').disabled=$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
  }catch{if(ticket===catalogRead)$('catalogMessage').textContent='无法读取导航，请重新打开设置。'}
 }
 $('manageBookmarks').onclick=()=>editBook();
@@ -348,6 +348,7 @@ function saveBooks(remove){
   if(!privateDraft.name||categories.some(g=>g.name===privateDraft.name))return bookMessage('请填写不重复的私密分类名。');
   b.group=privateDraft.name
  }
+ if($('bookNote').value.trim())b.note=$('bookNote').value.trim();
  if(remove){
   if(editing<0||!confirm('删除网站「'+books[editing].title+'」？'))return;
   next.splice(editing,1);

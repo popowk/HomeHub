@@ -2,6 +2,7 @@ let statusFilter='all';
 function filterHubCards(){
  for(const b of $('statusFilters').children)b.setAttribute('aria-pressed',String(b.dataset.filter===statusFilter));
  $('directLinks').hidden=statusFilter!=='all';
+ $('apiCards').hidden=statusFilter!=='all'||!$('apiCards').childElementCount;
  let group,count;
  for(const el of $('cards').children){
   if(el.tagName==='H3'){group=el;group.hidden=true;count=0;continue}

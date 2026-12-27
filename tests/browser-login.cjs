@@ -41,6 +41,7 @@ async function checkWallpaper(page){
    assert.equal(await page.locator('section').count(),12);
    assert.equal(await page.locator('a[href="/hub"]').count(),0);
    await checkWallpaper(page);
+   await require('./book-tools.cjs').search(page);
    await page.locator('#search').fill('dy');
    assert.ok(await page.locator('.site:visible').filter({hasText:'抖音'}).count()>0);
    await page.locator('#search').fill('300000×0.5%');
@@ -108,6 +109,7 @@ async function checkWallpaper(page){
     }
    };
    await checkSwitch('导航');
+   await require('./book-tools.cjs').notes(page);
    await page.locator('aside #menu').click();assert.equal(await page.locator('#menu').getAttribute('aria-expanded'),'false');
    await page.locator('#menu').click();
    await page.locator('a[href="/hub"]').click();
@@ -130,6 +132,7 @@ async function checkWallpaper(page){
    await page.locator('#openSettings').click();
    await page.locator('#settingsMenu').waitFor();
    assert.equal(await page.locator('#settingsMenu small').count(),0,'Redundant menu descriptions removed');
+   await require('./book-tools.cjs').cards(page);
    await page.locator('#manageBookmarks').click();
    await page.locator('#bookList button').first().waitFor();
    await page.route('**/api/bookmarks/title',r=>r.fulfill({json:{title:'识别的标题'}}));

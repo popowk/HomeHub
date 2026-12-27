@@ -48,6 +48,7 @@ type Service struct {
  IKuaiTLSTarget string `json:"ikuai_tls_target,omitempty"`
 }
 type App struct {
+ cards cardCache
  forecast forecastCache
  feeds widgetFeeds
  scheduleMu sync.Mutex
@@ -358,6 +359,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/site-settings":a.siteSettingsAPI(w,r)
  case "/api/history/settings":a.backupSettingsAPI(w,r)
  case "/api/history":a.historyAPI(w,r)
+ case "/api/bookmark-note":a.bookmarkNote(w,r)
+ case "/api/cards":a.cardSettings(w,r)
+ case "/api/card-values":a.cardValues(w,r)
  case "/api/bookmarks/checks":a.checksAPI(w,r)
  case "/api/bookmarks/order":a.orderBookmarks(w,r)
  case "/api/bookmarks":a.editBookmarks(w,r)
@@ -409,6 +413,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
     meta["verbose_proxy"]=verbose
     meta["device_status"]=a.statusForServices(a.services)
     meta["metrics_limit"]=metricsLimit()
+    if cards:=a.hubCardsLocked(r);len(cards)>0{meta["api_cards"]=cards}
     meta["device_metrics"]=a.metricsSnapshotLocked()
     if links,e:=a.hubSections(r);e==nil{meta["direct_links"]=links}
    }

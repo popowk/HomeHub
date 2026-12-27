@@ -89,7 +89,7 @@ function render(keepNative,links,previous=new Map()){
  for(const [group,items] of groups){
   const h=adminNode('h3',group,'group-title');h.append(adminNode('small',items.length));$('cards').append(h);
   for(const s of items){
-   const tile=document.createElement('article');tile.className='service-tile';
+   const tile=document.createElement('article');tile.className='service-tile';tile.dataset.cardRef='d:'+s.id;
    const head=document.createElement('div');head.className='tile-head';
    const icon=document.createElement('span');icon.className='tile-icon';icon.append(deviceLogo(s));icon.setAttribute('aria-hidden','true');
    const name=document.createElement('span');name.className='tile-name';name.textContent=name.title=s.name;head.append(icon,name);
@@ -173,6 +173,7 @@ async function load(){
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
   render(nativePanel?.configure(d),d.direct_links,previous);
+  cardView.render(d.api_cards||[]);
   configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
