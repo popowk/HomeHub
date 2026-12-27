@@ -1,0 +1,13 @@
+#apiCards:not(:empty){margin-block:10px 14px}
+.api-strip{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px;color:var(--ink);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.api-strip>strong{font-size:13px;font-weight:600}
+.api-strip .api-info,.api-row span{color:var(--muted)}
+.api-row{display:flex;gap:4px 8px;justify-content:space-between;flex-wrap:wrap}
+.api-row b{min-width:0;max-width:100%;font-weight:550;font-variant-numeric:tabular-nums}
+#apiCards .api-strip,.book-tile .api-strip{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);box-shadow:var(--card-shadow,none)}
+.book-tile:has(.api-strip){grid-template-rows:auto 1fr}
+body .book-tile:has(.api-strip)>:is(.site,.direct-site){border-bottom-right-radius:0;border-bottom-left-radius:0}
+.book-tile .api-strip{border-radius:0 0 11px 11px;border-top:0}
+.service-tile .api-strip{border-top:1px solid var(--line);padding-top:6px}
+.book-tile .note-open{grid-row:1}
+@media(max-width:520px){#apiCards .api-strip,.book-tile .api-strip{padding:8px}}

@@ -9,12 +9,13 @@ async function loadDirectLinks(initial){
     const link=adminNode('a','','direct-site');link.href='/go/'+encodeURIComponent(b.key);link.title=b.description||b.title;link.target='_blank';link.rel='noopener noreferrer';
     const copy=adminNode('span','','link-copy');copy.append(adminNode('b',b.title));
     if(b.description)copy.append(adminNode('span',b.description));
-    link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(link)
+    link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(bookNotes.wrap(link,'b:'+b.key,b.title,b.hasNote))
    }
   }
   privateGroups=groups||[];$('directLinks').replaceChildren(root)
  }catch{if(ticket!==directView)return;privateGroups=[];$('directLinks').replaceChildren()}
  watchIcons($('directLinks'),$('overview'));
+ cardView.render();
  if($('allDevices').open)listDevices()
 }
 $('hubHome').onclick=()=>select('');

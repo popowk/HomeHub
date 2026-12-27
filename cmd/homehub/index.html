@@ -10,6 +10,9 @@
 /*ui/appearance.css*/
 /*ui/sky.css*/
 /*ui/tools.css*/
+/*ui/book-notes.css*/
+/*ui/card-view.css*/
+/*ui/card-editor.css*/
 </style></head><body>
 <script>backdrop.refresh();
 /*ui/sky.js*/
@@ -81,7 +84,7 @@ restoreSky();
  <div class="hub-content hub-body">
   <p id="proxyPolicy" hidden>共享路径代理已关闭。</p>
   <details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details>
-  <div class="cards" id="directLinks"></div><div class="cards" id="cards"></div>
+  <div class="cards" id="apiCards" hidden></div><div class="cards" id="directLinks"></div><div class="cards" id="cards"></div>
  </div>
 </section><!--native-panel--></main>
 <dialog id="settingsMenu" aria-labelledby="settingsTitle">
@@ -100,7 +103,7 @@ restoreSky();
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
-<div class="catalog-actions"><button data-primary id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="newGroup">＋ 添加分类</button><button id="openImport" type="button" aria-expanded="false" aria-controls="importPanel" disabled>导入书签</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
+<div class="catalog-actions"><button data-primary id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="manageCards" type="button">API 卡片</button><button id="newGroup">＋ 添加分类</button><button id="openImport" type="button" aria-expanded="false" aria-controls="importPanel" disabled>导入书签</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
 <section id="importPanel" class="admin-block" hidden>
  <div class="import-tools">
   <label class="import-file">选择书签 HTML<input type="file" accept=".html,.htm,text/html" id="importFile"></label>
@@ -110,7 +113,7 @@ restoreSky();
  <div id="importSummary" role="status"></div>
  <div id="importPreview"></div>
 </section>
-<div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名或分类"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
+<div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名、分类或备注"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
 <div class="toolRow" id="healthBar" hidden>
 <button id="runChecks" title="检查访客可见的标准端口网站" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
 <select id="healthFilter" aria-label="按检测结果筛选"><option value="">全部结果</option><option value="missing">疑似失效</option><option value="uncertain">待复查</option><option value="restricted">访问受限</option><option value="ok">正常</option></select>
@@ -226,6 +229,30 @@ restoreSky();
  </details>
  <div class="site-save"><button data-primary id="siteSave" type="submit">保存设置</button><span id="siteMessage" role="status"></span></div>
 </form></dialog>
+<dialog id="cardEditor" aria-labelledby="cardHeading">
+<div class="admin-head"><h2 id="cardHeading">API 卡片</h2><button type="button" id="closeCards" aria-label="关闭卡片设置">×</button></div>
+<form id="cardForm" autocomplete="off">
+<fieldset id="cardControls">
+<label>选择卡片<select id="cardSelect"></select></label>
+<div class="api-inputs">
+<label>名称<input id="cardName" maxlength="40" placeholder="例如 客厅环境" required></label>
+<label>展示位置<select id="cardTarget" required></select></label>
+</div>
+<label>接口地址 · GET<input id="cardURL" type="url" maxlength="4096" placeholder="https://example.com/api/status" spellcheck="false" required></label>
+<p>公网仅支持 HTTPS 443。内网需与已有设备或私密书签的协议、私有 IP 和端口一致。请使用只读凭据，勿将密钥写入网址。</p>
+<div class="api-inputs">
+<label>请求头<select id="cardAuth"><option value="">无需凭据</option><option value="bearer">Bearer Token</option><option value="key">X-API-Key</option><option value="authorization">Authorization 自定义值</option></select></label>
+<label>刷新间隔（秒）<input id="cardInterval" type="number" min="30" max="86400" required></label>
+</div>
+<label id="cardTokenRow" hidden>凭据<input id="cardToken" type="password" autocomplete="new-password" maxlength="4096"></label>
+<div class="api-form-head"><b>显示字段</b><button type="button" id="addField">＋ 字段</button></div>
+<div id="cardFields"></div>
+<p>每行依次填写名称、JSON 路径、单位（可选）。例如 data.count 或 items[0].name，最多 4 行。</p>
+<div class="api-buttons"><button type="button" id="deleteCard" hidden>删除</button><button type="button" id="testCard">测试读取</button><button type="submit" data-primary>保存卡片</button></div>
+</fieldset>
+<div id="cardStatus" role="status"></div>
+</form>
+</dialog>
 <dialog id="bookEditor" aria-labelledby="bookHeading">
 <div class="admin-head"><h2 id="bookHeading">添加网站</h2><button type="button" id="closeBook" aria-label="关闭网站编辑">×</button></div>
 <form id="bookForm">
@@ -237,6 +264,7 @@ restoreSky();
 <label class="wide" id="privateNameRow" hidden>新建私密分类<input id="privateName" maxlength="40" placeholder="例如 收藏、工作、影音"></label>
 <label class="wide">关键词<input id="bookTags" maxlength="120" placeholder="多个关键词用空格分隔"></label>
 <label class="wide">描述<input id="bookDescription" maxlength="240" placeholder="选填"></label>
+<label class="wide">私密备注 · 仅登录后可见<textarea id="bookNote" maxlength="2000" rows="3" placeholder="用途、注意事项等，请勿填写密码"></textarea></label>
 </div>
 <p id="bookScope"></p>
 <p id="bookStatus" role="status"></p>
@@ -389,6 +417,8 @@ restoreSky();
 /*ui/connection.js*/
 /*ui/diagnostics.js*/
 /*ui/assist.js*/
+/*ui/book-notes.js*/
+/*ui/card-view.js*/
 /*ui/shortcuts.js*/
 /*ui/admin-loader.js*/
 /*admin-start*/
@@ -396,6 +426,7 @@ restoreSky();
 /*ui/appearance-editor.js*/
 /*ui/widget-settings.js*/
 /*ui/catalog.js*/
+/*ui/card-editor.js*/
 /*ui/import.js*/
 /*ui/backups.js*/
 /*ui/save-devices.js*/

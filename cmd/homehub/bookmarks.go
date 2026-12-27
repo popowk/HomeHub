@@ -34,6 +34,7 @@ var navigationHTML string
 var navigationPage = template.Must(template.New("navigation").Parse(withPageSwitch(assembleUI(navigationHTML))))
 
 type bookmark struct {
+	Note        string `json:"note,omitempty"`
 	Visibility  string `json:"visibility,omitempty"`
 	Keywords    string `json:"keywords,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -182,7 +183,7 @@ func parseCatalog(raw []byte) (bookmarkCatalog, error) {
 		b.Title = strings.TrimSpace(b.Title)
 		b.Group = strings.TrimSpace(b.Group)
 		g, ok := groups[b.Group]
-		if !ok || b.Title == "" || len(b.Title) > 1024 || len(b.Description) > 1024 || len(b.Keywords) > 512 || strings.IndexFunc(b.Title+b.Description+b.Keywords, unicode.IsControl) >= 0 || !validAudience(b.Visibility) || !validDirect(b.URL) || !g.Hub && !publicLink(b.URL) || seen[b.URL] {
+		if !ok || !validBookmarkNote(b.Note) || b.Title == "" || len(b.Title) > 1024 || len(b.Description) > 1024 || len(b.Keywords) > 512 || strings.IndexFunc(b.Title+b.Description+b.Keywords, unicode.IsControl) >= 0 || !validAudience(b.Visibility) || !validDirect(b.URL) || !g.Hub && !publicLink(b.URL) || seen[b.URL] {
 			return c, bad
 		}
 		seen[b.URL] = true
@@ -262,6 +263,9 @@ func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
 	items := map[string][]bookmark{}
 	for _, b := range c.Items {
 		if visibleTo(b.Visibility, signed) {
+			if !signed {
+				b.Note = ""
+			}
 			items[b.Group] = append(items[b.Group], b)
 		}
 	}
@@ -293,6 +297,15 @@ func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	site, key := a.sitePage(signed)
 	key.revision = snap.revision
+	var cards []cardViewItem
+	if signed {
+		if items, _, e := a.readCards(); e == nil && len(items) > 0 {
+			cards = a.cardScope(r, nil).views(items, true)
+			encoded, _ := json.Marshal(cards)
+			digest := sha256.Sum256(encoded)
+			key.revision += hex.EncodeToString(digest[:])
+		}
+	}
 	slot.serve(w, r, key, func() ([]byte, error) {
 		var body bytes.Buffer
 		err := navigationPage.Execute(&body, struct {
@@ -300,7 +313,8 @@ func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
 			Groups []bookmarkSection
 			Site   siteSettings
 			Sky    string
-		}{signed, snap.catalog.sections(signed, false), site, key.sky})
+			Cards  []cardViewItem
+		}{signed, snap.catalog.sections(signed, false), site, key.sky, cards})
 		return body.Bytes(), err
 	})
 }
@@ -406,7 +420,7 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			for _, b := range items.Items {
-				if b.Visibility != "" {
+				if b.Visibility != "" || b.Note != "" {
 					http.Error(w, "请刷新管理页", 409)
 					return
 				}

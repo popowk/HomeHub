@@ -293,6 +293,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 // A saved private link is resolved only for the session that listed it.
 // Re-check visibility at click time, even for a stale tab.
 type hubLink struct {
+	HasNote     bool   `json:"hasNote,omitempty"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Key         string `json:"key"`
@@ -338,7 +339,7 @@ func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
 		for _, b := range g.Items {
 			key := a.privateLinkKey(cookie.Value, b.URL)
 			index.byKey[key] = b
-			section.Items = append(section.Items, hubLink{b.Title, b.Description, key})
+			section.Items = append(section.Items, hubLink{Title: b.Title, Description: b.Description, Key: key, HasNote: b.Note != ""})
 		}
 		index.sections = append(index.sections, section)
 	}
@@ -372,7 +373,10 @@ func (a *App) quickSites(w http.ResponseWriter, r *http.Request) {
 	}
 	sites := []bookmark{}
 	for _, g := range snap.catalog.sections(true, false) {
-		sites = append(sites, g.Items...)
+		for _, b := range g.Items {
+			b.Note = ""
+			sites = append(sites, b)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(sites)

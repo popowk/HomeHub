@@ -1,0 +1,10 @@
+#multiOptions{font-size:12px;white-space:nowrap}
+#multiSheet{margin:auto;width:min(350px,calc(100vw - 32px));color:var(--ink);border:1px solid var(--line);background:var(--paper);border-radius:15px;box-shadow:0 12px 60px #0003;padding:20px}
+#multiSheet::backdrop{background:#0913276b}
+#multiSheet p{margin:10px 0;color:var(--muted);font-size:13px}
+#multiSheet fieldset,#multiSheet .retry{border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#multiSheet label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#multiSheet input{flex:none;appearance:auto;width:16px;height:16px;accent-color:var(--blue)}
+#multiSheet footer{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+#multiSheet button,#multiSheet a{border-radius:8px;padding:7px 12px;background:var(--soft);color:var(--blue);cursor:pointer}
+#multiSheet button[value=save]{background:var(--blue);color:var(--paper)}
