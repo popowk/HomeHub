@@ -19,15 +19,20 @@ const multiSearch=(()=>{
   hint.textContent='至少选择两个引擎。在任意搜索模式下按 Ctrl / ⌘ + Enter 也能同时搜索。';
   sheet.showModal()
  };
- sheet.querySelector('form').onsubmit=e=>{
-  if(e.submitter?.value!=='save')return;
+ function dismiss(){
+  sheet.close();
+  retry.replaceChildren();
+  query.focus()
+ }
+ sheet.querySelector('button[value="close"]').onclick=dismiss;
+ sheet.oncancel=e=>{e.preventDefault();dismiss()};
+ sheet.querySelector('button[value="save"]').onclick=()=>{
   const chosen=Array.from(picks.querySelectorAll(':checked'),el=>el.value);
-  if(chosen.length<2){e.preventDefault();hint.textContent='请至少选两个引擎';return}
+  if(chosen.length<2){hint.textContent='请至少选两个引擎';return}
   selected=chosen;
   try{localStorage.setItem('nav.multi',JSON.stringify(chosen))}catch{}
-  choose()
+  choose();dismiss()
  };
- sheet.onclose=()=>{retry.replaceChildren();query.focus()};
  function run(term){
   retry.replaceChildren();
   for(const id of selected){

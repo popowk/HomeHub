@@ -10,7 +10,7 @@ const bookNotes=(()=>{
   save=dialog.querySelector('button[type=submit]');
   dialog.querySelector('button[type=button]').onclick=()=>{if(!busy)dialog.close()};
   dialog.oncancel=e=>{if(busy)e.preventDefault()};
-  dialog.onclose=()=>{serial++;editor.value=original='';trigger=null};
+  dialog.onclose=()=>{if(dialog.open)return;serial++;editor.value=original='';trigger=null};
   dialog.querySelector('form').onsubmit=async e=>{
    e.preventDefault();
    if(busy||save.disabled)return;

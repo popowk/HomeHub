@@ -15,9 +15,14 @@ exports.search=async page=>{
  await page.locator('#multiOptions').click();
  await page.locator('#multiSheet input[value="google"]').check();
  await page.locator('#multiSheet button[value="save"]').click();
+ assert.equal(await page.locator('#multiSheet').isVisible(),false);
+ assert.equal(await page.locator('#engine').inputValue(),'multi');
+ assert.equal(await page.locator('#search').inputValue(),'硬盘 & NAS');
+ assert.equal(await page.locator('#search').getAttribute('placeholder'),'百度 + 必应 + Google');
  await page.evaluate(()=>{window.open=()=>null});
  await page.locator('#search').press('Enter');
- await page.locator('#multiSheet .retry a').last().waitFor();
+ assert.equal(await page.locator('#multiSheet').isVisible(),true);
+ await page.locator('#multiSheet .retry a').last().waitFor({timeout:3000});
  assert.equal(await page.locator('#multiSheet .retry a').count(),3);
  assert.equal(await page.locator('#multiSheet .retry a').last().getAttribute('href'),'https://www.google.com/search?q='+term);
  await page.locator('#multiSheet button[value="close"]').click();
@@ -48,7 +53,7 @@ exports.cards=async page=>{
  const select=dialog.locator('#cardSelect');
  const response={values:[{label:'空闲',value:'0',unit:'GB'}]};
  const mock=async route=>{
-  const body=route.request().postDataJSON();
+  const body=route.request().method()==='POST'?route.request().postDataJSON():null;
   if(body?.action==='test')return route.fulfill({json:response});
   return route.fallback()
  };

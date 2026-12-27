@@ -78,11 +78,11 @@
  }
  $('manageCards').onclick=()=>{
   if(busy||!revision)return;
-  dialog.showModal();run('')
+  secret.value='';rev='';dialog.showModal();run('')
  };
  $('closeCards').onclick=()=>{if(!busy)dialog.close()};
  dialog.oncancel=e=>{if(busy)e.preventDefault()};
- dialog.onclose=()=>{secret.value='';items=[];rev='';select.replaceChildren();target.replaceChildren();fields.replaceChildren();form.reset();status.textContent=''};
+ dialog.onclose=()=>{if(dialog.open)return;secret.value='';items=[];rev='';select.replaceChildren();target.replaceChildren();fields.replaceChildren();form.reset();status.textContent=''};
  $('testCard').onclick=()=>run('test');
  $('deleteCard').onclick=()=>run('delete');
  form.onsubmit=e=>{e.preventDefault();run('save')}
