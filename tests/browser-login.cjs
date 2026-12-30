@@ -34,6 +34,7 @@ async function checkWallpaper(page){
    await require('./settings-ui.cjs')(browser);
    await require('./root-tabs.cjs')(browser);
    const context=await browser.newContext();
+   await require('./loading.cjs').navigation(context,url,name);
    const page=await context.newPage();
    await page.route('**/site-icon/*',route=>route.abort());
    await page.goto(url+'/');
@@ -115,6 +116,7 @@ async function checkWallpaper(page){
    await page.locator('a[href="/hub"]').click();
    await page.waitForURL(url+'/hub');
    await checkSwitch('书签');
+   await require('./loading.cjs').hub(page,name);
    // Simulate a restart/503 during initial configuration load. A temporary
    // server failure is not a revoked login session.
    const unavailable=async route=>route.fulfill({status:503,contentType:'text/plain',body:'unavailable'});
@@ -131,6 +133,8 @@ async function checkWallpaper(page){
    assert.equal(await page.locator('.bar').isVisible(),false,'Overview should hide inactive service toolbar');
    await page.locator('#openSettings').click();
    await page.locator('#settingsMenu').waitFor();
+   assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage').count(),3);
+   assert.ok(await page.locator('#adminStyle').evaluate(el=>el.sheet.cssRules.length>0));
    assert.equal(await page.locator('#settingsMenu small').count(),0,'Redundant menu descriptions removed');
    await require('./book-tools.cjs').cards(page);
    await page.locator('#manageBookmarks').click();

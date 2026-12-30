@@ -11,9 +11,19 @@ const lookForm=(()=>{
  blur.oninput=opacity.oninput=paint;
  function present(slot,url){
   const img=$(slot+'Preview');img.hidden=!url;
-  if(url)img.src=url;else img.removeAttribute('src');
+  if(!url)img.removeAttribute('src');else if(img.getAttribute('src')!==url)img.src=url;
   $(slot+'Clear').hidden=!url
  }
+ const details=$('backgroundSettings');
+ function previewSaved(){
+  if(!details.open)return;
+  for(const slot of slots){
+   if(files[slot]!==undefined||busy.has(slot))continue;
+   const key=siteInfo[slot+'Key'];
+   if(key)present(slot,'/site-wallpaper?slot='+slot+'&v='+key)
+  }
+ }
+ details.addEventListener('toggle',previewSaved);
  function reset(){
   const v=siteInfo.look||{};
   $('minimalNav').checked=!!v.minimalNav;$('minimalHub').checked=!!v.minimalHub;
@@ -21,9 +31,9 @@ const lookForm=(()=>{
   busy.clear();failed.clear();
   for(const slot of slots){
    versions[slot]=Symbol();files[slot]=undefined;$(slot+'File').value='';
-   const key=siteInfo[slot+'Key'];present(slot,key?'/site-wallpaper?slot='+slot+'&v='+key:'')
+   present(slot,'')
   }
-  paint()
+  previewSaved();paint()
  }
  async function compress(file){
   if(file.size>16*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error();

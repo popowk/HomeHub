@@ -123,9 +123,9 @@ restoreSky();
 <section id="g{{$i}}">
 <h2>{{.Name}} <small>{{len .Items}}</small></h2>
 <div class="grid">{{range .Items}}
-<a class="site" {{if $.Signed}}data-note-ref="{{.NavRef}}"{{if .Note}} data-noted{{end}} {{end}}href="{{.URL}}" data-tags="{{.Keywords}} {{.Description}}" title="{{.Title}} · {{.URL}}" target="_blank" rel="noopener noreferrer">
-<span class="mark" aria-hidden="true">{{.Initial}}<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="/site-icon/{{.IconKey}}"></span>
-<span class="copy"><b>{{.Title}}</b><small>{{if .Description}}{{.Description}}{{else}}{{.Domain}}{{end}}</small></span></a>{{end}}
+{{if $.Signed}}<div class="book-tile" data-card-ref="{{.NavRef}}"{{if .Note}} data-noted{{end}}>{{end}}<a class="site" href="{{.URL}}" data-tags="{{.Keywords}} {{.Description}}" title="{{.Title}} · {{.URL}}" target="_blank" rel="noopener noreferrer">
+<span class="mark" aria-hidden="true">{{.Initial}}<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" fetchpriority="low" data-icon="/site-icon/{{.IconKey}}"></span>
+<span class="copy"><b>{{.Title}}</b><small>{{if .Description}}{{.Description}}{{else}}{{.Domain}}{{end}}</small></span></a>{{if $.Signed}}</div>{{end}}{{end}}
 </div></section>{{end}}
 <p id="empty" role="status" {{if .Groups}}hidden{{end}}>{{if .Groups}}没有找到匹配的网站{{else}}暂无网站{{end}}</p>
 {{if .Site.Footer}}<footer>{{.Site.Footer}}</footer>{{end}}
@@ -170,21 +170,15 @@ mobileMenu.onclick=menu.onclick=()=>{
 };
 document.querySelector('#shade').onclick=()=>toggle(false);
 if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('kbd').textContent='Ctrl K';
-for(const img of document.querySelectorAll('.mark img')){
- const ready=()=>{if(img.naturalWidth)img.className='ready'};
- img.onload=ready;ready();
-}
 {{if .Signed}}
 /*ui/book-notes.js*/
-for(const el of document.querySelectorAll('.site[data-note-ref]')){
- bookNotes.wrap(el,el.dataset.noteRef,el.querySelector('b').textContent,el.hasAttribute('data-noted'))
-}
 {{if .Cards}}
 /*ui/card-view.js*/
 cardView.render({{.Cards}});
 {{end}}
 {{end}}
 const content=document.querySelector('main');
+/*ui/nav-icons.js*/
 let activeSection=null,syncFrame=0,clickedSection=null;
 function sync(){
  syncFrame=0;

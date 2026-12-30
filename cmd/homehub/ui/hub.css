@@ -209,3 +209,35 @@ header #external:hover{color:var(--accent);background:var(--soft)}
 #hubBrand{padding-right:2px}
 .site-titles{grid-template-columns:1fr}}
 @media(max-width:360px){header #devicePicker,header #external{padding-inline:4px;font-size:12px}}
+
+/* Shared controls, quick search and direct links also work before settings load. */
+/* page-switch */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.form-grid label{display:grid;gap:4px;min-width:0;font-size:13px}
+.form-grid .wide{grid-column:1/-1}
+.form-grid input,.form-grid select,#filterBook,#filterDevices{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;background:var(--bg);color:var(--ink);font:inherit}
+#bookEditor p{font-size:13px;color:var(--muted)}
+@media(max-width:600px){header button,header a.action{padding:6px}.form-grid{grid-template-columns:1fr}}
+#bookEditor,#groupEditor,#allDevices{width:min(510px,94vw);border:1px solid var(--line);border-radius:16px;padding:22px;max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#101a324a;backdrop-filter:blur(2px)}
+#tabs{flex:1;min-width:0;overflow:hidden}#tabs button{flex:none;max-width:min(166px,33vw)}#devicePicker{flex:none}
+header #devicePicker{display:flex;align-items:center;justify-content:center;gap:4px;padding:6px;border:0;background:transparent;color:var(--muted);font-size:12px}
+#allDevices{width:min(540px,94vw);padding:0;overflow:hidden;border-radius:13px;box-shadow:0 15px 65px #10112526}
+.quick-head{display:flex;align-items:center;padding:8px 13px;border-bottom:1px solid var(--line)}
+#deviceQuery{flex:1;min-width:0;padding:7px 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:16px;outline:0}
+#closeDevices{color:var(--muted);border:0;padding:2px 8px;font-size:20px}
+#deviceChoices{max-height:min(400px,56dvh);overflow:auto;overscroll-behavior:contain;padding:6px}
+#deviceChoices :is(button,a){display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;width:100%;padding:10px;border:0;border-radius:7px;font-size:14px;color:inherit;text-decoration:none}
+#deviceChoices :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deviceChoices small{color:var(--muted);max-width:46%;flex:none}
+#deviceChoices :is(.current,:hover,:focus-visible),#devicePicker:hover{background:var(--soft);color:var(--accent)}
+#quickStatus:not(:empty){padding:10px 16px 15px;color:var(--muted);font-size:13px}
+#directLinks:empty{display:none}.direct-site{padding:14px;display:flex;align-items:center;gap:11px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.link-copy{display:grid;gap:3px;min-width:0;flex:1}.link-copy span,.link-arrow{color:var(--muted);font-size:12px}.direct-site:hover{border-color:var(--accent)}
+dialog button[data-primary]{background:#5958cc;color:white;border:1px solid #5958cc;border-radius:8px;min-height:36px;font-weight:550}
+dialog button[data-primary]:enabled:hover{background:#4948b3}
+dialog :is(input:not([type=checkbox],[type=range],[type=radio],[type=file]),select,textarea){font:inherit;min-width:0;border-radius:8px;min-height:36px;max-width:100%;color:var(--ink);background-color:var(--bg);border:1px solid var(--line);padding:7px 10px}
+dialog summary{cursor:pointer;font-weight:550}
+dialog summary::marker{color:var(--muted)}
+dialog [role=status]{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:600px){dialog :is(input:not([type=checkbox],[type=range]),select,textarea){font-size:16px}.tile-address{font-size:11px}.service-tile{gap:5px}}
+#fillStatus:not(:empty){position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:6;max-width:90vw;padding:7px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;pointer-events:none;box-shadow:0 4px 20px #172b4f15}

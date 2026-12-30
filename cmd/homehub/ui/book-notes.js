@@ -46,19 +46,37 @@ const bookNotes=(()=>{
    if(ticket===serial)message.textContent=err.status===401?'登录已失效，请重新登录。':'无法读取备注，请刷新页面。'
   }
  }
- function wrap(link,ref,title,noted){
-  const tile=document.createElement('div'),button=document.createElement('button');
-  tile.className='book-tile';tile.dataset.cardRef=ref;
-  button.type='button';button.className='note-open';button.classList.toggle('noted',!!noted);
-  button.dataset.ref=ref;button.title='私密备注';button.setAttribute('aria-label','私密备注 · '+title);
-  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h14a1 1 0 0 1 1 1V15l-5.5 5.5H5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1ZM14 20v-6h6M8 8h8M8 12h3"/></svg>';
-  button.onclick=()=>open(button,title);
-  link.addEventListener('contextmenu',e=>{
-   if(e.shiftKey||e.metaKey||e.ctrlKey)return;
-   e.preventDefault();open(button,title)
-  });
-  if(link.parentNode)link.replaceWith(tile);
-  tile.append(link,button);return tile
+ const icon=document.createElement('button');
+ icon.type='button';icon.className='note-open';icon.title='私密备注';
+ icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h14a1 1 0 0 1 1 1V15l-5.5 5.5H5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1ZM14 20v-6h6M8 8h8M8 12h3"/></svg>';
+ function prepare(tile){
+  if(!tile?.classList.contains('book-tile'))return;
+  const current=tile.querySelector('.note-open');
+  if(current)return current;
+  const button=icon.cloneNode(true);
+  button.dataset.ref=tile.dataset.cardRef;
+  button.classList.toggle('noted',tile.hasAttribute('data-noted'));
+  button.setAttribute('aria-label','私密备注 · '+tile.querySelector('a b').textContent);
+  tile.append(button);return button
  }
- return {wrap}
+ function wrap(link,ref,noted){
+  const tile=document.createElement('div');
+  tile.className='book-tile';tile.dataset.cardRef=ref;
+  if(noted)tile.setAttribute('data-noted','');
+  tile.append(link);return tile
+ }
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('.book-tile .note-open');
+  if(button)open(button,button.parentElement.querySelector('a b').textContent)
+ });
+ document.addEventListener('contextmenu',e=>{
+  if(e.shiftKey||e.metaKey||e.ctrlKey||e.defaultPrevented)return;
+  const link=e.target.closest('.book-tile > a');
+  if(!link)return;
+  e.preventDefault();open(prepare(link.parentElement),link.querySelector('b').textContent)
+ });
+ document.addEventListener('focusin',e=>{
+  if(e.target.matches('.book-tile > a'))prepare(e.target.parentElement)
+ });
+ return {wrap,prepare}
 })();
