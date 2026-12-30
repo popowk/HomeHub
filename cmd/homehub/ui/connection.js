@@ -107,53 +107,6 @@ $('appLANSave').onclick=async()=>{
  }
  finally{clearLANSecrets();$('appLANSave').disabled=lanSetupDisableOnly&&$('appLANEnabled').checked;$('appLANClose').disabled=false}
 };
-$('runtimeSave').onclick=async()=>{
- const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}
- const enabled=$('monitorEnabled').checked;$('runtimeSave').disabled=true;
- try{
-  // Preserve both diagnostic options when updating the monitor.
-  const d=await fetchJSON('/api/runtime');
-  await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,monitor_enabled:enabled,monitor_seconds:n})});
-  $('runtimeDialog').close();refreshStatus()
- }catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}
-};
-const updateLabels={queued:'等待更新',checking:'检查版本',verifying:'获取校验值',downloading:'下载新版',installing:'正在安装',updated:'更新成功',no_update:'已是最新',download_failed:'下载失败，可重试',metadata_failed:'版本查询失败',rolled_back:'启动失败，已回退',watchdog_rollback:'运行异常，已回退',watchdog_failed:'服务异常',rejected:'已跳过异常版本'};
-let updatePending=false,checkingRelease=false;
-function showDiagnostics(report){
- const u=report.update||{},state=u.last_state;
- const busy=['queued','checking','verifying','downloading','installing'].includes(state);
- const route={proxy:'代理',mirror:'镜像',official:'官方直连'};
- const stage=updateLabels[state]||'';
- $('updateStage').textContent=stage?[stage,u.last_version,state==='downloading'&&u.percent?u.percent+'%':'',route[u.network?.last_route]].filter(Boolean).join(' · '):'';
- if(updatePending&&!busy&&stage){
-  updatePending=false;
-  $('updateResult').textContent=state==='updated'?'新版已启动，刷新页面即可使用。':'';
- }
- if(report.version)$('version').textContent=report.version;
- $('applyUpdate').hidden=!u.manual_update_supported;
- $('applyUpdate').disabled=$('checkUpdate').disabled=checkingRelease||busy||updatePending;
- $('applyUpdate').textContent=busy||updatePending?'更新中…':'在线更新';
-}
-$('networkSettings').onclick=async()=>{$('networkDialog').showModal();$('networkSave').disabled=true;$('networkMessage').textContent='读取中…';try{const d=await fetchJSON('/api/update/network');$('updateProxy').value=d.proxy||'';$('updateMirror').value=d.mirror||'';$('networkMessage').textContent=d.invalid?'配置无效，请重新填写。':d.supervisor_supported?'':'未启用在线更新，可通过代理检查版本。';$('networkSave').disabled=false}catch(e){$('networkMessage').textContent=e.message}};
-$('networkClose').onclick=()=>$('networkDialog').close();
-$('networkSave').onclick=async()=>{const b=$('networkSave');b.disabled=true;try{const d=await fetchJSON('/api/update/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({proxy:$('updateProxy').value.trim(),mirror:$('updateMirror').value.trim()})});$('networkMessage').textContent=d.supervisor_supported?'已保存，下次检查生效。':'已保存，当前仅用于检查版本。';refreshLogs()}catch(e){$('networkMessage').textContent=e.message}finally{b.disabled=false}};
-$('checkUpdate').onclick=async()=>{
- checkingRelease=true;$('checkUpdate').disabled=$('applyUpdate').disabled=true;
- const result=$('updateResult');result.textContent='正在检查…';
- try{
-  const d=await fetchJSON('/api/update/check',{method:'POST'});
-  result.textContent=d.error?'检查失败，请检查下载加速设置':(d.available?'发现新版 ':'已是最新版本 ')+d.latest+' · '+(d.route==='proxy'?'代理线路':'官方线路');
- }catch(e){result.textContent=e.message}
- finally{checkingRelease=false;$('checkUpdate').disabled=$('applyUpdate').disabled=false;refreshLogs()}
-};
-$('applyUpdate').onclick=async()=>{
- if(!confirm('检查并安装最新正式版？安装时会短暂重启 HomeHub。'))return;
- $('applyUpdate').disabled=$('checkUpdate').disabled=true;
- try{
-  await fetchJSON('/api/update/request',{method:'POST'});
-  updatePending=true;$('updateResult').textContent='';$('updateStage').textContent='等待更新';refreshLogs()
- }catch(e){$('updateResult').textContent=e.message;$('applyUpdate').disabled=$('checkUpdate').disabled=false}
-};
 let probeSequence=0;
 async function testDevice(id){
  const s=services.find(x=>x.id===id);if(!s)return;
@@ -199,3 +152,51 @@ function showProbeAdvice(d,s){
  if(offerIKuai(s,d))root.append(ikuaiButton(s))
 }
 $('probeClose').onclick=()=>$('probeDialog').close();
+
+// Keep error capture running even if the administrator never opens settings.
+let captureEnabled=false,browserQueue=[],browserSending=false,logsClearing=false,captureTimer;
+function setCapture(enabled){
+ captureEnabled=enabled;
+ if(!enabled)browserQueue=[];
+ $('logCapture').checked=enabled;
+ syncCaptureTimer()
+}
+function recordBrowser(kind,service,detail,status=0){
+ if(!captureEnabled)return;
+ if(service&&!services.some(s=>s.id===service))service='';
+ if(browserQueue.length>=120)browserQueue.shift();
+ browserQueue.push({kind,service,detail,status});
+}
+function errorKind(e){const types={TypeError:'type_error',ReferenceError:'reference_error',SyntaxError:'syntax_error',NetworkError:'network_error',SecurityError:'security_error'};return types[e?.name]||'other'}
+function resourceKind(e){const k=e?.target?.tagName?.toLowerCase();return ['script','link','img','iframe'].includes(k)?k:'other'}
+function directiveKind(e){const k=e.effectiveDirective||'';for(const n of ['frame-src','frame-ancestors','script-src','connect-src','style-src'])if(k===n||k.startsWith(n+'-'))return n;return 'other'}
+function bindBrowserErrors(win,id){
+ // Only the same-origin document can be observed, and only after load.
+ win.addEventListener('error',e=>{if(e.target&&e.target!==win&&e.target.tagName)recordBrowser('resource_error',id,resourceKind(e));else recordBrowser('javascript',id,errorKind(e.error))},true);
+ win.addEventListener('unhandledrejection',e=>recordBrowser('promise',id,errorKind(e.reason)));
+ win.addEventListener('securitypolicyviolation',e=>recordBrowser('csp',id,directiveKind(e)));
+}
+bindBrowserErrors(window,'');
+window.addEventListener('online',()=>recordBrowser('connectivity','','online'));
+window.addEventListener('offline',()=>recordBrowser('connectivity','','offline'));
+function captureFrame(f,id,route){
+ recordBrowser('frame_start',id,route);
+ let timer=setTimeout(()=>{if(f.isConnected)recordBrowser('frame_timeout',id,route)},15000);
+ f.addEventListener('error',()=>{clearTimeout(timer);recordBrowser('frame_error',id,route)});
+ f.addEventListener('load',()=>{
+  clearTimeout(timer);recordBrowser('frame_load',id,route);
+  try{const doc=f.contentDocument;if(!doc||!f.contentWindow)throw Error('unavailable');recordBrowser('frame_visibility',id,'same_origin_document');bindBrowserErrors(f.contentWindow,id)}catch(e){recordBrowser('frame_visibility',id,'cross_origin_or_blocked')}
+ });
+}
+async function flushBrowser(){
+ if(!captureEnabled||browserSending||logsClearing||!browserQueue.length)return;
+ browserSending=true;const batch=browserQueue.splice(0,24);
+ try{const r=await fetch('/api/diagnostics/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(batch)});
+  if(r.status===409||r.status===401)setCapture(false);
+  else if(captureEnabled&&(r.status>=500||r.status===429))browserQueue=batch.concat(browserQueue).slice(-120)
+ }catch{if(captureEnabled)browserQueue=batch.concat(browserQueue).slice(-120)}finally{browserSending=false}
+}
+function syncCaptureTimer(){
+ clearInterval(captureTimer);
+ if(captureEnabled&&!document.hidden)captureTimer=setInterval(flushBrowser,4000)
+}

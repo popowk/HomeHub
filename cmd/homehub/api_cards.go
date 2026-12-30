@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -69,11 +67,7 @@ func (a *App) readCardsLocked() ([]apiCard, string, error) {
 	if err = json.Unmarshal(plain, &items); err != nil {
 		return nil, "", err
 	}
-	return items, cardRevision(raw), nil
-}
-func cardRevision(raw []byte) string {
-	digest := sha256.Sum256(raw)
-	return hex.EncodeToString(digest[:])
+	return items, contentRevision(raw), nil
 }
 
 var errCardRevision = errors.New("卡片已变更，请重新打开设置")
@@ -97,60 +91,68 @@ func (a *App) saveCards(items []apiCard, rev string) (string, error) {
 		return "", err
 	}
 	raw := box.Seal(nil, nil, plain, []byte(cardAAD))
-	return cardRevision(raw), writePrivate(a.dataPath(cardFile), raw)
+	return contentRevision(raw), writePrivate(a.dataPath(cardFile), raw)
 }
 
-type cardScope struct {
+type cardTargets struct {
 	refs  map[string]string
 	local map[string]bool
 }
 
-func (s cardScope) allowLocal(raw string) {
-	u, err := url.Parse(raw)
-	if err == nil && u.User == nil {
-		s.local[u.Scheme+"://"+u.Host] = true
+func newTargets() cardTargets {
+	return cardTargets{make(map[string]string), make(map[string]bool)}
+}
+
+func (t cardTargets) allowLocal(raw string) {
+	if u, err := url.Parse(raw); err == nil && u.User == nil {
+		t.local[u.Scheme+"://"+u.Host] = true
 	}
 }
-func (a *App) cardScope(r *http.Request, services []Service) cardScope {
-	s := cardScope{map[string]string{}, map[string]bool{}}
-	for _, d := range services {
-		// A replacement device reusing an ID must not inherit the old binding.
-		s.refs["device:"+d.ID+"@"+d.URL] = "d:" + d.ID
-		s.allowLocal(d.URL)
+
+type cardScope struct {
+	sites, devices cardTargets
+}
+
+func (s cardScope) ref(target string) string {
+	if raw, ok := strings.CutPrefix(target, "site:"); ok {
+		return s.sites.refs[raw]
 	}
-	if snap, err := a.readCatalog(); err == nil {
-		for raw, ref := range a.visibleRefs(r, snap.catalog) {
-			s.refs["site:"+raw] = ref
-			if strings.HasPrefix(ref, "b:") {
-				s.allowLocal(raw)
-			}
+	return s.devices.refs[target]
+}
+
+func scopeFor(links *privateIndex, services []Service) cardScope {
+	var s cardScope
+	if links != nil {
+		s.sites = links.targets
+	}
+	if len(services) > 0 {
+		s.devices = newTargets()
+		for _, d := range services {
+			// A replacement device reusing an ID must not inherit the old binding.
+			s.devices.refs["device:"+d.ID+"@"+d.URL] = "d:" + d.ID
+			s.devices.allowLocal(d.URL)
 		}
 	}
 	return s
 }
+
 func (a *App) currentCardScope(r *http.Request) cardScope {
+	links, _ := a.privateLinks(r)
 	a.mu.RLock()
-	ss := slices.Clone(a.services)
-	a.mu.RUnlock()
-	return a.cardScope(r, ss)
+	defer a.mu.RUnlock()
+	return scopeFor(links, a.services)
 }
+
 func (s cardScope) views(items []apiCard, nav bool) []cardViewItem {
 	views := []cardViewItem{}
 	for _, c := range items {
-		ref := s.refs[c.Target]
+		ref := s.ref(c.Target)
 		if c.Target != "" && ref == "" || nav != strings.HasPrefix(ref, "n:") {
 			continue
 		}
 		views = append(views, cardViewItem{c.ID, c.Title, ref, c.Interval})
 	}
 	return views
-}
-func (a *App) hubCardsLocked(r *http.Request) []cardViewItem {
-	items, _, err := a.readCards()
-	if err != nil || len(items) == 0 {
-		return nil
-	}
-	return a.cardScope(r, a.services).views(items, false)
 }
 
 // Public hosts are checked again at connection time. LAN access requires
@@ -173,7 +175,8 @@ func (s cardScope) endpoint(raw string) (local bool, problem string) {
 	if u.Scheme == "https" && titleTarget(u) {
 		return false, ""
 	}
-	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.Zone() == "" && ip.IsPrivate() && s.local[u.Scheme+"://"+u.Host] {
+	origin := u.Scheme + "://" + u.Host
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.Zone() == "" && ip.IsPrivate() && (s.sites.local[origin] || s.devices.local[origin]) {
 		return true, ""
 	}
 	return false, "公网仅支持 HTTPS 443。内网请使用已添加设备或私密书签的相同协议、私有 IP 和端口"
@@ -187,7 +190,7 @@ func (s cardScope) validate(c *apiCard, old apiCard) string {
 	if c.Title == "" || !cardText(c.Title, 40) {
 		return "请填写 1–40 字的卡片名称"
 	}
-	if c.Target != "" && s.refs[c.Target] == "" {
+	if c.Target != "" && s.ref(c.Target) == "" {
 		return "绑定目标已移除或不可见，请重新选择"
 	}
 	if _, problem := s.endpoint(c.URL); problem != "" {

@@ -21,7 +21,7 @@ func TestHubAssetsAndGroupSymbols(t *testing.T) {
 		t.Fatal(e)
 	}
 	c.Groups[0], c.Groups[1] = c.Groups[1], c.Groups[0]
-	groups := c.sections(false, false)
+	groups, _ := c.sections(false)
 	if len(groups) != 2 || groups[0].Icon != "⭐" || groups[1].Symbol() != 3 {
 		t.Fatal(groups)
 	}
@@ -115,7 +115,8 @@ func TestIconCoalescingAndRevalidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := c.sections(false, false)[0].Items[0].IconKey()
+	groups, _ := c.sections(false)
+	key := groups[0].Items[0].IconKey()
 	if e := writePrivate(filepath.Join(a.dataPath("site-icons"), key), []byte(png)); e != nil {
 		t.Fatal(e)
 	}

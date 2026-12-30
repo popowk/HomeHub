@@ -312,16 +312,22 @@ func (a *App) privateLinkKey(cookie, target string) string {
 // session indices per snapshot and never retain raw cookie values.
 type privateIndex struct {
 	session  [32]byte
+	catalog  bookmarkCatalog
 	sections []hubSection
-	byKey    map[string]bookmark
+	byRef    map[string]int
+	targets  cardTargets
 }
 
 func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
-	cookie, err := r.Cookie(requestSessionCookie(r))
+	snap, err := a.readCatalog()
 	if err != nil {
 		return nil, err
 	}
-	snap, err := a.readCatalog()
+	return a.indexFor(r, snap)
+}
+
+func (a *App) indexFor(r *http.Request, snap *catalogSnapshot) (*privateIndex, error) {
+	cookie, err := r.Cookie(requestSessionCookie(r))
 	if err != nil {
 		return nil, err
 	}
@@ -333,15 +339,29 @@ func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
 			return index, nil
 		}
 	}
-	index := &privateIndex{session, []hubSection{}, make(map[string]bookmark)}
-	for _, g := range snap.catalog.sections(true, true) {
+
+	// Notes, redirects and card bindings share the same visibility decision.
+	c := snap.catalog
+	index := &privateIndex{session: session, catalog: c, sections: []hubSection{}, byRef: make(map[string]int), targets: newTargets()}
+	for _, g := range c.Groups {
 		section := hubSection{Name: g.Name, Icon: g.Icon}
-		for _, b := range g.Items {
-			key := a.privateLinkKey(cookie.Value, b.URL)
-			index.byKey[key] = b
-			section.Items = append(section.Items, hubLink{Title: b.Title, Description: b.Description, Key: key, HasNote: b.Note != ""})
+		for _, i := range snap.members[g.Name] {
+			b := c.Items[i]
+			var ref string
+			if g.Hub {
+				key := a.privateLinkKey(cookie.Value, b.URL)
+				ref = "b:" + key
+				index.targets.allowLocal(b.URL)
+				section.Items = append(section.Items, hubLink{Title: b.Title, Description: b.Description, Key: key, HasNote: b.Note != ""})
+			} else {
+				ref = b.NavRef()
+			}
+			index.targets.refs[b.URL] = ref
+			index.byRef[ref] = i
 		}
-		index.sections = append(index.sections, section)
+		if len(section.Items) > 0 {
+			index.sections = append(index.sections, section)
+		}
 	}
 	if len(snap.links) == 8 {
 		copy(snap.links, snap.links[1:])
@@ -349,14 +369,6 @@ func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
 	}
 	snap.links = append(snap.links, index)
 	return index, nil
-}
-
-func (a *App) hubSections(r *http.Request) ([]hubSection, error) {
-	index, err := a.privateLinks(r)
-	if err != nil {
-		return nil, err
-	}
-	return index.sections, nil
 }
 
 // Only send navigation items already visible on the signed-in front page.
@@ -372,7 +384,7 @@ func (a *App) quickSites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sites := []bookmark{}
-	for _, g := range snap.catalog.sections(true, false) {
+	for _, g := range snap.nav[true] {
 		for _, b := range g.Items {
 			b.Note = ""
 			sites = append(sites, b)
@@ -402,11 +414,12 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	b, ok := index.byKey[key]
+	i, ok := index.byRef["b:"+key]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	b := index.catalog.Items[i]
 	switch prefix {
 	case "go":
 		if dst := r.Header.Get("Sec-Fetch-Dest"); dst != "" && dst != "document" {

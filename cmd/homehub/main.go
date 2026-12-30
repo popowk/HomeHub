@@ -139,7 +139,7 @@ func serviceRevision(ss []Service) string {
  editable:=make([]Service,len(ss))
  for i,v:=range ss{v.TLSPin="";v.TLSPinTarget="";v.IKuaiTLSTarget="";editable[i]=v}
  b,_:=json.Marshal(editable)
- return fmt.Sprintf("%x",sha256.Sum256(b))
+ return contentRevision(b)
 }
 func validServiceRevision(rev string) bool {
  return len(rev)==sha256.Size*2&&strings.Trim(rev,"0123456789abcdef")==""
@@ -413,9 +413,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
     meta["verbose_proxy"]=verbose
     meta["device_status"]=a.statusForServices(a.services)
     meta["metrics_limit"]=metricsLimit()
-    if cards:=a.hubCardsLocked(r);len(cards)>0{meta["api_cards"]=cards}
     meta["device_metrics"]=a.metricsSnapshotLocked()
-    if links,e:=a.hubSections(r);e==nil{meta["direct_links"]=links}
+    links,err:=a.privateLinks(r)
+    if err==nil{meta["direct_links"]=links.sections}
+    if items,_,e:=a.readCards();e==nil&&len(items)>0{
+     if cards:=scopeFor(links,a.services).views(items,false);len(cards)>0{meta["api_cards"]=cards}
+    }
    }
    if nw!=nil{
     meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()

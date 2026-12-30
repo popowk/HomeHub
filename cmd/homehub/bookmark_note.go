@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,35 +22,6 @@ func validBookmarkNote(s string) bool {
 	return utf8.RuneCountInString(s) <= 2000 && strings.IndexFunc(s, func(r rune) bool {
 		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
 	}) < 0
-}
-
-func (a *App) visibleRefs(r *http.Request, c bookmarkCatalog) map[string]string {
-	cookie, err := r.Cookie(requestSessionCookie(r))
-	if err != nil {
-		return nil
-	}
-	refs := make(map[string]string)
-	for _, g := range c.Groups {
-		if visibleTo(g.Visibility, true) {
-			refs[g.Name] = "n:"
-			if g.Hub {
-				refs[g.Name] = "b:"
-			}
-		}
-	}
-	out := make(map[string]string)
-	for _, b := range c.Items {
-		if !visibleTo(b.Visibility, true) {
-			continue
-		}
-		switch refs[b.Group] {
-		case "b:":
-			out[b.URL] = "b:" + a.privateLinkKey(cookie.Value, b.URL)
-		case "n:":
-			out[b.URL] = b.NavRef()
-		}
-	}
-	return out
 }
 
 // Only the requested note crosses the wire. Compare the previous value inside
@@ -69,38 +41,38 @@ func (a *App) bookmarkNote(w http.ResponseWriter, r *http.Request) {
 	}
 	a.bookMu.Lock()
 	defer a.bookMu.Unlock()
-	c, _, err := a.bookmarks()
+	index, err := a.privateLinks(r)
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	refs := a.visibleRefs(r, c)
-	for i, b := range c.Items {
-		if refs[b.URL] != in.Ref {
-			continue
-		}
-		if in.Note != nil {
-			if b.Note != *in.Previous {
-				w.WriteHeader(409)
-				return
-			}
-			next := strings.TrimSpace(*in.Note)
-			if next != b.Note {
-				c.Items[i].Note = next
-				data, e := json.Marshal(c)
-				if e != nil || len(data) > 2<<20 {
-					w.WriteHeader(413)
-					return
-				}
-				if a.saveSection("bookmarks", data) != nil {
-					w.WriteHeader(500)
-					return
-				}
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"note": c.Items[i].Note})
+	i, ok := index.byRef[in.Ref]
+	if !ok {
+		w.WriteHeader(404)
 		return
 	}
-	w.WriteHeader(404)
+	c := index.catalog
+	note := c.Items[i].Note
+	if in.Note != nil {
+		if note != *in.Previous {
+			w.WriteHeader(409)
+			return
+		}
+		if next := strings.TrimSpace(*in.Note); next != note {
+			c.Items = slices.Clone(c.Items)
+			c.Items[i].Note = next
+			data, e := json.Marshal(c)
+			if e != nil || len(data) > 2<<20 {
+				w.WriteHeader(413)
+				return
+			}
+			if a.saveSection("bookmarks", data) != nil {
+				w.WriteHeader(500)
+				return
+			}
+			note = next
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"note": note})
 }

@@ -14,7 +14,7 @@ async function loadDirectLinks(initial){
   }
   privateGroups=groups||[];$('directLinks').replaceChildren(root)
  }catch{if(ticket!==directView)return;privateGroups=[];$('directLinks').replaceChildren()}
- watchIcons($('directLinks'),$('overview'));
+ watchSymbols($('directLinks'),$('overview'));
  // A full configuration load mounts cards once, after device tiles exist.
  if(!Array.isArray(initial))cardView.render();
  if($('allDevices').open)listDevices()

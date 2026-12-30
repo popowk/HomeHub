@@ -40,7 +40,7 @@ function deviceSymbol(src,fallback){
  return symbol
 }
 function loadSymbol(symbol){
- if(!symbol.isConnected||!symbol.dataset.icon)return;
+ if(!symbol.dataset.icon)return;
  const img=document.createElement('img');
  img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.fetchPriority='low';
  const tile=symbol.closest('.book-tile');
@@ -49,21 +49,8 @@ function loadSymbol(symbol){
  img.onerror=()=>{symbol.textContent=symbol.dataset.fallback};
  img.src=symbol.dataset.icon;delete symbol.dataset.icon
 }
-// Each list is replaced independently. Release its old targets on every redraw.
-const iconObservers=new WeakMap();
-function watchIcons(list,root=null){
- iconObservers.get(list)?.disconnect();
- const symbols=list.querySelectorAll('.device-symbol[data-icon]');
- if(!symbols.length)return;
- if(!window.IntersectionObserver){symbols.forEach(loadSymbol);return}
- const observer=new IntersectionObserver(entries=>{
-  for(const {target,isIntersecting} of entries){
-   if(!isIntersecting)continue;
-   observer.unobserve(target);loadSymbol(target)
-  }
- },{root,rootMargin:root?'144px 0px':'0px'});
- iconObservers.set(list,observer);
- for(const symbol of symbols)observer.observe(symbol)
+function watchSymbols(list,root=null){
+ watchIcons(list,'.device-symbol[data-icon]',loadSymbol,root,root?144:0)
 }
 function deviceLogo(s){return deviceSymbol('/device-icon/'+encodeURIComponent(s.id),serviceIcon(s))}
 function button(s){const b=document.createElement('button');b.append(deviceLogo(s),adminNode('span',s.name,'device-label'));b.dataset.id=s.id;b.dataset.launch=s.id;const block=!nativePanel&&adaptiveLaunchBlock(s);if(block)b.title=block;if(!nativePanel&&localAssistant(s))b.title='Home Assistant · 本页直连';b.onclick=e=>openDevice(s,e);return b}
@@ -85,11 +72,12 @@ function render(keepNative,links,previous=new Map()){
  }
  if(!frames.has(secondary))secondary='';
  const retained=frames.has(active)?active:'';
- $('tabs').replaceChildren();$('cards').replaceChildren();
- const groups=new Map();for(const s of services){$('tabs').append(button(s));const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
+ const cards=document.createDocumentFragment(),groups=new Map();
+ $('tabs').replaceChildren(...services.map(button));
+ for(const s of services){const group=s.group||'未分组';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(s)}
  loadDirectLinks(links);
  for(const [group,items] of groups){
-  const h=adminNode('h3',group,'group-title');h.append(adminNode('small',items.length));$('cards').append(h);
+  const h=adminNode('h3',group,'group-title');h.append(adminNode('small',items.length));cards.append(h);
   for(const s of items){
    const tile=document.createElement('article');tile.className='service-tile';tile.dataset.cardRef='d:'+s.id;
    const head=document.createElement('div');head.className='tile-head';
@@ -140,14 +128,15 @@ function render(keepNative,links,previous=new Map()){
    }
    tile.append(head,addr,metric);
    if(actions.childElementCount)tile.append(actions);
-   $('cards').append(tile)
+   cards.append(tile)
   }
  }
- if(!services.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='暂无设备';$('cards').append(empty)}
+ if(!services.length)cards.append(adminNode('div','暂无设备','empty-state'));
+ $('cards').replaceChildren(cards);
  const requested=new URLSearchParams(location.search).get('device');
  const launch=document.body.dataset.openDevice;delete document.body.dataset.openDevice;
  select(keepNative||retained||services.find(s=>launch?s.id===launch:s.route&&s.id===requested)?.id||'');paintStatus();
- watchIcons($('tabs'));watchIcons($('cards'),$('overview'))
+ watchSymbols($('tabs'));watchSymbols($('cards'),$('overview'))
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}

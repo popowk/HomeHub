@@ -276,7 +276,8 @@ func itemChanges[T comparable](before, after []T, key func(T) string) string {
 
 func guestURLs(c bookmarkCatalog) map[string]bool {
 	out := map[string]bool{}
-	for _, section := range c.sections(false, false) {
+	sections, _ := c.sections(false)
+	for _, section := range sections {
 		for _, v := range section.Items {
 			out[v.URL] = true
 		}

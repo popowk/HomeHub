@@ -178,17 +178,31 @@ cardView.render({{.Cards}});
 {{end}}
 {{end}}
 const content=document.querySelector('main');
-/*ui/nav-icons.js*/
-let activeSection=null,syncFrame=0,clickedSection=null;
+/*ui/icons.js*/
+watchIcons(content,'a.site',link=>{
+ const img=link.querySelector('img[data-icon]');
+ if(img){
+  img.onload=()=>{if(img.naturalWidth)img.className='ready'};
+  img.src=img.dataset.icon;delete img.dataset.icon
+ }
+ if(typeof bookNotes!=='undefined')bookNotes.prepare(link.parentElement)
+},content,96);
+let visibleSections=sections,activeSection,syncFrame=0,clickedSection;
 function sync(){
  syncFrame=0;
- const visible=sections.filter(s=>!s.hidden);
+ const list=visibleSections;
  const atEnd=content.scrollHeight>content.clientHeight+1&&content.scrollHeight-content.scrollTop-content.clientHeight<=2;
- let active=visible[0];
- if(atEnd)active=clickedSection&&visible.includes(clickedSection)?clickedSection:visible.at(-1);
+ let active;
+ if(atEnd)active=clickedSection||list.at(-1);
  else{
   clickedSection=null;
-  for(const s of visible){if(s.getBoundingClientRect().top>80)break;active=s}
+  // Sections are stacked vertically. Read only the offsets needed at this scroll position.
+  let lo=0,hi=list.length;
+  while(lo+1<hi){
+   const mid=(lo+hi)>>1;
+   if(list[mid].getBoundingClientRect().top>80)hi=mid;else lo=mid
+  }
+  active=list[lo]
  }
  if(activeSection===active)return;
  if(activeSection)links[sections.indexOf(activeSection)].removeAttribute('aria-current');
@@ -245,7 +259,8 @@ query.oninput=()=>{
   if(s.hidden!==(count===0))link.hidden=s.hidden=count===0;
   if(badge.textContent!==String(count))badge.textContent=count
  }
- document.querySelector('#empty').hidden=sections.some(s=>!s.hidden);
+ visibleSections=term?sections.filter(s=>!s.hidden):sections;
+ document.querySelector('#empty').hidden=!!visibleSections.length;
  clickedSection=null;content.scrollTo(0,0);scheduleSync()
 };
 document.addEventListener('keydown',e=>{

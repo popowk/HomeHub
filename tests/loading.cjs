@@ -43,7 +43,7 @@ exports.navigation=async (context,origin,name)=>{
 
 exports.hub=async (page,name)=>{
  const shell=await page.content();
- assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage').count(),0);
+ assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage,#sitePanel,#catalogPage,#notifyDetails,#batchPanel,#networkDialog').count(),0);
  assert.ok(await page.locator('#toolStyle').evaluate(el=>el.sheet.cssRules.length>0));
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  assert.ok(shell.includes('adminFragment0'));
@@ -59,6 +59,12 @@ exports.hub=async (page,name)=>{
  // For a like-for-like comparison, leave all the current styles and editor
  // markup inline, as the pre-split page did. Use the same bundle tag.
  const full=require('./hub-page.cjs').replace(/<script id="hubUI">[\s\S]*?<\/script>/,()=>src);
+ const path=await page.locator('#hubUI').getAttribute('src');
+ const js=await page.request.get(new URL(path,page.url()).href);
+ assert.equal(js.status(),200);
+ const early=await js.body();
+ for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
+ console.log('Initial hub (HTML + script): '+(Buffer.byteLength(html)+early.length)+' B, '+(gzipSync(html).length+gzipSync(early).length)+' B gzipped');
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));
  assert.ok(Buffer.byteLength(html)<Buffer.byteLength(full)*.70);

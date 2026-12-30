@@ -72,6 +72,45 @@ func wantsGzip(h http.Header) bool {
 	return false
 }
 
+// Reuse compressors, never responses. Static pages favor size, live snapshots speed.
+var pageWriters = sync.Pool{New: func() any { return gzip.NewWriter(nil) }}
+var configWriters = sync.Pool{New: func() any {
+	z, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	return z
+}}
+
+func gzipBody(pool *sync.Pool, body []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	z := pool.Get().(*gzip.Writer)
+	z.Reset(&buf)
+	_, err := z.Write(body)
+	if closeErr := z.Close(); err == nil {
+		err = closeErr
+	}
+	z.Reset(nil)
+	pool.Put(z)
+	return buf.Bytes(), err
+}
+
+func writeBody(w http.ResponseWriter, data []byte, compressed bool) {
+	if compressed {
+		w.Header().Set("Content-Encoding", "gzip")
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Write(data)
+}
+
+func writeConfigResponse(w http.ResponseWriter, r *http.Request, body []byte) {
+	w.Header().Add("Vary", "Accept-Encoding, X-HomeHub-View")
+	if len(body) >= 2048 && r.Header.Get("X-HomeHub-View") == "hub" && wantsGzip(r.Header) {
+		if data, err := gzipBody(&configWriters, body); err == nil && len(data) < len(body) {
+			writeBody(w, data, true)
+			return
+		}
+	}
+	writeBody(w, body, false)
+}
+
 func (p *pageSlot) body(key pageKey, compress bool, render func() ([]byte, error)) ([]byte, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -86,15 +125,11 @@ func (p *pageSlot) body(key pageKey, compress bool, render func() ([]byte, error
 		return p.raw, nil
 	}
 	if p.compressed == nil {
-		var buf bytes.Buffer
-		zw := gzip.NewWriter(&buf)
-		if _, err := zw.Write(p.raw); err != nil {
+		data, err := gzipBody(&pageWriters, p.raw)
+		if err != nil {
 			return nil, err
 		}
-		if err := zw.Close(); err != nil {
-			return nil, err
-		}
-		p.compressed = buf.Bytes()
+		p.compressed = data
 	}
 	return p.compressed, nil
 }
@@ -108,11 +143,7 @@ func (p *pageSlot) serve(w http.ResponseWriter, r *http.Request, key pageKey, re
 	}
 	// The caller controls caching. HTML stays no-store, only static assets opt in.
 	w.Header().Add("Vary", "Accept-Encoding")
-	if compressed {
-		w.Header().Set("Content-Encoding", "gzip")
-	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Write(data)
+	writeBody(w, data, compressed)
 }
 
 func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool) {

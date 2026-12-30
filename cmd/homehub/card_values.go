@@ -215,7 +215,7 @@ func (a *App) cardValues(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := a.currentCardScope(r)
 	for _, c := range items {
-		if c.ID != in.ID || c.Target != "" && scope.refs[c.Target] == "" {
+		if c.ID != in.ID || c.Target != "" && scope.ref(c.Target) == "" {
 			continue
 		}
 		if _, problem := scope.endpoint(c.URL); problem != "" {

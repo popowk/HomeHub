@@ -1,9 +1,17 @@
-.git
-.github
-dist
-.env
-.env.*
-*.log
-*.zip
-*.tar
-*.tar.gz
+# Send only the build inputs to Docker. Keep runtime data and backups local.
+**
+!Dockerfile
+!go.mod
+!go.sum
+!cmd/
+!cmd/homehub/
+!cmd/homehub/*.go
+!cmd/homehub/*.js
+!cmd/homehub/*.html
+!cmd/homehub/*.css
+!cmd/homehub/bookmarks.json
+!cmd/homehub/ui/
+!cmd/homehub/ui/*.css
+!cmd/homehub/ui/*.js
+!updater.sh
+!container-entrypoint.sh
