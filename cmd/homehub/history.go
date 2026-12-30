@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,70 +16,84 @@ import (
 )
 
 const snapshotTime = "20060102T150405.000000000"
+const maxBackupBytes = 5 << 20
 
-var snapshotRE = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}\.[0-9]{9})-(daily|manual|change)\.json$`)
+var snapshotRE = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}\.[0-9]{9})-(daily|manual|change|restore)\.json$`)
 var historyKinds = []string{"bookmarks", "site", "services", "runtime"}
 var badSnapshot = errors.New("invalid backup")
 
+// One file holds only the four supported configurations. Credentials, session
+// state, encryption keys, certificates and integration secrets stay local.
+type globalConfig struct {
+	Version   int             `json:"version"`
+	Bookmarks bookmarkCatalog `json:"bookmarks"`
+	Site      siteSettings    `json:"site"`
+	Services  []Service       `json:"services"`
+	Runtime   RuntimeConfig   `json:"runtime"`
+}
+
 type snapshotInfo struct {
-	ID      string `json:"id"`
-	Created string `json:"created"`
-	Reason  string `json:"reason"`
-	Size    int64  `json:"size"`
+	ID      string   `json:"id"`
+	Created string   `json:"created"`
+	Reason  string   `json:"reason"`
+	Size    int64    `json:"size"`
+	Legacy  []string `json:"legacy,omitempty"`
+	Token   string   `json:"token,omitempty"`
 }
 
 func (a *App) historyDir(kind string) string { return filepath.Join(a.backupDir(), kind) }
 
-// One section lock covers reading, version checking, snapshotting and publishing.
-// No history operation takes two section locks at once.
-func (a *App) lockHistory(kind string) func() {
-	switch kind {
-	case "bookmarks", "site":
-		a.bookMu.Lock()
-		return a.bookMu.Unlock
-	case "services":
-		a.mu.Lock()
-		return a.mu.Unlock
-	case "runtime":
-		a.runtimeMu.Lock()
-		return a.runtimeMu.Unlock
+// All callers hold configMu. No service read lock here: saving a device may
+// already hold the write lock. Never mutate a cached catalog or service slice.
+func (a *App) captureConfig() (globalConfig, error) {
+	var c globalConfig
+	if _, err := os.Lstat(a.dataPath(restoreJournal)); !os.IsNotExist(err) {
+		return c, badSnapshot
 	}
-	return nil
+	catalog, err := a.readCatalog()
+	if err != nil {
+		return c, err
+	}
+	raw, err := readRestoreFile(a.dataPath("site.json"))
+	if err != nil {
+		return c, err
+	}
+	if raw == nil {
+		c.Site = parseSite(nil)
+	} else {
+		if !decodeSettings(bytes.NewReader(raw), &c.Site) {
+			return c, badSnapshot
+		}
+		c.Site = c.Site.withLayoutDefaults()
+	}
+	c.Version = 1
+	c.Bookmarks = catalog.catalog
+	c.Services = a.services
+	if c.Services == nil {
+		c.Services = []Service{}
+	}
+	c.Runtime = a.getRuntimeConfig()
+	if !c.valid() {
+		return c, badSnapshot
+	}
+	return c, nil
 }
-func (a *App) currentSection(kind string) ([]byte, error) {
-	switch kind {
-	case "services":
-		return json.Marshal(a.services)
-	case "bookmarks":
-		raw, err := os.ReadFile(a.dataPath("bookmarks.json"))
-		if os.IsNotExist(err) {
-			return initialBookmarks, nil
-		}
-		return raw, err
-	case "site":
-		if raw, e := os.ReadFile(a.dataPath("site.json")); !os.IsNotExist(e) {
-			var s siteSettings
-			if e != nil || json.Unmarshal(raw, &s) != nil {
-				return nil, badSnapshot
-			}
-		}
-		return json.Marshal(a.site())
-	case "runtime":
-		if a.runtimeReady {
-			return json.Marshal(a.runtimeConfig)
-		}
-		return json.Marshal(defaultRuntime())
-	}
-	return nil, badSnapshot
+
+func (c globalConfig) valid() bool {
+	return c.Version == 1 && c.Services != nil && validate(c.Services) == nil && c.Runtime.valid() && validSnapshotSite(c.Site)
 }
 
 func (a *App) snapshots(kind string) ([]snapshotInfo, error) {
 	rows := []snapshotInfo{}
 	scan := func(dir string, legacy bool) error {
-		entries, err := os.ReadDir(dir)
+		st, err := os.Lstat(dir)
 		if os.IsNotExist(err) {
 			return nil
 		}
+		if err != nil || !st.IsDir() {
+			return badSnapshot
+		}
+		entries, err := os.ReadDir(dir)
 		if err != nil {
 			return err
 		}
@@ -100,13 +113,20 @@ func (a *App) snapshots(kind string) ([]snapshotInfo, error) {
 			if err != nil {
 				continue
 			}
-			st, err := entry.Info()
-			if err != nil || st.Size() > 2<<20 {
+			info, err := entry.Info()
+			if err != nil || !info.Mode().IsRegular() || info.Size() > maxBackupBytes {
 				continue
 			}
-			rows = append(rows, snapshotInfo{id, stamp.Format(time.RFC3339Nano), match[2], st.Size()})
+			row := snapshotInfo{ID: id, Created: stamp.Format(time.RFC3339Nano), Reason: match[2], Size: info.Size()}
+			if kind == "global" {
+				row.Token = fmt.Sprintf("%s-%d-%d", id, info.Size(), info.ModTime().UnixNano())
+			}
+			rows = append(rows, row)
 		}
 		return nil
+	}
+	if st, err := os.Lstat(a.backupDir()); !os.IsNotExist(err) && (err != nil || !st.IsDir()) {
+		return nil, badSnapshot
 	}
 	if err := scan(a.historyDir(kind), false); err != nil {
 		return nil, err
@@ -119,104 +139,112 @@ func (a *App) snapshots(kind string) ([]snapshotInfo, error) {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID > rows[j].ID })
 	return rows, nil
 }
-func (a *App) snapshot(kind, reason string, raw []byte, now time.Time) error {
-	if len(raw) == 0 || len(raw) > 2<<20 || bytes.Equal(raw, []byte("null")) {
-		return badSnapshot
-	}
-	dir := a.historyDir(kind)
-	if err := os.MkdirAll(a.backupDir(), 0700); err != nil {
-		return err
-	}
-	if st, e := os.Lstat(a.backupDir()); e != nil || !st.IsDir() {
-		return badSnapshot
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	st, err := os.Lstat(dir)
-	if err != nil || !st.IsDir() {
-		return badSnapshot
-	}
-	rows, err := a.snapshots(kind)
-	if err != nil {
-		return err
-	}
-	stamp := now.UTC().Format(snapshotTime)
-	policy, err := a.backupPolicy()
-	if err != nil {
-		return err
-	}
-	keep := map[string]int{"daily": policy.Automatic, "change": policy.Changes, "manual": policy.Manual}[reason]
-	if keep == 0 {
-		return badSnapshot
-	}
-	var old []string
-	for _, row := range rows {
-		if row.Reason != reason {
-			continue
+
+// Only group legacy files with the exact same operation ID. Missing sections
+// are never filled from a nearby time or written back during a legacy restore.
+func (a *App) legacySnapshots() ([]snapshotInfo, error) {
+	rows := []snapshotInfo{}
+	group := map[string]int{}
+	for _, kind := range historyKinds {
+		items, err := a.snapshots(kind)
+		if err != nil {
+			return nil, err
 		}
-		if reason == "daily" {
-			created, _ := time.Parse(time.RFC3339Nano, row.Created)
-			if created.In(backupZone).Format(time.DateOnly) == now.In(backupZone).Format(time.DateOnly) {
+		for _, item := range items {
+			i, ok := group[item.ID]
+			if !ok {
+				i = len(rows)
+				group[item.ID] = i
+				rows = append(rows, snapshotInfo{ID: "old-" + item.ID, Created: item.Created, Reason: item.Reason})
+			}
+			rows[i].Size += item.Size
+			rows[i].Legacy = append(rows[i].Legacy, kind)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID > rows[j].ID })
+	return rows, nil
+}
+
+func (a *App) backupCurrent(reason string, now time.Time) error {
+	c, err := a.captureConfig()
+	if err != nil {
+		return err
+	}
+	return a.storeBackup(c, reason, now)
+}
+
+func (a *App) storeBackup(c globalConfig, reason string, now time.Time) error {
+	p, err := a.backupPolicy()
+	if err != nil {
+		return err
+	}
+	rows, err := a.snapshots("global")
+	if err != nil {
+		return err
+	}
+	name := now.UTC().Format(snapshotTime) + "-" + reason + ".json"
+	if !snapshotRE.MatchString(name) {
+		return badSnapshot
+	}
+	for _, row := range rows {
+		if reason == "daily" && row.Reason == "daily" {
+			then, _ := time.Parse(time.RFC3339Nano, row.Created)
+			if then.In(backupZone).Format(time.DateOnly) == now.In(backupZone).Format(time.DateOnly) {
 				return nil
 			}
 		}
-		old = append(old, row.ID)
 	}
-	name := stamp + "-" + reason + ".json"
-	if err = writePrivate(filepath.Join(dir, name), raw); err != nil {
+	raw, err := json.Marshal(c)
+	if err != nil || len(raw) > maxBackupBytes {
+		return badSnapshot
+	}
+	dir := a.historyDir("global")
+	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	for i := keep - 1; i < len(old); i++ {
-		if old[i] != name {
-			if err = os.Remove(filepath.Join(dir, old[i])); err != nil {
+	path := filepath.Join(dir, name)
+	if _, err = os.Lstat(path); !os.IsNotExist(err) {
+		return badSnapshot
+	}
+	if err = writePrivate(path, raw); err != nil {
+		return err
+	}
+	// Both the source and the undo copy survive the restore, even with keep=1.
+	// The next ordinary backup enforces the limit for global files only.
+	if reason != "restore" {
+		for i := p.Keep - 1; i < len(rows); i++ {
+			if err := os.Remove(filepath.Join(dir, rows[i].ID)); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		}
 	}
 	return nil
 }
-func (a *App) beforeChange(kind string, next []byte) error {
-	old, err := a.currentSection(kind)
-	if err != nil || bytes.Equal(old, next) {
+
+func (a *App) saveSection(kind string, next []byte) error {
+	path := a.dataPath(kind + ".json")
+	if old, err := readRestoreFile(path); err == nil && bytes.Equal(old, next) {
+		return nil
+	} else if err != nil {
 		return err
 	}
-	return a.snapshot(kind, "change", old, time.Now())
-}
-func (a *App) saveSection(kind string, next []byte) error {
-	if err := a.beforeChange(kind, next); err != nil {
+	if err := a.backupCurrent("change", time.Now()); err != nil {
 		return err
 	}
 	if kind == "bookmarks" {
-		// Cancel work queued against public URLs which may just have become private.
-		a.checks.Lock()
-		defer a.checks.Unlock()
-		if a.checks.cancel != nil {
-			a.checks.cancel()
-		}
+		defer a.pauseChecks()()
 	}
-	return writePrivate(a.dataPath(kind+".json"), next)
+	return writePrivate(path, next)
 }
 
-// A shared timestamp groups sections without introducing a second file format.
-// Keep each lock independent, and report partial failures rather than treating
-// the whole set as complete when a write failed.
-func (a *App) snapshotSet(now time.Time, reason string) []string {
-	failed := []string{}
-	for _, kind := range historyKinds {
-		unlock := a.lockHistory(kind)
-		data, e := a.currentSection(kind)
-		if e == nil {
-			e = a.snapshot(kind, reason, data, now)
-		}
-		unlock()
-		if e != nil {
-			failed = append(failed, kind)
-			a.event("backup_failed", "", 500, 0, kind)
-		}
+func (a *App) pauseChecks() func() {
+	a.checks.Lock()
+	if a.checks.cancel != nil {
+		a.checks.cancel()
 	}
-	return failed
+	return a.checks.Unlock
 }
+
 func (a *App) snapshotPath(kind, id string) (string, error) {
 	if st, e := os.Lstat(a.backupDir()); e != nil || !st.IsDir() {
 		return "", badSnapshot
@@ -232,7 +260,7 @@ func (a *App) snapshotPath(kind, id string) (string, error) {
 	}
 	path := filepath.Join(dir, id)
 	st, e := os.Lstat(path)
-	if e != nil || !st.Mode().IsRegular() || st.Size() > 2<<20 {
+	if e != nil || !st.Mode().IsRegular() || st.Size() > maxBackupBytes {
 		return "", badSnapshot
 	}
 	return path, nil
@@ -245,8 +273,6 @@ func (a *App) readSnapshot(kind, id string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// Preview returns aggregate differences only. Keep private links, addresses and
-// logo bytes on the server until a user explicitly chooses a device draft.
 func itemChanges[T comparable](before, after []T, key func(T) string) string {
 	old := make(map[string]T, len(before))
 	for _, v := range before {
@@ -285,186 +311,122 @@ func guestURLs(c bookmarkCatalog) map[string]bool {
 	return out
 }
 
-func (a *App) snapshotDevices(data []byte) ([]Service, error) {
-	var ss []Service
-	if !decodeSettings(bytes.NewReader(data), &ss) || ss == nil || validate(ss) != nil {
-		return nil, badSnapshot
-	}
-	for i := range ss {
-		ss[i].TLSPin = ""
-		ss[i].TLSPinTarget = ""
-		ss[i].IKuaiTLSTarget = ""
-	}
-	if a.preservePinsLocked(ss) != nil {
-		return nil, badSnapshot
-	}
-	return ss, nil
+func validSnapshotSite(s siteSettings) bool {
+	return s.validText() && s.Nav.valid(true) && s.Hub.valid(false) && (len(s.Logo) == 0 || validLogo(s.Logo))
 }
 
 func snapshotSite(raw []byte) (siteSettings, error) {
 	var s siteSettings
-	if !decodeSettings(bytes.NewReader(raw), &s) || !s.validText() || !s.Nav.valid(true) || !s.Hub.valid(false) || len(s.Logo) > 0 && !validLogo(s.Logo) {
+	if !decodeSettings(bytes.NewReader(raw), &s) || !validSnapshotSite(s) {
 		return s, badSnapshot
 	}
 	return s, nil
 }
-func snapshotRuntime(raw []byte) (RuntimeConfig, error) {
-	var c RuntimeConfig
-	if !decodeSettings(bytes.NewReader(raw), &c) || !c.valid() {
+
+// Decode legacy parts into fresh values. A missing part stays untouched.
+// New archives must always contain all four configurations.
+func (a *App) restoreTarget(row snapshotInfo, current globalConfig) (globalConfig, error) {
+	var c globalConfig
+	if len(row.Legacy) == 0 {
+		raw, err := a.readSnapshot("global", row.ID)
+		if err != nil || !decodeSettings(bytes.NewReader(raw), &c) {
+			return c, badSnapshot
+		}
+	} else {
+		c = current
+		for _, kind := range row.Legacy {
+			raw, err := a.readSnapshot(kind, strings.TrimPrefix(row.ID, "old-"))
+			if err != nil {
+				return c, badSnapshot
+			}
+			switch kind {
+			case "bookmarks":
+				c.Bookmarks, err = parseCatalog(raw)
+			case "site":
+				c.Site, err = snapshotSite(raw)
+			case "services":
+				c.Services = nil
+				if !decodeSettings(bytes.NewReader(raw), &c.Services) {
+					return c, badSnapshot
+				}
+			case "runtime":
+				c.Runtime = RuntimeConfig{}
+				if !decodeSettings(bytes.NewReader(raw), &c.Runtime) {
+					return c, badSnapshot
+				}
+			}
+			if err != nil {
+				return c, badSnapshot
+			}
+		}
+	}
+	if !c.valid() {
+		return c, badSnapshot
+	}
+	raw, err := json.Marshal(c.Bookmarks)
+	if err != nil {
+		return c, err
+	}
+	if c.Bookmarks, err = parseCatalog(raw); err != nil {
+		return c, badSnapshot
+	}
+	// Restores must not install old trust, remove current pins or mutate
+	// the service slice borrowed from the current configuration.
+	c.Services = slices.Clone(c.Services)
+	for i := range c.Services {
+		c.Services[i].TLSPin, c.Services[i].TLSPinTarget, c.Services[i].IKuaiTLSTarget = "", "", ""
+	}
+	if a.preservePinsLocked(c.Services) != nil {
 		return c, badSnapshot
 	}
 	return c, nil
 }
 
-func (a *App) previewSnapshot(kind string, current, data []byte) ([]string, error) {
+// Only counts and labels leave the server, never an address or a private note.
+func backupDiff(old, next globalConfig) []string {
 	changes := []string{}
 	add := func(label, change string) {
 		if change != "" {
 			changes = append(changes, label+" "+change)
 		}
 	}
-	switch kind {
-	case "bookmarks":
-		before, e := parseCatalog(current)
-		if e != nil {
-			return nil, badSnapshot
+	add("网站", itemChanges(old.Bookmarks.Items, next.Bookmarks.Items, func(b bookmark) string { return b.URL }))
+	add("分类", itemChanges(old.Bookmarks.Groups, next.Bookmarks.Groups, func(g bookmarkGroup) string { return g.Name }))
+	was, count := guestURLs(old.Bookmarks), 0
+	for url := range guestURLs(next.Bookmarks) {
+		if !was[url] {
+			count++
 		}
-		after, e := parseCatalog(data)
-		if e != nil {
-			return nil, badSnapshot
-		}
-		add("网站", itemChanges(before.Items, after.Items, func(b bookmark) string { return b.URL }))
-		add("分类", itemChanges(before.Groups, after.Groups, func(g bookmarkGroup) string { return g.Name }))
-		was := guestURLs(before)
-		count := 0
-		for raw := range guestURLs(after) {
-			if !was[raw] {
-				count++
-			}
-		}
-		if count > 0 {
-			changes = append(changes, fmt.Sprintf("恢复后访客将看到 %d 个此前不可见的网站", count))
-		}
-	case "services":
-		next, e := a.snapshotDevices(data)
-		if e != nil {
-			return nil, e
-		}
-		add("设备", itemChanges(a.services, next, func(s Service) string { return s.ID }))
-	case "site":
-		var old siteSettings
-		next, e := snapshotSite(data)
-		if e != nil || json.Unmarshal(current, &old) != nil {
-			return nil, badSnapshot
-		}
-		if old.Title != next.Title || old.HubTitle != next.HubTitle || old.Subtitle != next.Subtitle {
-			changes = append(changes, "站点标题")
-		}
-		if old.Description != next.Description || old.Keywords != next.Keywords || old.Footer != next.Footer {
-			changes = append(changes, "站点信息")
-		}
-		if !bytes.Equal(old.Logo, next.Logo) {
-			changes = append(changes, "站点图标")
-		}
-		if old.Look != next.Look || !bytes.Equal(old.Day, next.Day) || !bytes.Equal(old.Night, next.Night) {
-			changes = append(changes, "外观与壁纸")
-		}
-		if costRevision(old.Costs) != costRevision(next.Costs) {
-			changes = append(changes, "订阅费用")
-		}
-		if old.Widgets != next.Widgets {
-			changes = append(changes, "书签小组件与地址显示")
-		}
-		if old.Nav != next.Nav {
-			changes = append(changes, "导航布局")
-		}
-		if old.Hub != next.Hub {
-			changes = append(changes, "书签布局")
-		}
-	case "runtime":
-		var old RuntimeConfig
-		next, e := snapshotRuntime(data)
-		if e != nil || json.Unmarshal(current, &old) != nil {
-			return nil, badSnapshot
-		}
-		state := func(v bool) string {
-			if v {
-				return "开启"
-			}
-			return "关闭"
-		}
-		diff := func(label string, a, b any) {
-			if a != b {
-				changes = append(changes, fmt.Sprintf("%s %v → %v", label, a, b))
-			}
-		}
-		diff("设备监控", state(old.MonitorEnabled), state(next.MonitorEnabled))
-		diff("间隔（秒）", old.MonitorSeconds, next.MonitorSeconds)
-		diff("详细日志", state(old.VerboseProxy), state(next.VerboseProxy))
-		diff("日志保留（天）", old.LogDays, next.LogDays)
-	default:
-		return nil, badSnapshot
 	}
-	return changes, nil
-}
-
-func (a *App) restoreSection(kind string, raw []byte) error {
-	switch kind {
-	case "bookmarks":
-		c, e := parseCatalog(raw)
-		if e != nil {
-			return badSnapshot
-		}
-		if e = a.saveSection(kind, raw); e != nil {
-			return e
-		}
-		a.pruneBookmarkIcons(c)
-		return nil
-	case "site":
-		if _, e := snapshotSite(raw); e != nil {
-			return e
-		}
-		return a.saveSection(kind, raw)
-	case "runtime":
-		c, e := snapshotRuntime(raw)
-		if e != nil {
-			return e
-		}
-		return a.saveRuntimeLocked(c)
+	if count > 0 {
+		changes = append(changes, fmt.Sprintf("恢复后访客将看到 %d 个此前不可见的网站", count))
 	}
-	return badSnapshot
-}
-
-// Listings only include metadata. Revisions remain scoped to individual
-// sections so a preview, deletion or restore still checks the right version.
-func (a *App) historySummary(w http.ResponseWriter) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	a.scheduleMu.Lock()
-	defer a.scheduleMu.Unlock()
-	var policy map[string]any
-	if p, err := a.backupPolicy(); err == nil {
-		policy = a.backupSummary(p)
+	add("设备", itemChanges(old.Services, next.Services, func(s Service) string { return s.ID }))
+	x, y := old.Site, next.Site
+	if x.Title != y.Title || x.HubTitle != y.HubTitle || x.Subtitle != y.Subtitle ||
+		x.Description != y.Description || x.Keywords != y.Keywords || x.Footer != y.Footer {
+		changes = append(changes, "站点信息")
 	}
-	histories := make(map[string]any, len(historyKinds))
-	for _, kind := range historyKinds {
-		unlock := a.lockHistory(kind)
-		current, err := a.currentSection(kind)
-		rows, scanErr := a.snapshots(kind)
-		unlock()
-		if err != nil || scanErr != nil {
-			w.WriteHeader(500)
-			return
-		}
-		histories[kind] = map[string]any{"revision": fmt.Sprintf("%x", sha256.Sum256(current)), "items": rows}
+	if !bytes.Equal(x.Logo, y.Logo) || x.Look != y.Look || !bytes.Equal(x.Day, y.Day) || !bytes.Equal(x.Night, y.Night) {
+		changes = append(changes, "图标、外观或壁纸")
 	}
-	json.NewEncoder(w).Encode(map[string]any{"policy": policy, "histories": histories})
+	if !slices.Equal(x.Costs, y.Costs) {
+		changes = append(changes, "订阅费用")
+	}
+	if x.Widgets != y.Widgets || x.Nav != y.Nav || x.Hub != y.Hub {
+		changes = append(changes, "页面布局或小组件")
+	}
+	if old.Runtime != next.Runtime {
+		changes = append(changes, "设备监控或日志设置")
+	}
+	return changes
 }
 
 func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
-	kind := r.URL.Query().Get("kind")
-	if kind == "all" && r.Method == http.MethodGet {
-		a.historySummary(w)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if kind := r.URL.Query().Get("kind"); kind != "" && kind != "all" {
+		w.WriteHeader(400)
 		return
 	}
 	var in struct{ Action, ID string }
@@ -478,93 +440,96 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Backup only copies the current state. Restores still require an exact
-	// section revision and must go through the scoped handler below.
-	if kind == "all" && in.Action == "backup" && in.ID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		a.scheduleMu.Lock()
-		failed := a.snapshotSet(time.Now(), "manual")
-		a.scheduleMu.Unlock()
-		if len(failed) == 0 {
-			a.event("config_backup", "", 200, 0, "all")
-		}
-		json.NewEncoder(w).Encode(map[string]any{"failed": failed})
-		return
-	}
-	unlock := a.lockHistory(kind)
-	if unlock == nil {
-		w.WriteHeader(400)
-		return
-	}
-	defer unlock()
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	current, err := a.currentSection(kind)
-	if err != nil {
-		w.WriteHeader(500)
-		return
-	}
-	rev := fmt.Sprintf("%x", sha256.Sum256(current))
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
+	out := json.NewEncoder(w)
 	if r.Method == "GET" {
-		rows, e := a.snapshots(kind)
-		if e != nil {
+		rows, err := a.snapshots("global")
+		legacy, e := a.legacySnapshots()
+		p, settingsErr := a.backupPolicy()
+		if err != nil || e != nil || settingsErr != nil {
 			w.WriteHeader(500)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"revision": rev, "items": rows})
+		out.Encode(map[string]any{"items": rows, "legacy": legacy, "policy": a.backupSummary(p)})
 		return
 	}
-	if r.Header.Get("If-Match") != rev {
-		w.WriteHeader(409)
+	if in.Action == "backup" && in.ID == "" {
+		if err := a.backupCurrent("manual", time.Now()); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		a.event("config_backup", "", 200, 0, "all")
+		w.Write([]byte("{}"))
 		return
 	}
-	switch in.Action {
-	case "backup":
-		err = a.snapshot(kind, "manual", current, time.Now())
-	case "delete":
-		path, e := a.snapshotPath(kind, in.ID)
-		if e != nil {
-			w.WriteHeader(404)
-			return
-		}
-		err = os.Remove(path)
-	case "preview", "restore":
-		data, e := a.readSnapshot(kind, in.ID)
-		if e != nil {
-			w.WriteHeader(404)
-			return
-		}
-		if in.Action == "preview" {
-			changes, e := a.previewSnapshot(kind, current, data)
-			if e != nil {
-				w.WriteHeader(422)
-				return
-			}
-			json.NewEncoder(w).Encode(map[string]any{"changes": changes})
-			return
-		}
-		if kind == "services" {
-			ss, e := a.snapshotDevices(data)
-			if e != nil {
-				w.WriteHeader(422)
-				return
-			}
-			json.NewEncoder(w).Encode(map[string]any{"services": ss, "revision": serviceRevision(a.services)})
-			return
-		}
-		err = a.restoreSection(kind, data)
-	default:
+	if in.ID == "" || in.Action != "delete" && in.Action != "preview" && in.Action != "restore" {
 		w.WriteHeader(400)
 		return
 	}
-	if errors.Is(err, badSnapshot) {
-		w.WriteHeader(422)
-		return
+	var rows []snapshotInfo
+	var err error
+	if strings.HasPrefix(in.ID, "old-") {
+		rows, err = a.legacySnapshots()
+	} else {
+		rows, err = a.snapshots("global")
 	}
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	a.event("config_"+in.Action, "", 200, 0, kind)
+	i := slices.IndexFunc(rows, func(row snapshotInfo) bool { return row.ID == in.ID })
+	if i < 0 {
+		w.WriteHeader(404)
+		return
+	}
+	row := rows[i]
+	if in.Action == "delete" {
+		if len(row.Legacy) > 0 || r.Header.Get("If-Match") != row.Token {
+			w.WriteHeader(409)
+			return
+		}
+		path, err := a.snapshotPath("global", row.ID)
+		if err != nil || os.Remove(path) != nil {
+			w.WriteHeader(500)
+			return
+		}
+		a.event("config_delete", "", 200, 0, "all")
+		w.Write([]byte("{}"))
+		return
+	}
+	current, err := a.captureConfig()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	target, err := a.restoreTarget(row, current)
+	if err != nil {
+		w.WriteHeader(422)
+		return
+	}
+	// Bind confirmation to the preview, including legacy membership and both
+	// sets of values. A changed source or live configuration needs a new review.
+	raw, err := json.Marshal([]any{row.ID, row.Legacy, current, target})
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	revision := contentRevision(raw)
+	changes := backupDiff(current, target)
+	if in.Action == "preview" {
+		out.Encode(map[string]any{"revision": revision, "changes": changes})
+		return
+	}
+	if r.Header.Get("If-Match") != revision || len(changes) == 0 {
+		w.WriteHeader(409)
+		return
+	}
+	if err = a.restoreConfig(current, target); err != nil {
+		a.event("restore_failed", "", 500, 0, "all")
+		w.WriteHeader(500)
+		return
+	}
+	a.event("config_restore", "", 200, 0, "all")
 	w.Write([]byte("{}"))
 }

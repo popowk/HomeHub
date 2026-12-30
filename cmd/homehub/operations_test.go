@@ -13,7 +13,7 @@ func TestMonitorStaleTarget(t *testing.T){
 func TestConfigBackups(t *testing.T){
  a:=&App{file:filepath.Join(t.TempDir(),"services.json")}
  for _,n:=range []string{"a","b","c","d","e","f","g"}{if e:=a.save([]Service{{ID: "nas", Name: n, URL: "http://192.168.2.5", Mode: "direct"}});e!=nil{t.Fatal(e)}}
- if n:=a.backupCount();n!=5{t.Fatal(n)}
+ if n:=a.backupCount();n!=6{t.Fatal(n)}
  b,e:=os.ReadFile(a.file);if e!=nil{t.Fatal(e)}
  var ss []Service;if json.Unmarshal(b,&ss)!=nil||ss[0].Name!="g"{t.Fatal("latest config missing")}
  w:=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("GET","http://hub/api/config/export",nil));if w.Code!=401{t.Fatal(w.Code)}

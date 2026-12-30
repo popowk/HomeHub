@@ -73,6 +73,10 @@ func parseSite(raw []byte) siteSettings {
 	if json.Unmarshal(raw, &s) != nil {
 		s = siteSettings{Title: "我的导航", HubTitle: "我的书签"}
 	}
+	return s.withLayoutDefaults()
+}
+
+func (s siteSettings) withLayoutDefaults() siteSettings {
 	if !s.Nav.valid(true) {
 		s.Nav = pageLayout{Width: 100, Card: 208}
 	}
@@ -100,8 +104,8 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	a.bookMu.Lock()
-	defer a.bookMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	site := a.site()
 	if in.Page == "nav" {
 		site.Nav = in.pageLayout
@@ -258,8 +262,8 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		a.bookMu.Lock()
-		defer a.bookMu.Unlock()
+		a.configMu.Lock()
+		defer a.configMu.Unlock()
 		prev := a.site()
 		s.Costs = prev.Costs
 		if in.Look == nil {

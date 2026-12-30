@@ -13,98 +13,108 @@ import (
 	"time"
 )
 
-func TestHistorySections(t *testing.T) {
+func TestGlobalBackupAndRestore(t *testing.T) {
 	a, c := navFixture(t)
-	now := time.Now().AddDate(0, 0, -10)
-	for i := 0; i < 10; i++ {
-		a.snapshotSet(now.AddDate(0, 0, i), "daily")
-		a.snapshotSet(now.AddDate(0, 0, i), "daily")
+	const path = "/api/history"
+	const backup = `{"action":"backup"}`
+	if navRequest(a, nil, path, "", "").Code != 401 || navRequest(a, c, path+"?kind=services", backup, "").Code != 400 {
+		t.Fatal("unexpected access or partial backup")
 	}
-	for _, kind := range historyKinds {
-		path := "/api/history?kind=" + kind
-		if navRequest(a, nil, path, "", "").Code != 401 {
-			t.Fatal("anonymous backup")
+	before, err := a.captureConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := navRequest(a, c, path, backup, ""); w.Code != 200 {
+		t.Fatal("backup", w.Code)
+	}
+	var list struct{ Items, Legacy []snapshotInfo }
+	w := navRequest(a, c, path, "", "")
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil || len(list.Items) != 1 || len(list.Legacy) != 0 || strings.Contains(w.Body.String(), "PrivateBox") {
+		t.Fatal("expected one global file", w.Code, w.Body.String())
+	}
+	id := list.Items[0].ID
+	raw, err := a.readSnapshot("global", id)
+	var archived globalConfig
+	if err != nil || json.Unmarshal(raw, &archived) != nil || !archived.valid() || len(archived.Services) != 1 || archived.Bookmarks.Items == nil {
+		t.Fatal("incomplete archive", err)
+	}
+	preview := fmt.Sprintf(`{"action":"preview","id":%q}`, id)
+	restore := strings.Replace(preview, "preview", "restore", 1)
+	review := func() (string, string) {
+		t.Helper()
+		w := navRequest(a, c, path, preview, "")
+		var v struct {
+			Revision string
+			Changes  []string
 		}
-		list := func() (string, []snapshotInfo) {
-			w := navRequest(a, c, path, "", "")
-			var body struct {
-				Items    []snapshotInfo
-				Revision string
-			}
-			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Revision == "" {
-				t.Fatal(kind, w.Code)
-			}
-			return body.Revision, body.Items
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || v.Revision == "" || strings.Contains(w.Body.String(), "192.168.") || strings.Contains(w.Body.String(), "secret") {
+			t.Fatal("preview", w.Code, w.Body.String())
 		}
-		rev, rows := list()
-		if len(rows) != 7 {
-			t.Fatalf("%s daily %d", kind, len(rows))
-		}
-		for i := 0; i < 6; i++ {
-			if w := navRequest(a, c, path, `{"action":"backup"}`, rev); w.Code != 200 {
-				t.Fatal(kind, w.Code)
-			}
-		}
-		_, rows = list()
-		if len(rows) != 12 {
-			t.Fatal("manual limit", kind, len(rows))
-		}
-		bad := `{"action":"restore","id":"../password.json"}`
-		if navRequest(a, c, path, bad, rev).Code != 404 {
-			t.Fatal("path traversal")
-		}
-		data := fmt.Sprintf(`{"action":"restore","id":%q}`, rows[0].ID)
-		switch kind {
-		case "services":
-			if err := a.save([]Service{{ID: "nas", Name: "New", URL: "https://192.168.2.5/", Mode: "direct"}}); err != nil {
-				t.Fatal(err)
-			}
-		case "runtime":
-			if err := a.saveRuntime(RuntimeConfig{MonitorSeconds: 42, LogDays: 2}); err != nil {
-				t.Fatal(err)
-			}
-		case "site":
-			if w := navRequest(a, c, "/api/layout", `{"page":"hub","width":65,"card":210}`, ""); w.Code != 200 {
-				t.Fatal(w.Code)
-			}
-		case "bookmarks":
-			if w := navRequest(a, c, "/api/bookmarks", `{"items":[],"groups":[]}`, rev); w.Code != 200 {
-				t.Fatal(w.Code)
-			}
-		}
-		changed, rows := list()
-		if len(rows) != 13 || changed == rev || navRequest(a, c, path, data, rev).Code != 409 {
-			t.Fatal(kind, "stale version", len(rows))
-		}
-		preview := strings.Replace(data, "restore", "preview", 1)
-		if navRequest(a, c, path, preview, rev).Code != 409 || navRequest(a, nil, path, preview, changed).Code != 401 {
-			t.Fatal("unguarded preview")
-		}
-		reply := navRequest(a, c, path, preview, changed)
-		var diff struct{ Changes []string }
-		if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &diff) != nil || len(diff.Changes) == 0 || strings.Contains(reply.Body.String(), "https://") || strings.Contains(reply.Body.String(), "PrivateBox") {
-			t.Fatal("invalid preview", kind, reply.Code)
-		}
-		if check, items := list(); check != changed || len(items) != len(rows) {
-			t.Fatal("preview wrote data", kind)
-		}
-		w := navRequest(a, c, path, data, changed)
-		if w.Code != 200 {
-			t.Fatal(kind, w.Code)
-		}
-		after, rows := list()
-		if kind == "services" {
-			if after != changed || !strings.Contains(w.Body.String(), "PrivateBox") {
-				t.Fatal("draft must be reviewed")
-			}
-		} else if after != rev || len(rows) != 14 {
-			t.Fatal(kind, "missing restore point")
+		return v.Revision, strings.Join(v.Changes, " ")
+	}
+	rev, diff := review()
+	if diff != "" || navRequest(a, c, path, restore, rev).Code != 409 {
+		t.Fatal("no-op restore", diff)
+	}
+	if err := a.saveSection("bookmarks", []byte(`{"groups":[{"name":"Mine"}],"items":[{"title":"Secret","group":"Mine","url":"https://secret.example.org"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if w := navRequest(a, c, "/api/layout", `{"page":"hub","width":65,"card":210}`, ""); w.Code != 200 {
+		t.Fatal("layout", w.Code)
+	}
+	if err := a.save([]Service{{ID: "nas", Name: "New", URL: "https://192.168.2.5/", Mode: "direct"}}); err != nil {
+		t.Fatal(err)
+	}
+	rev, _ = review()
+	if err := a.saveRuntime(RuntimeConfig{MonitorSeconds: 42, LogDays: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if navRequest(a, nil, path, preview, "").Code != 401 || navRequest(a, c, path, restore, rev).Code != 409 || navRequest(a, c, path, restore, "").Code != 409 {
+		t.Fatal("unguarded or stale restore")
+	}
+	rev, diff = review()
+	for _, label := range []string{"网站", "布局", "设备", "日志"} {
+		if !strings.Contains(diff, label) {
+			t.Fatal("missing changes", diff)
 		}
 	}
-	if navRequest(a, c, "/api/history?kind=password", "", "").Code != 400 {
-		t.Fatal("disallowed section")
+	if a.backupCount() != 5 {
+		t.Fatal("expected one file per change and none for previews")
+	}
+	sentinel := a.fillPath("nas")
+	if err := os.MkdirAll(filepath.Dir(sentinel), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivate(sentinel, []byte("unchanged")); err != nil {
+		t.Fatal(err)
+	}
+	if w = navRequest(a, c, path, restore, rev); w.Code != 200 {
+		t.Fatal("restore", w.Code)
+	}
+	got, err := a.captureConfig()
+	if err != nil || len(backupDiff(before, got)) != 0 || len(a.services) != 1 || a.services[0].Name != "PrivateBox" {
+		t.Fatal("global state mismatch", err)
+	}
+	if b, err := os.ReadFile(sentinel); err != nil || string(b) != "unchanged" {
+		t.Fatal("credentials touched")
+	}
+	reopened := &App{file: a.file}
+	data, err := os.ReadFile(a.file)
+	if err != nil || json.Unmarshal(data, &reopened.services) != nil || reopened.loadRuntime() != nil {
+		t.Fatal("saved settings", err)
+	}
+	if disk, err := reopened.captureConfig(); err != nil || len(backupDiff(before, disk)) != 0 {
+		t.Fatal("restart mismatch", err)
+	}
+	rows, err := a.snapshots("global")
+	if err != nil || len(rows) != 6 || rows[0].Reason != "restore" {
+		t.Fatal("missing recovery copy", err)
+	}
+	if undo, err := a.restoreTarget(rows[0], got); err != nil || undo.Runtime.LogDays != 2 || undo.Services[0].ID != "nas" || undo.Site.Hub.Width != 65 {
+		t.Fatal("wrong recovery copy", err)
 	}
 }
+
 func TestHistoryCorruptionAndLimit(t *testing.T) {
 	a, c := navFixture(t)
 	for i := 0; i < 18; i++ {
@@ -112,21 +122,33 @@ func TestHistoryCorruptionAndLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, e := a.snapshots("runtime")
-	if e != nil || len(rows) != 15 {
-		t.Fatal(e, len(rows))
+	rows, err := a.snapshots("global")
+	if err != nil || len(rows) != 15 {
+		t.Fatal(err, len(rows))
 	}
-	p := filepath.Join(a.historyDir("runtime"), rows[0].ID)
-	if err := os.WriteFile(p, []byte("{}"), 0600); err != nil {
+	p := filepath.Join(a.historyDir("global"), rows[0].ID)
+	if err := writePrivate(p, []byte(`{"version":1,"services":[]}`)); err != nil {
 		t.Fatal(err)
 	}
-	r := "/api/history?kind=runtime"
-	var h struct{ Revision string }
-	json.Unmarshal(navRequest(a, c, r, "", "").Body.Bytes(), &h)
-	if navRequest(a, c, r, fmt.Sprintf(`{"action":"restore","id":%q}`, rows[0].ID), h.Revision).Code != 422 || a.getRuntimeConfig().MonitorSeconds != 47 {
-		t.Fatal("invalid history applied")
+	action := fmt.Sprintf(`{"action":"restore","id":%q}`, rows[0].ID)
+	if navRequest(a, c, "/api/history", action, "bad").Code != 422 || a.getRuntimeConfig().MonitorSeconds != 47 || len(a.services) != 1 {
+		t.Fatal("invalid archive applied")
+	}
+	if err := writePrivate(a.dataPath("site.json"), []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	if navRequest(a, c, "/api/history", `{"action":"backup"}`, "").Code != 500 || a.backupCount() != 15 {
+		t.Fatal("invalid current state created a partial backup")
+	}
+	link := filepath.Join(a.historyDir("global"), "20261219T110000.000000000-change.json")
+	if err := os.Symlink(a.file, link); err != nil {
+		t.Skip(err)
+	}
+	if _, err := a.readSnapshot("global", filepath.Base(link)); err == nil || a.backupCount() != 15 {
+		t.Fatal("followed symlink")
 	}
 }
+
 func TestSiteChecksGuardAndState(t *testing.T) {
 	a, c := navFixture(t)
 	cat := bookmarkCatalog{Groups: []bookmarkGroup{{Name: "Public"}, {Name: "Hidden", Visibility: "hidden"}, {Name: "Private", Hub: true, Visibility: "signed"}}}
@@ -220,57 +242,26 @@ func TestIncidentRestartAndDeliveryOrdering(t *testing.T) {
 }
 
 func TestBackupDifferencesAndVisibility(t *testing.T) {
-	a, _ := navFixture(t)
 	before := []byte(`{"groups":[{"name":"A","visibility":"signed"}],"items":[{"group":"A","title":"Secret","url":"https://secret.example.org"}]}`)
 	after := []byte(strings.Replace(string(before), `,"visibility":"signed"`, "", 1))
-	diff, e := a.previewSnapshot("bookmarks", before, after)
-	if e != nil || len(diff) != 2 || !strings.Contains(diff[1], "访客") || strings.Contains(strings.Join(diff, " "), "secret") {
-		t.Fatal(diff, e)
+	x, err := parseCatalog(before)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if diff, e = a.previewSnapshot("bookmarks", before, before); e != nil || len(diff) != 0 {
-		t.Fatal("identical backup")
-	}
-	if _, e = a.previewSnapshot("runtime", nil, []byte("{}")); e == nil {
-		t.Fatal("invalid configuration")
+	y, err := parseCatalog(after)
+	diff := backupDiff(globalConfig{Bookmarks: x}, globalConfig{Bookmarks: y})
+	if err != nil || len(diff) != 2 || !strings.Contains(diff[1], "访客") || strings.Contains(strings.Join(diff, " "), "secret") {
+		t.Fatal(diff, err)
 	}
 	if v := itemChanges([]int{1, 2}, []int{2, 1}, func(i int) string { return fmt.Sprint(i) }); v != "顺序变更" {
 		t.Fatal(v)
 	}
 }
 
-func TestManualSnapshotSet(t *testing.T) {
-	a, c := navFixture(t)
-	const path = "/api/history?kind=all"
-	const write = `{"action":"backup"}`
-	if w := navRequest(a, nil, path, write, ""); w.Code != 401 {
-		t.Fatal("anonymous", w.Code)
-	}
-	if w := navRequest(a, c, path, `{"action":"restore"}`, ""); w.Code != 400 {
-		t.Fatal("bulk restore", w.Code)
-	}
-	if w := navRequest(a, c, path, write, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"failed":[]}` {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	id := ""
-	for _, kind := range historyKinds {
-		rows, e := a.snapshots(kind)
-		if e != nil || len(rows) != 1 || rows[0].Reason != "manual" || (id != "" && rows[0].ID != id) {
-			t.Fatal(kind, rows, e)
-		}
-		id = rows[0].ID
-	}
-	if err := os.WriteFile(a.dataPath("site.json"), []byte("{"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if w := navRequest(a, c, path, write, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"failed":["site"]}` {
-		t.Fatal(w.Code, w.Body.String())
-	}
-}
-
 func TestBackupScheduleAndDeletion(t *testing.T) {
 	a, c := navFixture(t)
 	const settings = "/api/history/settings"
-	const history = "/api/history?kind=site"
+	const history = "/api/history"
 	var initial struct {
 		Settings backupSettings
 		Revision string
@@ -292,14 +283,11 @@ func TestBackupScheduleAndDeletion(t *testing.T) {
 	p.Clock = "25:00"
 	save(initial.Revision, 400)
 	p.Clock = "09:15"
-	p.Automatic = 0
+	p.Keep = 0
 	save(initial.Revision, 400)
-	p.Automatic = 2
-	p.Manual = 61
+	p.Keep = 61
 	save(initial.Revision, 400)
-	p.Manual = 1
-	p.Changes = 2
-	p.Devices = 2
+	p.Keep = 2
 	p.Frequency = "weekly"
 	save("", 409)
 	save(initial.Revision, 200)
@@ -310,7 +298,7 @@ func TestBackupScheduleAndDeletion(t *testing.T) {
 	monday := time.Date(2026, 12, 21, 1, 15, 0, 0, time.UTC)
 	rows := func(n int) []snapshotInfo {
 		t.Helper()
-		list, err := a.snapshots("site")
+		list, err := a.snapshots("global")
 		if err != nil || len(list) != n {
 			t.Fatalf("expected %d, got %v, %v", n, list, err)
 		}
@@ -322,26 +310,19 @@ func TestBackupScheduleAndDeletion(t *testing.T) {
 	item := rows(1)[0]
 	a.scheduledBackup(monday.AddDate(0, 0, 1))
 	rows(1)
-	var h struct{ Revision string }
-	if w := navRequest(a, c, history, "", ""); json.Unmarshal(w.Body.Bytes(), &h) != nil {
-		t.Fatal(w.Code)
-	}
 	del := fmt.Sprintf(`{"action":"delete","id":%q}`, item.ID)
-	if navRequest(a, nil, history, del, h.Revision).Code != 401 || navRequest(a, c, history, del, "stale").Code != 409 {
+	if navRequest(a, nil, history, del, item.Token).Code != 401 || navRequest(a, c, history, del, "stale").Code != 409 {
 		t.Fatal("unguarded deletion")
 	}
-	if navRequest(a, c, history, `{"action":"delete","id":"../services.json"}`, h.Revision).Code != 404 {
+	if navRequest(a, c, history, `{"action":"delete","id":"../services.json"}`, item.Token).Code != 404 {
 		t.Fatal("accepted path")
 	}
 	rows(1)
-	if navRequest(a, c, history, del, h.Revision).Code != 200 || navRequest(a, c, history, del, h.Revision).Code != 404 {
+	if navRequest(a, c, history, del, item.Token).Code != 200 || navRequest(a, c, history, del, item.Token).Code != 404 {
 		t.Fatal("delete failed")
 	}
 	(&App{file: a.file}).scheduledBackup(monday.Add(time.Hour))
 	rows(0)
-	if _, err := a.readSnapshot("runtime", item.ID); err != nil {
-		t.Fatal("removed another section")
-	}
 	for i := 1; i <= 3; i++ {
 		a.scheduledBackup(monday.AddDate(0, 0, 7*i))
 	}
@@ -353,71 +334,115 @@ func TestBackupScheduleAndDeletion(t *testing.T) {
 	if rows(2)[0].Created != monday.AddDate(0, 0, 21).Format(time.RFC3339Nano) {
 		t.Fatal("disabled schedule")
 	}
-	for i := 0; i < 3; i++ {
-		if failed := a.snapshotSet(monday.Add(time.Duration(i)*time.Minute), "manual"); len(failed) > 0 {
-			t.Fatal(failed)
+	if err := a.backupCurrent("manual", monday.AddDate(0, 0, 29)); err != nil {
+		t.Fatal(err)
+	}
+	if rows(2)[0].Reason != "manual" || a.backupCount() != 2 {
+		t.Fatal("shared retention")
+	}
+}
+
+func TestLegacyBackupCompatibility(t *testing.T) {
+	a, c := navFixture(t)
+	policy := `{"clock":"04:35","frequency":"weekly","manual":5,"automatic":7,"changes":12,"devices":20}`
+	path := a.dataPath("backup-settings.json")
+	if err := writePrivate(path, []byte(policy)); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := a.backupPolicy(); err != nil || p != (backupSettings{"weekly", "04:35", 20}) {
+		t.Fatal("legacy policy", p, err)
+	}
+	const id = "20261219T110000.000000000-manual.json"
+	for k, data := range map[string]string{"bookmarks": `{"groups":[],"items":[]}`, "runtime": `{"monitor_enabled":false,"monitor_seconds":42,"log_days":4}`} {
+		if err := os.MkdirAll(a.historyDir(k), 0700); err != nil {
+			t.Fatal(err)
 		}
-		if err := a.backupConfig([]byte("[]")); err != nil {
+		if err := writePrivate(filepath.Join(a.historyDir(k), id), []byte(data)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rows(3)
-	if a.backupCount() != 2 {
-		t.Fatal("device change limit")
+	const api = "/api/history"
+	var list struct{ Items, Legacy []snapshotInfo }
+	if w := navRequest(a, c, api, "", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil || len(list.Items) != 0 || len(list.Legacy) != 1 || len(list.Legacy[0].Legacy) != 2 {
+		t.Fatal("legacy list", w.Code, w.Body.String())
+	}
+	preview := fmt.Sprintf(`{"action":"preview","id":%q}`, list.Legacy[0].ID)
+	var v struct{ Revision string }
+	if w := navRequest(a, c, api, preview, ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil {
+		t.Fatal(w.Code)
+	}
+	if navRequest(a, c, api, strings.Replace(preview, "preview", "delete", 1), v.Revision).Code != 409 {
+		t.Fatal("legacy deletion")
+	}
+	if w := navRequest(a, c, api, strings.Replace(preview, "preview", "restore", 1), v.Revision); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if a.getRuntimeConfig().MonitorSeconds != 42 || a.services[0].ID != "box" || a.backupCount() != 1 {
+		t.Fatal("legacy scope")
+	}
+	if _, err := os.Stat(a.dataPath("site.json")); !os.IsNotExist(err) {
+		t.Fatal("created unrelated setting")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != policy {
+		t.Fatal("rewrote user policy")
+	}
+	if rows, err := a.legacySnapshots(); err != nil || len(rows) != 1 || len(rows[0].Legacy) != 2 {
+		t.Fatal("legacy originals", err)
 	}
 }
 
-func TestDeleteLegacySnapshotAndRejectSymlink(t *testing.T) {
-	a, c := navFixture(t)
-	if err := a.backupConfig([]byte("[]")); err != nil {
+func TestRestoreProtectsIndependentEdit(t *testing.T) {
+	a, _ := navFixture(t)
+	current, err := a.captureConfig()
+	if err != nil {
 		t.Fatal(err)
 	}
-	const path = "/api/history?kind=services"
-	var h struct {
-		Revision string
-		Items    []snapshotInfo
-	}
-	if w := navRequest(a, c, path, "", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &h) != nil || len(h.Items) != 1 {
-		t.Fatal(w.Code)
-	}
-	id := h.Items[0].ID
-	body := fmt.Sprintf(`{"action":"delete","id":%q}`, id)
-	if w := navRequest(a, c, path, body, h.Revision); w.Code != 200 || a.backupCount() != 0 {
-		t.Fatal(w.Code)
-	}
-	if err := os.Symlink(a.file, filepath.Join(a.backupDir(), id)); err != nil {
-		t.Skip(err)
-	}
-	if w := navRequest(a, c, path, body, h.Revision); w.Code != 404 {
-		t.Fatal(w.Code)
-	}
-	if _, err := os.Stat(a.file); err != nil {
+	next := current
+	next.Site.Title = "Other"
+	next.Services = []Service{}
+	external := []byte(`[{"id":"lan","name":"LAN","mode":"direct","url":"http://192.168.1.10"}]`)
+	if err := writePrivate(a.file, external); err != nil {
 		t.Fatal(err)
+	}
+	if a.restoreConfig(current, next) == nil || a.site().Title != current.Site.Title {
+		t.Fatal("partial restore over an independent edit")
+	}
+	if got, err := os.ReadFile(a.file); err != nil || string(got) != string(external) {
+		t.Fatal("external change lost")
 	}
 }
 
-func TestCombinedHistoryMatchesSectionMetadata(t *testing.T) {
-	a, c := navFixture(t)
-	const path = "/api/history?kind=all"
-	if w := navRequest(a, nil, path, "", ""); w.Code != 401 {
-		t.Fatal(w.Code)
-	}
-	if w := navRequest(a, c, path, `{"action":"backup"}`, ""); w.Code != 200 {
-		t.Fatal(w.Code)
-	}
-	w := navRequest(a, c, path, "", "")
-	var data struct {
-		Policy    struct{ Revision string }
-		Histories map[string]json.RawMessage
-	}
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Histories) != 4 ||
-		data.Policy.Revision == "" || strings.Contains(w.Body.String(), "192.168.") {
-		t.Fatal("invalid summary", w.Code)
-	}
-	for _, kind := range historyKinds {
-		individual := navRequest(a, c, "/api/history?kind="+kind, "", "")
-		if strings.TrimSpace(individual.Body.String()) != string(data.Histories[kind]) {
-			t.Fatal("metadata or revision differs", kind)
+func TestInterruptedRestore(t *testing.T) {
+	a, _ := navFixture(t)
+	old, next := []byte("original bytes\n"), []byte("replacement")
+	undo := map[string]restoreFile{"bookmarks": {Before: old, After: contentRevision(next)}, "site": {After: contentRevision(next)}}
+	b, _ := json.Marshal(undo)
+	for file, data := range map[string][]byte{restoreJournal: b, "bookmarks.json": next, "site.json": next} {
+		if err := writePrivate(a.dataPath(file), data); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if err := a.recoverRestore(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(a.dataPath("bookmarks.json")); err != nil || string(got) != string(old) {
+		t.Fatal("original bytes not restored", err)
+	}
+	for _, file := range []string{restoreJournal, "site.json"} {
+		if _, err := os.Stat(a.dataPath(file)); !os.IsNotExist(err) {
+			t.Fatal("left partial files", file)
+		}
+	}
+	if err := writePrivate(a.dataPath(restoreJournal), b); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivate(a.dataPath("bookmarks.json"), []byte("independent edit")); err != nil {
+		t.Fatal(err)
+	}
+	if a.recoverRestore() == nil {
+		t.Fatal("ignored concurrent edit")
+	}
+	if got, err := os.ReadFile(a.dataPath("bookmarks.json")); err != nil || string(got) != "independent edit" {
+		t.Fatal("lost user edit")
 	}
 }

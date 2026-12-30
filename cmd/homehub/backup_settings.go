@@ -1,9 +1,7 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -15,41 +13,37 @@ var backupZone = time.FixedZone("UTC+8", 8*3600)
 type backupSettings struct {
 	Frequency string `json:"frequency"`
 	Clock     string `json:"clock"`
-	Automatic int    `json:"automatic"`
-	Manual    int    `json:"manual"`
-	Changes   int    `json:"changes"`
-	Devices   int    `json:"devices"`
+	Keep      int    `json:"keep"`
 }
 
 func defaultBackups() backupSettings {
-	return backupSettings{"daily", "08:00", 7, 5, 15, 5}
+	return backupSettings{"daily", "08:00", 15}
 }
 
 func (p backupSettings) valid() bool {
-	if p.Frequency != "daily" && p.Frequency != "weekly" && p.Frequency != "off" {
-		return false
-	}
 	t, err := time.Parse("15:04", p.Clock)
-	if err != nil || t.Format("15:04") != p.Clock {
-		return false
-	}
-	for _, n := range []int{p.Automatic, p.Manual, p.Changes, p.Devices} {
-		if n < 1 || n > 60 {
-			return false
-		}
-	}
-	return true
+	return err == nil && t.Format("15:04") == p.Clock && p.Keep >= 1 && p.Keep <= 60 &&
+		(p.Frequency == "daily" || p.Frequency == "weekly" || p.Frequency == "off")
 }
 
-// The settings file is replaced atomically. Snapshot writers read it without
-// taking the scheduler lock while they hold their own section lock.
 func (a *App) backupPolicy() (backupSettings, error) {
 	b, err := os.ReadFile(a.dataPath("backup-settings.json"))
 	if os.IsNotExist(err) {
 		return defaultBackups(), nil
 	}
-	var p backupSettings
-	if err != nil || json.Unmarshal(b, &p) != nil || !p.valid() {
+	// Read v1 settings without rewriting them or pruning any v1 files.
+	var disk struct {
+		backupSettings
+		Automatic, Manual, Changes, Devices int
+	}
+	if err != nil || json.Unmarshal(b, &disk) != nil {
+		return backupSettings{}, badSnapshot
+	}
+	p := disk.backupSettings
+	if p.Keep == 0 && disk.Automatic > 0 && disk.Manual > 0 && disk.Changes > 0 && disk.Devices > 0 {
+		p.Keep = max(disk.Automatic, disk.Manual, disk.Changes, disk.Devices)
+	}
+	if !p.valid() {
 		return p, badSnapshot
 	}
 	return p, nil
@@ -57,7 +51,7 @@ func (a *App) backupPolicy() (backupSettings, error) {
 
 func (p backupSettings) revision() string {
 	b, _ := json.Marshal(p)
-	return fmt.Sprintf("%x", sha256.Sum256(b))
+	return contentRevision(b)
 }
 
 // Only today's completed marker suppresses a run. If a run is overdue,
@@ -82,8 +76,8 @@ func (p backupSettings) nextRun(now time.Time, last string) string {
 }
 
 func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
-	a.scheduleMu.Lock()
-	defer a.scheduleMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	p, err := a.backupPolicy()
 	if err != nil {
 		w.WriteHeader(500)
@@ -126,8 +120,8 @@ func (a *App) backupSummary(p backupSettings) map[string]any {
 // A completed run is recorded separately so removing its files does not
 // recreate the user's deleted backup on the next tick or restart.
 func (a *App) scheduledBackup(now time.Time) {
-	a.scheduleMu.Lock()
-	defer a.scheduleMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	p, err := a.backupPolicy()
 	if err != nil {
 		a.event("backup_failed", "", 500, 0, "settings")
@@ -147,7 +141,7 @@ func (a *App) scheduledBackup(now time.Time) {
 		a.event("backup_failed", "", 500, 0, "schedule")
 		return
 	}
-	if len(a.snapshotSet(now, "daily")) == 0 && writePrivate(path, []byte(date)) != nil {
+	if a.backupCurrent("daily", now) != nil || writePrivate(path, []byte(date)) != nil {
 		a.event("backup_failed", "", 500, 0, "schedule")
 	}
 }

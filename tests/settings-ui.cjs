@@ -15,7 +15,7 @@ async function checkSettings(browser){
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
  let reads=0,conflict=false,dailyChecks=false,snapshot=null,deviceChanged=false;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
- let policy={clock:'08:00',frequency:'daily',automatic:7,manual:5,changes:15,devices:5};
+ let policy={clock:'08:00',frequency:'daily',keep:15};
  const deleted=new Set();
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
@@ -64,39 +64,35 @@ async function checkSettings(browser){
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
   if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
   if(u.pathname==='/api/history/settings'){
-   if(method==='POST'){
-    assert.equal(request.headers()['if-match'],'policy1');
-    policy=request.postDataJSON()
-   }
+   assert.equal(method,'POST');
+   assert.equal(request.headers()['if-match'],'policy1');
+   policy=request.postDataJSON();
    return route.fulfill({json:{settings:policy,revision:'policy1'}})
   }
   if(u.pathname==='/api/history'){
-   const kind=u.searchParams.get('kind'),devices=kind==='services';
-   if(kind==='all'&&method==='GET'){
-    const histories={};
-    for(const key of ['bookmarks','site','services','runtime']){
-     histories[key]={revision:'history1',items:snapshot&&!deleted.has(key)?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}
-    }
-    return route.fulfill({json:{policy:{settings:policy,revision:'policy1'},histories}})
+   assert.equal(u.search,'');
+   if(method==='GET'){
+    const items=snapshot?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:13200,token:'item1'}]:[];
+    const legacy=[{reason:'change',created:'2026-12-19T01:00:00Z',id:'old-two',size:3300,legacy:['services']}];
+    return route.fulfill({json:{policy:{settings:policy,revision:'policy1'},items,legacy}})
    }
-   if(method==='POST'){
-    const {action}=request.postDataJSON();
-    if(kind==='all'){
-     assert.equal(action,'backup');snapshot=structuredClone(catalog);deleted.clear();
-     return route.fulfill({json:{failed:[]}})
-    }
-    assert.equal(request.headers()['if-match'],'history1');
-    if(action==='delete'){
-     assert.equal(request.postDataJSON().id,'one');
-     deleted.add(kind);return route.fulfill({json:{}})
-    }
-    if(action==='preview')return route.fulfill({json:{changes:devices&&deviceChanged?['设备 移除 1']:kind==='runtime'&&deviceChanged?['日志期限变化']:kind==='bookmarks'&&JSON.stringify(snapshot)!==JSON.stringify(catalog)?['网站 修改 1']:[]}});
-    assert.equal(action,'restore');
-    if(devices)return route.fulfill({json:{services:[box],revision:'a'.repeat(64)}});
-    assert.equal(kind,'bookmarks');catalog=structuredClone(snapshot);
+   const {action,id}=request.postDataJSON();
+   if(action==='backup'){
+    assert.equal(id,'');snapshot=structuredClone(catalog);deleted.clear();
     return route.fulfill({json:{}})
    }
-   return route.fulfill({json:{revision:'history1',items:snapshot&&!deleted.has(kind)?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:3300}]:[]}})
+   assert.equal(id,'one');
+   if(action==='delete'){
+    assert.equal(request.headers()['if-match'],'item1');
+    deleted.add(id);snapshot=null;return route.fulfill({json:{}})
+   }
+   if(action==='preview'){
+    const changes=deviceChanged?['设备 移除 1','日志期限变化']:JSON.stringify(snapshot)!==JSON.stringify(catalog)?['网站 修改 1']:[];
+    return route.fulfill({json:{changes,revision:'review1'}})
+   }
+   assert.equal(action,'restore');assert.equal(request.headers()['if-match'],'review1');
+   catalog=structuredClone(snapshot);
+   return route.fulfill({json:{}})
   }
   if(u.pathname==='/api/bookmarks/checks'){
    if(method==='POST'){
@@ -291,13 +287,14 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#backupTime').isDisabled(),true);
   await frequency.selectOption('weekly');
   await page.locator('#backupTime').fill('03:10');
-  const limit=page.locator('#backupForm [name=automatic]');
+  assert.equal(await page.locator('#backupFields input[type=number]').count(),1);
+  const limit=page.locator('#backupForm [name=keep]');
   await limit.fill('61');assert.equal(await limit.evaluate(el=>el.checkValidity()),false);
   await limit.fill('10');
   assert.ok(await page.locator('#adminBody').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.locator('#saveBackupOptions').click();
   await page.locator('#backupForm').waitFor({state:'hidden'});
-  assert.deepEqual(policy,{frequency:'weekly',clock:'03:10',automatic:10,manual:5,changes:15,devices:5});
+  assert.deepEqual(policy,{frequency:'weekly',clock:'03:10',keep:10});
   await page.locator('#backupOptions').click();await page.locator('#backupFields:enabled').waitFor();
   assert.equal(await frequency.inputValue(),'weekly');
   await page.locator('#cancelBackupOptions').click();
@@ -316,13 +313,16 @@ async function checkSettings(browser){
   await page.locator('#confirmDelete').click();
   await page.locator('#backupMessage').filter({hasText:'已删除所选备份'}).waitFor();
   assert.equal(await page.locator('.versionRow').count(),0);
-  assert.deepEqual([...deleted].sort(),['bookmarks','runtime','services','site']);
+  assert.deepEqual([...deleted],['one']);
   await page.locator('#snapshotNow').click();await page.locator('.versionRow').waitFor();
-  await page.locator('#versionFilter').selectOption('daily');
-  assert.equal(await page.locator('#backupRows .versionRow').count(),0);
-  await page.locator('#versionFilter').selectOption('manual');
-  assert.equal(await page.locator('#backupRows .versionScope').innerText(),'全部配置');
-  assert.equal(await page.locator('#historyKinds,#menuBackups').count(),0);
+  assert.equal(await page.locator('#backupRows .versionScope').innerText(),'全局备份');
+  assert.equal(await page.locator('#historyKinds,#menuBackups,#versionFilter').count(),0);
+  assert.equal(await page.locator('#legacyRows .versionRow').count(),0);
+  await page.locator('#legacyBackups summary').click();
+  await page.locator('#legacyRows .versionRow').waitFor();
+  assert.equal(await page.locator('#legacyRows .deleteVersion').count(),0);
+  assert.equal(await page.locator('#legacyRows .versionScope').innerText(),'设备清单');
+  await page.locator('#legacyBackups summary').click();
   await page.locator('#menuCatalog').click();
   await page.locator('#showChecks').click();
   await page.locator('#checkMessage').filter({hasText:'疑似失效 1 个'}).waitFor();
@@ -559,13 +559,12 @@ async function checkSettings(browser){
   await page.locator('#diagnostics').click();await page.locator('#leaveDraft').click();
   await backupPage.waitFor();
   await previewButton.click();await page.locator('.versionReview').filter({hasText:'设备 移除 1'}).waitFor();
-  const scope=page.getByLabel('恢复范围');await scope.selectOption('runtime');
+  assert.match(await page.locator('.versionReview').innerText(),/日志期限变化/);
+  assert.equal(await page.getByLabel('恢复范围').count(),0);
   assert.equal(await page.locator('#confirmRestore').innerText(),'确认恢复');
-  await scope.selectOption('services');
-  await page.locator('#confirmRestore').click();
-  await page.locator('#message').filter({hasText:'已载入备份'}).waitFor();
-  assert.equal(await list.count(),1);assert.equal(config.length,2);
-  await page.locator('#cancel').click();
+  await page.locator('.versionReview').getByText('取消').click();
+  assert.equal(config.length,2);
+  await page.locator('#menuCatalog').click();
   await page.locator('#catalogPage').waitFor();
   await page.locator('#menuServices').click();await page.locator('#editor').waitFor();
   assert.equal(await list.count(),2);
