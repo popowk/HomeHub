@@ -130,8 +130,8 @@ func (a *App) subscriptions(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	a.bookMu.Lock()
-	defer a.bookMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	site := a.site()
 	if !site.Widgets.Costs {
 		http.NotFound(w, r)

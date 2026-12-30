@@ -51,12 +51,14 @@ type App struct {
  cards cardCache
  forecast forecastCache
  feeds widgetFeeds
- scheduleMu sync.Mutex
+ // All four configuration writers and backup operations take configMu first.
+ // Normal readers still use their short-lived domain locks.
+ configMu sync.Mutex
  checks bookmarkChecks
  catalogCache catalogCache
  pages pageCache
  logFeed diagnosticFeed
- bookMu,fillMu sync.Mutex
+ fillMu sync.Mutex
  ddns ddnsSession
  mu sync.RWMutex
  services []Service
@@ -146,6 +148,7 @@ func validServiceRevision(rev string) bool {
 }
 func (a *App) save(ss []Service) error { return a.saveWithRevision(ss,"") }
 func (a *App) saveWithRevision(ss []Service,rev string) error {
+ a.configMu.Lock();defer a.configMu.Unlock()
  a.mu.Lock();defer a.mu.Unlock()
  if rev!=""&&rev!=serviceRevision(a.services){return errStaleServiceRevision}
  if err:=a.preservePinsLocked(ss);err!=nil{return err}
@@ -154,20 +157,19 @@ func (a *App) saveWithRevision(ss []Service,rev string) error {
 func (a *App) saveLocked(ss []Service) error {
  if err:=validate(ss);err!=nil{return err}
  b,e:=json.MarshalIndent(ss,"","  ");if e!=nil{return e}
- f,e:=os.CreateTemp(filepath.Dir(a.file),".config-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if _,e=f.Write(b);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}
  if old,err:=os.ReadFile(a.file);err==nil{
-  if !hmac.Equal(old,b){if err=a.backupConfig(old);err!=nil{return fmt.Errorf("configuration backup failed: %w",err)}}
+  if !hmac.Equal(old,b){if err=a.backupCurrent("change",time.Now());err!=nil{return errors.New("configuration backup failed")}}
  }else if !errors.Is(err,os.ErrNotExist){return err}
- if e=os.Rename(f.Name(),a.file);e!=nil{return e}
+ if e=writePrivate(a.file,b);e!=nil{return e}
  for _,old:=range a.services{
   keep:=false
   for _,next:=range ss{if old.ID==next.ID&&hmac.Equal(fillBinding(old),fillBinding(next)){keep=true;break}}
   if !keep&&idRE.MatchString(old.ID){_ = os.Remove(a.dataPath("site-icons/"+a.deviceIconKey(old)));if err:=os.Remove(a.fillPath(old.ID));err!=nil&&!os.IsNotExist(err){log.Print("Unable to retire saved device account")}}
  }
- a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};a.wakeMonitor();return nil
+ a.useServices(ss);return nil
+}
+func (a *App) useServices(ss []Service){
+ a.services=ss;if a.metrics!=nil{a.metrics.servicesChanged()};a.wakeMonitor()
 }
 func (a *App) sign(s string) string {
  h:=hmac.New(sha256.New,a.key);h.Write([]byte(s));return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
@@ -496,6 +498,7 @@ func main(){
  if a.origin!=""&&normalizedOrigin(a.origin,false)!=""&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")&&a.secure{log.Print("HOMEHUB_ORIGIN 为 HTTP，但安全 Cookie 已启用；请检查 HTTPS 反代或局域网 HTTP 配置");a.event("auth_config_warning","",0,0,"http_secure_cookie_mismatch")}
  if e:=a.loadPassword();e!=nil{log.Fatal("Unable to load stored password; repair credentials file from the host")}
  if e:=a.initSessionState();e!=nil{log.Fatal("Unable to initialize persistent sessions; check /data permissions and session-state.json")}
+ if err:=a.recoverRestore();err!=nil{log.Fatal("Unfinished configuration restore could not be rolled back. Preserve the data directory and check permissions.")}
  b,e:=os.ReadFile(a.file)
  if errors.Is(e,os.ErrNotExist){if e=a.save([]Service{{ID: "ikuai", Name: "iKuai", URL: "http://192.168.2.1", Mode: "direct"},{ID: "openwrt", Name: "OpenWrt", URL: "http://192.168.2.2", Mode: "direct"},{ID: "nas", Name: "群晖 NAS", URL: "http://192.168.2.5:5000", Mode: "direct"}});e!=nil{log.Fatal(e)}}else if e!=nil{log.Fatal(e)}else{if e=json.Unmarshal(b,&a.services);e!=nil{log.Fatal(e)};if e=validate(a.services);e!=nil{log.Fatal(e)}}
  a.loadDeviceTrust()

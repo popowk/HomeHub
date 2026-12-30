@@ -34,24 +34,19 @@ func (a *App) loadRuntime()error{
  if e!=nil{return e}
  c:=RuntimeConfig{LogDays:defaultRuntime().LogDays}
  if e=json.Unmarshal(b,&c);e!=nil||!c.valid(){return errors.New("invalid runtime settings")}
+ a.configMu.Lock();defer a.configMu.Unlock()
  a.runtimeMu.Lock();a.runtimeConfig=c;a.runtimeReady=true;a.runtimeMu.Unlock();return nil
 }
 func (a *App) saveRuntime(c RuntimeConfig)error{
  if !c.valid(){return errors.New("invalid monitor interval or log retention")}
- a.runtimeMu.Lock();defer a.runtimeMu.Unlock()
- return a.saveRuntimeLocked(c)
-}
-func (a *App) saveRuntimeLocked(c RuntimeConfig)error{
- next,err:=json.Marshal(c);if err!=nil{return err}
- if err=a.beforeChange("runtime",next);err!=nil{return err}
- f,e:=os.CreateTemp(filepath.Dir(a.file),".runtime-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(c);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e}
- if e=f.Close();e!=nil{return e}
- if e=os.Rename(f.Name(),a.runtimePath());e!=nil{return e}
- changed:=!a.runtimeReady||a.runtimeConfig.MonitorEnabled!=c.MonitorEnabled||a.runtimeConfig.MonitorSeconds!=c.MonitorSeconds
- a.runtimeConfig=c;a.runtimeReady=true;if changed{a.wakeMonitor()};return nil
+ a.configMu.Lock();defer a.configMu.Unlock()
+ if c==a.getRuntimeConfig(){return nil}
+ if err:=a.backupCurrent("change",time.Now());err!=nil{return err}
+ data,err:=json.Marshal(c);if err!=nil{return err}
+ if err=writePrivate(a.runtimePath(),data);err!=nil{return err}
+ a.runtimeMu.Lock();a.runtimeConfig=c;a.runtimeReady=true;a.runtimeMu.Unlock()
+ a.wakeMonitor()
+ return nil
 }
 func (a *App) runtimeSettings(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json")

@@ -39,8 +39,8 @@ func (a *App) bookmarkNote(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	a.bookMu.Lock()
-	defer a.bookMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	index, err := a.privateLinks(r)
 	if err != nil {
 		w.WriteHeader(500)

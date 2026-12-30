@@ -3,12 +3,15 @@
 #diag #moreVersions[hidden]{display:none}
 .versionScope{font-weight:500}
 .versionRow time,.versionRow .badge{font-size:12px}
-#diag .versionReview select{display:block;width:auto;max-width:100%;margin:0 0 8px}
 #settingsMenu :is(#snapshotNow,#confirmRestore){background:#365fd3;color:white;border-color:#365fd3}
 #backupPage button:disabled{opacity:.55;cursor:wait}
 .versionTools{margin-bottom:8px}
 #versionCount,#backupMessage,.versionRow time{font-size:12px;color:var(--muted)}
-#versionFilter{margin-left:auto;font-size:13px;padding:6px 8px;width:auto}
+.versionTools #backupOptions{margin-left:auto}
+.backupScope,#legacyBackups summary{font-size:12px;line-height:1.6;color:var(--muted)}
+#legacyBackups{margin-top:10px}
+#legacyBackups summary{cursor:pointer;padding:5px 0}
+#legacyBackups .backupScope{margin-bottom:8px}
 #backupMessage:not(:empty){padding:0 0 13px}
 #backupMessage[data-tone=success]{color:var(--good)}
 #backupMessage[data-tone=error]{color:var(--bad)}
@@ -33,7 +36,7 @@
 
 #policyMessage:not(:empty){font-size:13px;color:var(--bad);margin-top:6px}
 #diag #backupOptions[aria-expanded=true]{color:var(--accent);border-color:currentColor}
-#diag :is(.log-filters select,#versionFilter){appearance:none;padding-right:25px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+#diag .log-filters select{appearance:none;padding-right:25px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
 
 .versionRow time{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .versionRow time span{color:var(--muted);font-size:12px}
@@ -45,7 +48,7 @@
 @media(max-width:680px){
  #versionCount{display:none}
  .versionTools{gap:4px}
- #diag :is(#versionFilter,#snapshotNow,.versionRow button){font-size:12px;padding-inline:6px}
+ #diag :is(#snapshotNow,.versionRow button){font-size:12px;padding-inline:6px}
  .versionRow{grid-template-columns:minmax(0,1fr) auto auto;gap:3px 6px}
  .versionRow time{grid-area:2/1/3/3}
  .versionActions{grid-area:1/3/3/4;gap:0}
@@ -54,7 +57,6 @@
  #backupForm .reviewActions span{flex-basis:100%}
  #diag #backupOptions{font-size:12px;padding-inline:6px}
  .versionTools>strong{flex:1 0 100%}
- #versionFilter{margin-left:0;margin-right:auto}
  .versionReview{padding:10px}
  #diag .log-filters input{flex-basis:100%}
 }

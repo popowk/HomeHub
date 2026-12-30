@@ -1,5 +1,5 @@
 package main
-import("crypto/sha256";"encoding/json";"net/http";"net/http/httptest";"path/filepath";"strings";"testing")
+import("crypto/sha256";"encoding/json";"net/http";"net/http/httptest";"os";"path/filepath";"strings";"testing")
 func TestShortPassword(t *testing.T){
  a:=&App{password:sha256.Sum256([]byte("1")),key:[]byte("test-key"),origin:"http://hub"}
  r:=httptest.NewRequest("POST","http://hub/login",strings.NewReader("password=1"));r.Header.Set("Origin","http://hub");r.Header.Set("Content-Type","application/x-www-form-urlencoded")
@@ -8,7 +8,8 @@ func TestShortPassword(t *testing.T){
 }
 func TestBackupAPI(t *testing.T){
  a:=&App{file:filepath.Join(t.TempDir(),"services.json")}
- for _,n:=range []string{"old","new"}{if e:=a.save([]Service{{ID: "nas", Name: n, URL: "http://192.168.2.5", Mode: "direct"}});e!=nil{t.Fatal(e)}}
+ if err:=os.MkdirAll(a.backupDir(),0700);err!=nil{t.Fatal(err)}
+ if err:=writePrivate(filepath.Join(a.backupDir(),"20261219T100000.000000000-services.json"),[]byte(`[{"id":"nas","name":"old","url":"http://192.168.2.5","mode":"direct"}]`));err!=nil{t.Fatal(err)}
  w:=httptest.NewRecorder();a.listBackups(w,httptest.NewRequest("GET","http://hub/api/config/backups",nil))
  var out []backupInfo;if e:=json.Unmarshal(w.Body.Bytes(),&out);e!=nil||len(out)!=1{t.Fatal(w.Body.String(),e)}
  w=httptest.NewRecorder();a.readBackup(w,httptest.NewRequest("GET","http://hub/api/config/backup?id="+out[0].ID,nil))

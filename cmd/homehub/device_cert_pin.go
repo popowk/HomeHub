@@ -195,6 +195,8 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "登录已失效", 401)
 		return
 	}
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	next := append([]Service(nil), a.services...)

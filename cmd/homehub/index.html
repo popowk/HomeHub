@@ -371,33 +371,33 @@ restoreSky();
 <!--admin-fragment-->
  <section class="admin-block" id="backupPage">
   <div class="versionTools">
-   <strong>备份与恢复</strong><span id="versionCount"></span>
-   <select id="versionFilter" aria-label="备份来源">
-    <option value="">全部来源</option><option value="daily">自动备份</option><option value="manual">手动备份</option><option value="change">修改前</option>
-   </select>
-   <button id="backupOptions" type="button" aria-expanded="false" aria-controls="backupForm">备份设置</button>
+   <strong>全局备份</strong><span id="versionCount"></span>
+   <button id="backupOptions" type="button" aria-expanded="false" aria-controls="backupForm" disabled>备份设置</button>
    <button id="snapshotNow" type="button" disabled>立即备份</button>
   </div>
+  <div class="backupScope">一份备份包含网站与分类、站点与布局、设备清单和运行设置。登录凭据和密钥不随备份恢复。</div>
   <div id="backupSummary" hidden>
    <span>最近备份 <b id="lastBackup"></b></span>
    <span>下次自动备份 <b id="nextBackup"></b></span>
    <span>备份占用 <b id="backupBytes"></b></span>
   </div>
   <form id="backupForm" hidden>
-   <fieldset id="backupFields" disabled>
+   <fieldset id="backupFields">
     <label>自动备份<select name="frequency" id="backupFrequency"><option value="daily">每天</option><option value="weekly">每周一</option><option value="off">关闭</option></select></label>
     <label>执行时间（北京时间）<input type="time" name="clock" id="backupTime" required step="60"></label>
-    <label>自动保留（份）<input type="number" name="automatic" min="1" max="60" required></label>
-    <label>手动保留（份）<input type="number" name="manual" min="1" max="60" required></label>
-    <label>配置修改前（份）<input type="number" name="changes" min="1" max="60" required></label>
-    <label>设备修改前（份）<input type="number" name="devices" min="1" max="60" required></label>
+    <label>保留份数<input type="number" name="keep" min="1" max="60" required></label>
    </fieldset>
-   <div class="reviewActions"><span>每类保留 1–60 份，下次同类备份时清理超额版本。</span><button type="button" id="cancelBackupOptions">取消</button><button data-primary id="saveBackupOptions" type="submit" disabled>保存</button></div>
+   <div class="reviewActions"><span>统一保留最近 1–60 份。下次备份时清理超额版本，旧版文件不受影响。</span><button type="button" id="cancelBackupOptions">取消</button><button data-primary id="saveBackupOptions" type="submit">保存</button></div>
    <div id="policyMessage" role="status"></div>
   </form>
   <div id="backupMessage" role="status"></div>
   <div id="backupRows"></div>
   <button id="moreVersions" type="button" hidden>展开全部</button>
+  <details id="legacyBackups" hidden>
+   <summary>旧版备份 <span id="legacyCount"></span></summary>
+   <div class="backupScope">旧版仅恢复每份列出的内容，其他配置保持不变。</div>
+   <div id="legacyRows"></div>
+  </details>
  </section>
 <!--/admin-fragment-->
  <section class="admin-block">

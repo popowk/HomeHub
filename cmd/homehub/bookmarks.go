@@ -375,8 +375,8 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from, to := *move.From, *move.To
-	a.bookMu.Lock()
-	defer a.bookMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	c, rev, err := a.bookmarks()
 	if err != nil {
 		w.WriteHeader(500)
@@ -416,8 +416,8 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"revision": contentRevision(raw)})
 }
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
-	a.bookMu.Lock()
-	defer a.bookMu.Unlock()
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	items, rev, e := a.bookmarks()
 	if e != nil {
 		http.Error(w, "无法读取书签", 500)
