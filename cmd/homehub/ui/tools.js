@@ -243,6 +243,7 @@ const toolsPanel=(()=>{
     const value=await get();
     if(ticket!==serial)return;
     ip.textContent=value.ip;
+    if(value.stale&&value.updated)item.firstChild.textContent=title+' · 缓存 '+new Date(value.updated).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
     area.textContent=[...new Set([value.country,value.region,value.city,value.org].filter(Boolean))].join(' · ')
    }catch{ip.textContent='暂不可用';area.textContent='可稍后重试'}
   }));

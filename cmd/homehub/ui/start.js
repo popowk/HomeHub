@@ -1,9 +1,29 @@
+function apiArea(path){
+ const key=path.split(/[/?]/)[2];
+ switch(key){
+  case 'bookmarks':case 'direct-links':case 'quick-sites':return 'bookmarks';
+  case 'probe':case 'device-metrics':case 'device-login':return 'device';
+  case 'site-settings':case 'layout':case 'lan-http':return 'settings';
+  default:return ['config','status','weather','network','trends','subscriptions','history','runtime','diagnostics','security','notify','update','resources'].includes(key)?key:'other'
+ }
+}
 async function fetchJSON(path,options,onHeaders){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
+ const report=(reason,status=0)=>window.recordBrowser?.('api_error','',reason,status,apiArea(path));
  try{
-  const r=await fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+  // One retry within the original deadline for transient read failures only.
+  const read=()=>fetch(path,{...options,signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+  const retry=(!options?.method||options.method==='GET')&&!options?.body&&/^\/api\/(config|status|bookmarks|direct-links|weather|network|history|runtime|diagnostics|resources)(?:\?|$)/.test(path);
+  let r;
+  try{r=await read()}catch(e){
+   if(!retry||!(e instanceof TypeError)||controller.signal.aborted||navigator.onLine===false)throw e
+  }
+  if(!r||(retry&&[502,503,504].includes(r.status)&&!r.headers.has('Retry-After'))){
+   await new Promise(resolve=>setTimeout(resolve,350));
+   r=await read()
+  }
   if(!r.ok){
-   window.recordBrowser?.('api_error','','http',r.status);
+   report('http',r.status);
    const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};
    const e=Error(messages[r.status]||'HTTP '+r.status);e.status=r.status;
    if(path==='/api/security/password')e.passwordReason=r.headers.get('X-HomeHub-Password-Reason');
@@ -16,7 +36,12 @@ async function fetchJSON(path,options,onHeaders){
    throw e
   }
   onHeaders?.(r.headers);return await r.json()
- }catch(e){if(e.name==='AbortError'){window.recordBrowser?.('api_error','','timeout');throw Error('连接超时，请重试')}if(e instanceof TypeError){window.recordBrowser?.('api_error','','network');throw Error('网络连接失败，请重试')}if(e instanceof SyntaxError)window.recordBrowser?.('api_error','','invalid_response');throw e}
+ }catch(e){
+  if(e.name==='AbortError'){report('timeout');throw Error('连接超时，请重试')}
+  if(e instanceof TypeError){report('network');throw Error('网络连接失败，请重试')}
+  if(e instanceof SyntaxError)report('invalid_response');
+  throw e
+ }
  finally{clearTimeout(timeout)}
 }
 

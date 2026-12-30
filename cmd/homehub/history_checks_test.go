@@ -446,3 +446,110 @@ func TestInterruptedRestore(t *testing.T) {
 		t.Fatal("lost user edit")
 	}
 }
+
+func TestManualLegacyCleanup(t *testing.T) {
+	a, cookie := navFixture(t)
+	const api = "/api/history"
+	const filename = "20261219T110000.000000000-manual.json"
+	const single = "20261219T090000.000000000-services.json"
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writePrivate(path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	batch := filepath.Join(a.historyDir("site"), filename)
+	part := filepath.Join(a.historyDir("bookmarks"), filename)
+	root := filepath.Join(a.backupDir(), single)
+	other := filepath.Join(a.historyDir("site"), "notes.json")
+	write(batch, "{}")
+	write(part, "[]")
+	write(root, "[]")
+	write(other, "keep me")
+	type listing struct {
+		Items, Legacy  []snapshotInfo
+		LegacyRevision string
+	}
+	list := func() listing {
+		t.Helper()
+		var data listing
+		w := navRequest(a, cookie, api, "", "")
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil {
+			t.Fatal(w.Code)
+		}
+		return data
+	}
+	remove := func(id, token string, code int) {
+		t.Helper()
+		w := navRequest(a, cookie, api, fmt.Sprintf(`{"action":"cleanup","id":%q}`, id), token)
+		if w.Code != code {
+			t.Fatal("cleanup", id, w.Code, w.Body.String())
+		}
+	}
+	v := list()
+	if len(v.Legacy) != 2 || v.LegacyRevision == "" || v.Legacy[0].Token == "" {
+		t.Fatal(v)
+	}
+	remove("old-all", v.LegacyRevision, 412)
+	if err := a.backupCurrent("manual", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	global := list().Items[0]
+	if navRequest(a, nil, api, `{"action":"cleanup","id":"old-all"}`, v.LegacyRevision).Code != 401 {
+		t.Fatal("anonymous cleanup")
+	}
+	remove("", "", 400)
+	remove(global.ID, global.Token, 400)
+	remove("old-../services.json", v.LegacyRevision, 404)
+	remove("old-all", "", 409)
+	remove("old-all", v.Legacy[0].Token, 409)
+	write(batch, "external edit")
+	remove("old-all", v.LegacyRevision, 409)
+	remove("old-"+filename, v.Legacy[0].Token, 409)
+	if b, err := os.ReadFile(part); err != nil || string(b) != "[]" {
+		t.Fatal("stale preview removed file")
+	}
+	v = list()
+	remove(v.Legacy[0].ID, v.Legacy[0].Token, 200)
+	if left := list(); len(left.Legacy) != 1 || left.Legacy[0].ID != "old-"+single {
+		t.Fatal("failed single group removal")
+	}
+	remove("old-all", v.LegacyRevision, 409)
+	remove("old-all", list().LegacyRevision, 200)
+	for _, target := range []string{batch, part, root} {
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			t.Fatal("file not cleaned", target)
+		}
+	}
+	if left := list(); len(left.Legacy) != 0 || len(left.Items) != 1 || left.Items[0].Token != global.Token {
+		t.Fatal("global changed")
+	}
+	if b, err := os.ReadFile(other); err != nil || string(b) != "keep me" {
+		t.Fatal("unrelated file touched")
+	}
+	write(root, "[]")
+	write(filepath.Join(a.historyDir("global"), global.ID), "{")
+	remove("old-all", list().LegacyRevision, 412)
+	if b, err := os.ReadFile(root); err != nil || string(b) != "[]" {
+		t.Fatal("cleaned without a valid global backup")
+	}
+	if err := os.Symlink(a.file, batch); err != nil {
+		t.Skip(err)
+	}
+	if len(list().Legacy) != 1 {
+		t.Fatal("included symlink")
+	}
+	if err := a.backupCurrent("manual", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	remove("old-all", list().LegacyRevision, 200)
+	if info, err := os.Lstat(batch); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("symlink touched")
+	}
+	if b, err := os.ReadFile(a.file); err != nil || !strings.Contains(string(b), "PrivateBox") {
+		t.Fatal("services changed")
+	}
+}

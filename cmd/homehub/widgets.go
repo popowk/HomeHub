@@ -178,6 +178,7 @@ func (a *App) weather(w http.ResponseWriter, r *http.Request) {
 	}
 	data, updated, stale := a.forecast.read(s, time.Now(), getForecast)
 	if data == nil {
+		w.Header().Set("Retry-After", "120")
 		w.WriteHeader(503)
 		return
 	}

@@ -13,6 +13,7 @@ type BrowserEvent struct {
  Service string `json:"service"`
  Detail string `json:"detail"`
  Status int `json:"status"`
+ Area string `json:"area,omitempty"`
 }
 var browserDetails=map[string]map[string]bool{
  "select":{"direct":true,"proxy":true},
@@ -29,6 +30,15 @@ var browserDetails=map[string]map[string]bool{
  "connectivity":{"online":true,"offline":true},
  "capture":{"enabled":true},
 }
+// Classify API failures without accepting a path, query or identifier.
+func validBrowserArea(e BrowserEvent) bool {
+ if e.Area==""{return true}
+ if e.Kind!="api_error"{return false}
+ switch e.Area{
+ case "config","status","bookmarks","trends","network","weather","subscriptions","history","runtime","diagnostics","security","notify","update","resources","device","settings","other":return true
+ }
+ return false
+}
 func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
  if !a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
@@ -40,7 +50,7 @@ func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
  var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Invalid events",400);return}
  a.mu.RLock();ids:=map[string]bool{"":true};for _,s:=range a.services{ids[s.ID]=true};a.mu.RUnlock()
  for _,e:=range es{
-  if !browserDetails[e.Kind][e.Detail]||!ids[e.Service]||e.Status<0||e.Status>599||(e.Status!=0&&e.Kind!="api_error"){http.Error(w,"Invalid event",400);return}
+  if !validBrowserArea(e)||!browserDetails[e.Kind][e.Detail]||!ids[e.Service]||e.Status<0||e.Status>599||(e.Status!=0&&e.Kind!="api_error"){http.Error(w,"Invalid event",400);return}
  }
  // Global cap prevents an authenticated page from flooding disk.
  a.browserMu.Lock()
@@ -48,7 +58,10 @@ func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
  if now.Sub(a.browserWindow)>=time.Minute{a.browserWindow=now;a.browserCount=0}
  if a.browserCount+len(es)>180{a.browserMu.Unlock();http.Error(w,"Too many events",429);return}
  a.browserCount+=len(es);a.browserMu.Unlock()
- for _,e:=range es{a.event("browser_"+e.Kind,e.Service,e.Status,0,e.Detail)}
+ for _,e:=range es{
+  if e.Area!=""{e.Detail+=";area="+e.Area}
+  a.event("browser_"+e.Kind,e.Service,e.Status,0,e.Detail)
+ }
  w.Header().Set("Content-Type","application/json");w.Write([]byte("{}"))
 }
 
@@ -82,10 +95,10 @@ func(a *App) authRequestDiagnostic(r *http.Request,reason string){
   }
   detail+=";origin_difference="+difference
  }
- // Keep the existing bounded reason log, and add context in the same event stream.
- a.authDiagnostic("origin_rejected",reason,403)
+ // One bounded contextual event per rejection. Avoid duplicating each denial.
  key:="request:"+reason+":"+scope+":"+method+":"+site+":"+dest
  a.authDiagMu.Lock()
+ if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
  if len(a.authDiag)>1024{for k,t:=range a.authDiag{if strings.HasPrefix(k,"request:")&&time.Since(t)>time.Minute{delete(a.authDiag,k)}}}
  if len(a.authDiag)>1024||time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
  a.authDiag[key]=time.Now();a.authDiagMu.Unlock()

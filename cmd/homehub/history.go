@@ -118,9 +118,7 @@ func (a *App) snapshots(kind string) ([]snapshotInfo, error) {
 				continue
 			}
 			row := snapshotInfo{ID: id, Created: stamp.Format(time.RFC3339Nano), Reason: match[2], Size: info.Size()}
-			if kind == "global" {
-				row.Token = fmt.Sprintf("%s-%d-%d", id, info.Size(), info.ModTime().UnixNano())
-			}
+			row.Token = fmt.Sprintf("%s-%d-%d", id, info.Size(), info.ModTime().UnixNano())
 			rows = append(rows, row)
 		}
 		return nil
@@ -159,10 +157,84 @@ func (a *App) legacySnapshots() ([]snapshotInfo, error) {
 			}
 			rows[i].Size += item.Size
 			rows[i].Legacy = append(rows[i].Legacy, kind)
+			rows[i].Token = contentRevision([]byte(rows[i].Token + kind + ":" + item.Token))
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID > rows[j].ID })
 	return rows, nil
+}
+
+func legacyRevision(rows []snapshotInfo) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	var tokens strings.Builder
+	for _, row := range rows {
+		tokens.WriteString(row.Token)
+	}
+	return contentRevision([]byte(tokens.String()))
+}
+
+// Explicit user action only. Bind confirmation to the exact legacy file set
+// displayed. Never pass a client path to the filesystem or remove directories.
+func (a *App) cleanLegacy(w http.ResponseWriter, id, revision string) {
+	rows, err := a.legacySnapshots()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	if id != "old-all" {
+		i := slices.IndexFunc(rows, func(row snapshotInfo) bool { return row.ID == id })
+		if i < 0 {
+			w.WriteHeader(404)
+			return
+		}
+		rows = rows[i : i+1]
+		if revision == "" || revision != rows[0].Token {
+			w.WriteHeader(409)
+			return
+		}
+	} else if revision == "" || revision != legacyRevision(rows) {
+		w.WriteHeader(409)
+		return
+	}
+	// A new-format fallback must already exist. Cleanup never creates or
+	// prunes any global backups, including when retention is set to one.
+	current, err := a.captureConfig()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	global, err := a.snapshots("global")
+	if err != nil || !slices.ContainsFunc(global, func(item snapshotInfo) bool {
+		_, err := a.restoreTarget(item, current)
+		return err == nil
+	}) {
+		w.WriteHeader(412)
+		return
+	}
+	var paths []string
+	for _, row := range rows {
+		for _, kind := range row.Legacy {
+			path, err := a.snapshotPath(kind, strings.TrimPrefix(row.ID, "old-"))
+			if err != nil {
+				w.WriteHeader(409)
+				return
+			}
+			paths = append(paths, path)
+		}
+	}
+	removed := 0
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil {
+			a.event("legacy_cleanup_failed", "", 500, 0, fmt.Sprintf("removed=%d", removed))
+			w.WriteHeader(500)
+			return
+		}
+		removed++
+	}
+	a.event("legacy_cleanup", "", 200, 0, fmt.Sprintf("removed=%d", removed))
+	json.NewEncoder(w).Encode(map[string]int{"removed": removed})
 }
 
 func (a *App) backupCurrent(reason string, now time.Time) error {
@@ -451,7 +523,7 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(500)
 			return
 		}
-		out.Encode(map[string]any{"items": rows, "legacy": legacy, "policy": a.backupSummary(p)})
+		out.Encode(map[string]any{"items": rows, "legacy": legacy, "legacyRevision": legacyRevision(legacy), "policy": a.backupSummary(p)})
 		return
 	}
 	if in.Action == "backup" && in.ID == "" {
@@ -461,6 +533,10 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		a.event("config_backup", "", 200, 0, "all")
 		w.Write([]byte("{}"))
+		return
+	}
+	if in.Action == "cleanup" && strings.HasPrefix(in.ID, "old-") {
+		a.cleanLegacy(w, in.ID, r.Header.Get("If-Match"))
 		return
 	}
 	if in.ID == "" || in.Action != "delete" && in.Action != "preview" && in.Action != "restore" {

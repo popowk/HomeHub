@@ -31,10 +31,20 @@
 #logsState{margin:8px 0}
 .log-detail{min-width:150px}
 #logsData{margin:0}
+.log-table tr[data-level=notice] td:nth-child(4){color:var(--muted)}
 @media(max-width:700px){
-.log-table-wrap{max-height:45vh}
-.log-filters select{max-width:100%}
-.log-table{min-width:660px}}
+ .log-filters select{max-width:100%}
+ .log-table,.log-table tbody{display:block}
+ .log-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .log-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+ .log-table tr:last-child{border:0}
+ .log-table td{border:0;padding:0;min-width:0}
+ .log-table td:first-child{color:var(--muted);grid-area:2/1;white-space:normal}
+ .log-table td:nth-child(2){grid-area:2/2;text-align:right;max-width:36vw;color:var(--muted)}
+ .log-table td:nth-child(3){grid-area:1/1;font-weight:600}
+ .log-table td:nth-child(4){grid-area:1/2;text-align:right}
+ .log-table .log-detail,.log-table td[colspan]{grid-column:1/-1}
+}
 #updateResult:empty,#notifySummary:empty{display:none}
 #applyUpdate{background:var(--soft);color:var(--accent)}
 .settings-section{border-top:1px solid var(--line);margin:12px 0 0;padding:4px 0}
@@ -51,9 +61,7 @@
 #siteForm{display:grid;gap:16px;max-width:740px}
 #siteForm label{display:grid;gap:7px;min-width:0;color:var(--muted);font-size:13px}
 #siteForm input,#siteForm textarea{font:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);width:100%;padding:10px;resize:vertical}
-#siteForm summary{cursor:pointer;color:var(--muted);font-size:13px}
-#siteForm details label{margin-top:12px}
-.site-titles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.site-titles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
 #logoFile{display:none}
 .logo-line p,#siteMessage{font-size:12px;color:var(--muted);margin:6px 0 0}
 .logo-box{background:var(--soft);border-radius:14px;color:var(--accent);width:66px;height:66px;flex:none;display:grid;place-items:center;font-weight:600}
@@ -129,7 +137,11 @@
 #adminPanels>dialog>h2{display:none}
 #adminPanels>dialog>p{overflow-wrap:anywhere;line-height:1.65;color:var(--muted)}
 #adminPanels>:is(#editor,#diag,#securityPage){border:0;background:transparent;padding:0}
-.device-tools{display:flex;align-items:center;gap:8px}
+.device-tools,.device-search{display:flex;align-items:center;gap:8px}
+.device-tools{flex-wrap:wrap}
+.device-search{flex:1 1 210px;min-width:0}
+#editor #toggleDevices{flex:none;background:transparent;border-color:transparent;color:var(--accent);font-size:13px;padding-inline:4px}
+#editor #toggleDevices:disabled{opacity:.5;cursor:default}
 .device-tools input{flex:1;width:0;min-width:0}
 .device-tools #save{padding-inline:18px}
 #batchPanel{width:min(495px,94vw)}
@@ -138,7 +150,7 @@
 #batchPanel .form-grid{margin:0}
 #batchServiceStatus{color:var(--muted);font-size:13px;min-height:20px}
 #batchServiceStatus[data-error=true]{color:var(--bad)}
-@media(max-width:570px){.device-tools{flex-wrap:wrap}.device-tools #filterDevices{flex:1 0 100%}.device-tools #cancel{margin-left:auto}}
+@media(max-width:850px){.device-search{flex:1 0 100%}.device-tools #cancel{margin-left:auto}}
 #deviceTools{position:sticky;top:-20px;padding:12px 0;z-index:2;background:var(--bg);margin-top:-12px}
 #message:empty{display:none}
 #message{margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
@@ -176,10 +188,14 @@
 .service-fields .danger,#cancel{border-color:transparent;background:transparent}
 .service-fields .danger:hover{border-color:var(--line)}
 .account{border-block:1px solid var(--line);margin-top:14px;padding:10px 0;font-size:13px}
-.account summary,#deviceBackup summary{cursor:pointer}
+#settingsMenu :is(.account,#deviceBackup,.settings-section)>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;min-height:32px}
+#settingsMenu :is(.account,#deviceBackup,.settings-section)>summary::-webkit-details-marker{display:none}
+#settingsMenu :is(.account,#deviceBackup,.settings-section)>summary::after{content:"";width:7px;height:7px;flex:none;margin:0 4px 3px auto;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#settingsMenu :is(.account,#deviceBackup,.settings-section)[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
+#settingsMenu :is(.account,#deviceBackup,.settings-section)>summary:hover{color:var(--accent)}
 .account .auto-fill{display:flex;align-items:center;gap:6px;margin-top:12px;cursor:pointer}
 .account .auto-fill input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent)}
-.account small{margin-left:10px;font-weight:400}
+.account small,#notifySummary{font-size:12px;color:var(--muted);font-weight:400}
 .account[data-state=saved] small{color:var(--good)}
 .account[data-state=changed] small{color:var(--accent)}
 .account p,#deviceBackup{font-size:12px;color:var(--muted);margin:10px 0 0}
@@ -209,6 +225,12 @@
 #notifyForm>label{display:flex;align-items:center;gap:6px;font-size:13px}
 #notifyDetails #testNotify{margin:8px 0}
 #notifyDetails p{font-size:13px;color:var(--muted)}
+#settingsMenu .settings-section#notifyDetails>summary{display:grid;grid-template-columns:auto 1fr auto}
+@media(max-width:600px){
+ #settingsMenu .settings-section#notifyDetails>summary{grid-template-columns:1fr auto}
+ #notifyDetails>summary::after{grid-area:1/2}
+ #notifySummary{grid-column:1/-1}
+}
 #settingsMenu .settings-section{border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:6px 16px}
 #adminPanels:has(#dnsView[open]),#adminPanels>#dnsView[open]{height:100%;padding:0}
 #dnsView[open]{display:flex;flex-direction:column;overflow:hidden}
@@ -249,8 +271,6 @@
 #diag .log-toggle{padding:0;border:none}
 .retention{gap:5px}
 #diag #logDays{width:68px;padding:6px}
-#diag .help{margin:6px 0 0}
-#diag .help summary{color:var(--ink);font-size:13px}
 #diag .log-table-wrap{max-height:min(42dvh,450px)}
 #diag #logsState,#diag #updateStage{font-size:12px}
 @media(max-width:640px){
@@ -296,15 +316,17 @@
 #cityChoices{font:inherit;color:var(--ink);border-radius:7px;border:1px solid var(--line);background:var(--panel);padding:9px}
 #lookOptions{display:grid;gap:12px}
 #backgroundSettings{border:1px solid var(--line);border-radius:10px;padding:12px}
-#siteForm #backgroundSettings summary{font-weight:550;color:var(--ink)}
+#backgroundSettings strong{font-size:14px;font-weight:550}
+#backgroundSettings .widget-credit{margin:6px 0 12px}
+#backgroundSettings .site-titles{margin-top:12px}
 .wall-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .wall-pair>div{min-width:0;position:relative}
 .wall-pair button:first-child{display:grid;place-items:center;width:100%;min-height:98px;position:relative;isolation:isolate;background:var(--bg);overflow:hidden}
 .wall-pair img{width:100%;height:100%;position:absolute;inset:0;z-index:-1;object-fit:cover}
 .wall-pair span,.wall-pair button:last-child{background:var(--panel);border-radius:6px;padding:4px 8px;font-size:12px}
 .wall-pair button:last-child{position:absolute;top:5px;right:5px;min-height:24px}
-#siteForm #backgroundSettings label{display:grid;grid-template-columns:64px 1fr 48px;align-items:center}
-#siteForm #backgroundSettings input[type=range]{accent-color:var(--accent);padding:0;border:0}
+#siteForm #backgroundSettings label{display:grid;grid-template-columns:auto minmax(0,1fr) 48px;align-items:center}
+#siteForm #backgroundSettings input[type=range]{min-width:0;accent-color:var(--accent);padding:0;border:0}
 #backgroundSettings output{text-align:right}
 .service-fields .lan-choice{margin:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px}
 .lan-choice small{color:var(--muted);font-size:12px}

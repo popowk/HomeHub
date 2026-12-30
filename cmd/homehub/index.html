@@ -91,7 +91,7 @@ restoreSky();
  </div>
  <div class="hub-content hub-body">
   <p id="proxyPolicy" hidden>共享路径代理已关闭。</p>
-  <details id="adaptiveNotice" class="resource-strip" hidden><summary id="adaptiveSummary">网页代理状态</summary><p id="adaptiveAdvice"></p></details>
+  <div id="adaptiveNotice" class="resource-strip" hidden><strong id="adaptiveSummary">网页代理状态</strong><div id="adaptiveAdvice"></div></div>
   <div class="cards" id="apiCards" hidden></div><div class="cards" id="directLinks"></div><div class="cards" id="cards"></div>
  </div>
 </section><!--native-panel--></main>
@@ -215,15 +215,15 @@ restoreSky();
    <label><input type="checkbox" id="minimalNav" role="switch">导航</label>
    <label><input type="checkbox" id="minimalHub" role="switch">书签</label>
   </div>
-  <details id="backgroundSettings"><summary>动态壁纸</summary>
-   <p class="widget-credit">导航和书签共用，访客可见。按当地时间 07:00 和 19:00 切换，单张全天使用。</p>
+  <section id="backgroundSettings"><strong>动态壁纸</strong>
+   <p class="widget-credit">07:00 切换日间，19:00 切换夜间。单张全天显示，访客可见。</p>
    <div class="wall-pair">
-    <div><button type="button" id="daySelect"><img id="dayPreview" alt="" hidden><span>日间壁纸</span></button><input type="file" id="dayFile" hidden accept="image/jpeg,image/png,image/webp"><button id="dayClear" type="button">移除</button></div>
-    <div><button type="button" id="nightSelect"><img id="nightPreview" alt="" hidden><span>夜间壁纸</span></button><input type="file" id="nightFile" hidden accept="image/jpeg,image/png,image/webp"><button id="nightClear" type="button">移除</button></div>
+    <div><button type="button" id="daySelect"><img id="dayPreview" alt="" loading="lazy" decoding="async" hidden><span>日间壁纸</span></button><input type="file" id="dayFile" hidden accept="image/jpeg,image/png,image/webp"><button id="dayClear" type="button">移除</button></div>
+    <div><button type="button" id="nightSelect"><img id="nightPreview" alt="" loading="lazy" decoding="async" hidden><span>夜间壁纸</span></button><input type="file" id="nightFile" hidden accept="image/jpeg,image/png,image/webp"><button id="nightClear" type="button">移除</button></div>
    </div>
-   <label>模糊<input id="wallBlur" type="range" min="0" max="32"><output id="blurOut"></output></label>
-   <label>不透明度<input id="wallOpacity" type="range" min="0" max="100"><output id="opacityOut"></output></label>
-  </details>
+   <div class="site-titles"><label>模糊<input id="wallBlur" type="range" min="0" max="32"><output id="blurOut"></output></label>
+   <label>不透明度<input id="wallOpacity" type="range" min="0" max="100"><output id="opacityOut"></output></label></div>
+  </section>
  </section>
  <div class="logo-line">
   <div class="logo-box"><img id="logoPreview" alt="" hidden><span id="logoEmpty">Logo</span></div>
@@ -234,10 +234,10 @@ restoreSky();
  <div class="site-titles"><label>导航标题<input name="title" required maxlength="60"></label><label>书签标题<input name="hubTitle" required maxlength="60"></label></div>
  <label>副标题<input name="subtitle" maxlength="96"></label>
  <label>页脚文字<input name="footer" maxlength="256"></label>
- <details><summary>搜索引擎信息</summary>
+ <div class="site-titles">
   <label>网站关键词<input name="keywords" maxlength="256" placeholder="用英文逗号分隔"></label>
-  <label>网站描述<textarea name="description" maxlength="512" rows="3"></textarea></label>
- </details>
+  <label>网站描述<textarea name="description" maxlength="512" rows="1"></textarea></label>
+ </div>
  <div class="site-save"><button data-primary id="siteSave" type="submit">保存设置</button><span id="siteMessage" role="status"></span></div>
 </form></dialog>
 <dialog id="cardEditor" aria-labelledby="cardHeading">
@@ -299,7 +299,8 @@ restoreSky();
 </dialog>
 <dialog id="editor">
 <div id="deviceTools"><div class="device-tools">
-<input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
+<div class="device-search"><input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
+<button id="toggleDevices" type="button" aria-controls="serviceRows">展开全部</button></div>
 <button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button data-primary id="save">保存</button>
 </div><p id="message" role="status"></p></div>
 <div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
@@ -314,7 +315,7 @@ restoreSky();
 <p id="batchServiceStatus" role="status"></p>
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
-<dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button data-primary id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
+<dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><p class="help">最多 8 个私网 Node Exporter /metrics 地址，留空停用。请限制指标端口仅供 HomeHub 访问。</p><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button data-primary id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <!--/admin-fragment-->
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
@@ -341,8 +342,7 @@ restoreSky();
  <div class="settings-actions"><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button><button id="menuMetrics" type="button">设备资源指标</button></div>
 <!--admin-fragment-->
  <details id="notifyDetails" class="settings-section">
-  <summary>异常通知 · 飞书</summary>
-  <p id="notifySummary" role="status"></p>
+  <summary>飞书异常通知 <span id="notifySummary" role="status"></span></summary>
   <form id="notifyForm" autocomplete="off" hidden>
    <label><input id="notifyEnabled" type="checkbox"> 设备离线、服务错误与恢复提醒</label>
    <div class="form-grid">
@@ -372,10 +372,9 @@ restoreSky();
  <section class="admin-block" id="backupPage">
   <div class="versionTools">
    <strong>全局备份</strong><span id="versionCount"></span>
-   <button id="backupOptions" type="button" aria-expanded="false" aria-controls="backupForm" disabled>备份设置</button>
    <button id="snapshotNow" type="button" disabled>立即备份</button>
   </div>
-  <div class="backupScope">一份备份包含网站与分类、站点与布局、设备清单和运行设置。登录凭据和密钥不随备份恢复。</div>
+  <div class="backupScope">包含网站、站点外观、设备和运行设置。登录凭据和密钥单独保存。</div>
   <div id="backupSummary" hidden>
    <span>最近备份 <b id="lastBackup"></b></span>
    <span>下次自动备份 <b id="nextBackup"></b></span>
@@ -384,20 +383,26 @@ restoreSky();
   <form id="backupForm" hidden>
    <fieldset id="backupFields">
     <label>自动备份<select name="frequency" id="backupFrequency"><option value="daily">每天</option><option value="weekly">每周一</option><option value="off">关闭</option></select></label>
-    <label>执行时间（北京时间）<input type="time" name="clock" id="backupTime" required step="60"></label>
+    <label>北京时间<input type="time" name="clock" id="backupTime" required step="60"></label>
     <label>保留份数<input type="number" name="keep" min="1" max="60" required></label>
    </fieldset>
-   <div class="reviewActions"><span>统一保留最近 1–60 份。下次备份时清理超额版本，旧版文件不受影响。</span><button type="button" id="cancelBackupOptions">取消</button><button data-primary id="saveBackupOptions" type="submit">保存</button></div>
+   <div id="policyActions" class="reviewActions" hidden><span>保留 1–60 份，下次常规备份时清理超额版本。</span><button type="button" id="cancelBackupOptions">取消</button><button data-primary id="saveBackupOptions" type="submit">保存设置</button></div>
    <div id="policyMessage" role="status"></div>
   </form>
   <div id="backupMessage" role="status"></div>
   <div id="backupRows"></div>
   <button id="moreVersions" type="button" hidden>展开全部</button>
-  <details id="legacyBackups" hidden>
-   <summary>旧版备份 <span id="legacyCount"></span></summary>
-   <div class="backupScope">旧版仅恢复每份列出的内容，其他配置保持不变。</div>
-   <div id="legacyRows"></div>
-  </details>
+  <div id="legacyBackups" hidden>
+   <div id="legacyBar">
+    <strong>旧版备份</strong><span id="legacyCount"></span>
+    <button type="button" id="legacyToggle" aria-controls="legacyList" aria-expanded="false">查看记录</button>
+    <button type="button" id="cleanLegacy" aria-expanded="false" class="danger">清理旧版</button>
+   </div>
+   <div id="legacyList" hidden>
+    <div class="backupScope">旧版仅恢复每份列出的内容，未列出的配置不变。</div>
+    <div id="legacyRows"></div>
+   </div>
+  </div>
  </section>
 <!--/admin-fragment-->
  <section class="admin-block">
@@ -414,13 +419,14 @@ restoreSky();
   </div>
   <p id="retentionStatus" role="status"></p>
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div>
+  <button id="moreLogs" type="button" aria-controls="logsData" hidden>查看更多</button>
  </section>
 </section>
 <!--admin-fragment-->
-<dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空直连 GitHub。支持 HTTP、HTTPS 和 SOCKS5 代理，镜像请填写可信的 HTTPS 前缀。仅用于更新。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
+<dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><p class="help">留空直连 GitHub。支持 HTTP、HTTPS、SOCKS5 代理及可信的 HTTPS 镜像，仅用于更新。</p><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
 <!--/admin-fragment-->
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
-<dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
+<dialog id="remoteDialog"><h2>远程浏览器</h2><p class="help">将地址复制到远程浏览器。共享管理员工作区，请勿在公共电脑保存会话。</p><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
 <script id="hubUI">
 /*ui/workspace.js*/

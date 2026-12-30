@@ -71,21 +71,66 @@ async function saveLogSettings(days){
 }
 $('saveDays').onclick=()=>saveLogSettings(true);
 $('logCapture').onchange=()=>saveLogSettings(false);
-function logLevel(e){if(e.kind==='lan_http_setup_blocked')return 'warn';if(e.status>=500||e.kind.endsWith('_error')||e.kind.includes('rejected')||e.kind.includes('failed')||e.kind.includes('timeout')||e.kind.includes('javascript')||e.kind.includes('promise')||e.kind.includes('csp'))return 'error';if(e.status>=400||e.detail==='cross_origin_or_blocked')return 'warn';return 'info'}
+const logAreas={config:'首页配置',status:'设备状态',bookmarks:'网站与分类',trends:'热榜',network:'网络出口',weather:'天气',subscriptions:'订阅费用',history:'备份',runtime:'运行设置',diagnostics:'诊断',security:'登录与安全',notify:'通知',update:'更新',resources:'主机资源',device:'设备',settings:'站点设置'};
+function blockedImage(e){
+ return e.kind==='auth_request_rejected'&&e.status===403&&e.detail?.startsWith('cross_site;')&&e.detail.endsWith(';method=GET;site=cross-site;dest=image')
+}
+function logLevel(e){
+ if(blockedImage(e))return 'notice';
+ if(e.kind==='lan_http_setup_blocked')return 'warn';
+ if(e.status>=500||/_error$|rejected|failed|timeout|javascript|promise|csp/.test(e.kind)||e.kind==='monitor_state'&&e.detail?.startsWith('unreachable:'))return 'error';
+ return e.status>=400||e.detail==='cross_origin_or_blocked'?'warn':'info'
+}
+function logText(e){
+ if(blockedImage(e))return ['跨站图片拦截','外站请求图片，已按来源规则拒绝'];
+ if(e.kind==='browser_api_error'){
+  const [reason,area]=(e.detail||'').split(';area=');
+  const message={network:'网络连接失败',timeout:'连接超时',invalid_response:'返回格式异常',http:e.status===503?'服务暂不可用':'请求失败'}[reason]||'读取失败';
+  return ['浏览器请求',[logAreas[area]||'接口未标明',message].join(' · ')]
+ }
+ if(e.kind==='monitor_state'&&e.detail?.startsWith('unreachable:')){
+  const reason=e.detail.split(';')[0].slice(12);
+  return ['设备检测',{connection_refused:'端口拒绝连接',timeout:'连接超时',unreachable:'网络不可达',connection_closed:'连接已关闭'}[reason]||e.detail]
+ }
+ return [e.kind,e.detail||'']
+}
 const logClock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'medium',hourCycle:'h23'});
+let logLimit=50;
 function paintLogs(){
  const names=new Map(services.map(s=>[s.id,s.name]));
  const mode=$('logFilter').value,service=$('logService').value,query=$('logSearch').value.trim().toLowerCase();
- const events=logEvents.filter(e=>(!service||e.service===service)&&(mode==='all'||mode==='error'&&logLevel(e)!=='info'||mode==='auth'&&(/auth|login|origin|cookie|session/.test(e.kind))||e.kind.startsWith(mode+'_'))&&(!query||[e.kind,e.service,e.status,e.detail,names.get(e.service)].join(' ').toLowerCase().includes(query)));
  const root=$('logsData'),fragment=document.createDocumentFragment();
- for(const e of events.reverse()){
-  const tr=document.createElement('tr');tr.dataset.level=logLevel(e);
+ let total=0;
+ for(let i=logEvents.length-1;i>=0;i--){
+  const e=logEvents[i],next=logEvents[i+1];
+  // Older versions logged the same denied image twice. Keep the detailed record.
+  if(e.kind==='origin_rejected'&&e.detail==='cross_site'&&next&&blockedImage(next)&&Math.abs(Date.parse(next.time)-Date.parse(e.time))<1000)continue;
+  if(service&&e.service!==service)continue;
+  const level=logLevel(e);
+  if(mode==='error'?!['error','warn'].includes(level):mode==='auth'?!/auth|login|origin|cookie|session/.test(e.kind):mode!=='all'&&!e.kind.startsWith(mode+'_'))continue;
+  const name=names.get(e.service)||e.service||'HomeHub',[label,detail]=logText(e);
+  if(query&&![e.kind,e.service,e.status,e.detail,name,label,detail].join(' ').toLowerCase().includes(query))continue;
+  if(++total>logLimit)continue;
+  const tr=document.createElement('tr');tr.dataset.level=level;
   const date=new Date(e.time),ts=Number.isNaN(+date)?'—':logClock.format(date);
-  for(const [idx,value] of [ts,names.get(e.service)||e.service||'HomeHub',e.kind,e.status?'HTTP '+e.status:({error:'异常',warn:'注意',info:'信息'}[logLevel(e)]),[e.duration_ms?e.duration_ms+'ms':'',e.detail||''].filter(Boolean).join(' · ')].entries()){const td=document.createElement('td');td.textContent=value;if(idx===4)td.className='log-detail';tr.append(td)}fragment.append(tr);
+  const status=e.status?'HTTP '+e.status:({error:'异常',warn:'注意',info:'信息'}[level]);
+  for(const [idx,value] of [ts,name,label,status,[e.duration_ms?e.duration_ms+'ms':'',detail].filter(Boolean).join(' · ')].entries()){
+   const td=document.createElement('td');td.textContent=value;
+   if(idx===2&&label!==e.kind)td.title=e.kind;
+   if(idx===4){td.className='log-detail';if(detail!==e.detail)td.title=e.detail||''}
+   tr.append(td)
+  }
+  fragment.append(tr)
  }
- if(!events.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='暂无匹配日志。';tr.append(td);fragment.append(tr)}
- root.replaceChildren(fragment)
+ if(!total){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='暂无匹配日志。';tr.append(td);fragment.append(tr)}
+ root.replaceChildren(fragment);
+ $('moreLogs').hidden=total<=logLimit;
+ $('moreLogs').textContent='查看更多（已显示 '+Math.min(total,logLimit)+' / '+total+'）'
 }
+function resetLogView(){
+ logLimit=50;$('logsData').closest('.log-table-wrap').scrollTop=0;paintLogs()
+}
+$('moreLogs').onclick=()=>{logLimit+=50;paintLogs()};
 async function refreshLogs(){
  if(logsLoading||logsClearing)return;logsLoading=true;$('logsClear').disabled=true;
  try{
@@ -119,7 +164,7 @@ $('logsClear').onclick=async()=>{
  }catch(e){$('logsState').textContent=e.message}
  finally{logsClearing=false;$('logsClear').disabled=false;$('logsRefresh').disabled=false}
 };
-$('logFilter').onchange=paintLogs;$('logService').onchange=paintLogs;$('logSearch').oninput=paintLogs;
+$('logFilter').onchange=$('logService').onchange=$('logSearch').oninput=resetLogView;
 // Keep periodic work scoped to the visible tab and the active admin page.
 let logTimer,healthTimer;
 let logDelay=5000,updateBusy=false,logsInView=!window.IntersectionObserver;
