@@ -129,13 +129,19 @@ func (a *App) networkInfo(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	data, when, _ := a.feeds.host.read(time.Now(), 2*time.Minute, 2*time.Minute, exitInfo)
+	data, when, stale := a.feeds.host.read(time.Now(), 2*time.Minute, 10*time.Minute, exitInfo)
+	w.Header().Set("Cache-Control", "no-store")
 	if when.IsZero() {
+		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(503)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(data)
+	json.NewEncoder(w).Encode(struct {
+		networkExit
+		Updated time.Time `json:"updated"`
+		Stale   bool      `json:"stale,omitempty"`
+	}{data, when, stale})
 }
 
 type trendSource struct {

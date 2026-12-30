@@ -9,7 +9,7 @@ async function refreshResources(){
  }catch{$('resourceSummary').textContent='资源状态暂不可用'}
 }
 $('menuRuntime').onclick=async()=>{
- const dialog=$('runtimeDialog');if(currentPane===dialog)return;adminPage('menuRuntime');refreshResources();$('notifyDetails').open=false;
+ const dialog=$('runtimeDialog');if(currentPane===dialog)return;adminPage('menuRuntime');refreshResources();$('notifyDetails').open=false;readNotify();
  $('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;
  try{const d=await fetchJSON('/api/runtime');if(!dialog.open)return;$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('monitorSeconds').disabled=!d.monitor_enabled;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}
 };
@@ -29,13 +29,13 @@ function renderNotify(n){
 function closeNotify(){
  notifyTicket++;$('notifyForm').reset();$('notifyForm').hidden=true;$('testNotify').hidden=true;$('notifyResult').textContent=''
 }
-$('runtimeDialog').addEventListener('close',closeNotify);
-$('notifyDetails').ontoggle=async()=>{
- closeNotify();if(!$('notifyDetails').open)return;
+$('runtimeDialog').addEventListener('close',()=>{if(!$('runtimeDialog').open)closeNotify()});
+async function readNotify(){
+ closeNotify();
  const id=notifyTicket;$('notifySummary').textContent='读取中…';
- try{const n=await fetchJSON('/api/notify');if(id===notifyTicket)renderNotify(n)}
- catch{if(id===notifyTicket)$('notifySummary').textContent='通知配置读取失败'}
-};
+ try{const n=await fetchJSON('/api/notify');if(id===notifyTicket&&$('runtimeDialog').open)renderNotify(n)}
+ catch{if(id===notifyTicket)$('notifySummary').textContent='读取失败，请重新打开'}
+}
 async function submitNotify(remove=false){
  const status=$('notifyResult'),panel=$('notifyDetails'),id=notifyTicket;
  const data={threshold:Number($('notifyThreshold').value),enabled:$('notifyEnabled').checked,endpoint:$('notifyEndpoint').value.trim(),secret:$('notifySecret').value.trim(),restricted:$('notifyRestricted').checked,clearSecret:$('clearSign').checked,remove};

@@ -58,7 +58,7 @@ $('passwordDetails').ontoggle=()=>{if(!$('passwordDetails').open)clearPasswordFi
 $('closeSettings').onclick=()=>$('settingsMenu').close();
 $('settingsMenu').oncancel=e=>{
  if(passwordSaving||savingSnapshot){e.preventDefault();return}
- const review=$('backupRows').querySelector('[aria-expanded=true]');
+ const review=$('backupPage').querySelector('.versionActions [aria-expanded=true],#cleanLegacy[aria-expanded=true]');
  if(review){e.preventDefault();closeReview();review.focus()}
 };
 for(const id of ['nextPassword','confirmPassword'])$(id).oninput=()=>{$('confirmPassword').setCustomValidity('');$('passwordMessage').textContent=''};

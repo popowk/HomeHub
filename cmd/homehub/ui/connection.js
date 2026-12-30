@@ -161,11 +161,11 @@ function setCapture(enabled){
  $('logCapture').checked=enabled;
  syncCaptureTimer()
 }
-function recordBrowser(kind,service,detail,status=0){
+function recordBrowser(kind,service,detail,status=0,area){
  if(!captureEnabled)return;
  if(service&&!services.some(s=>s.id===service))service='';
  if(browserQueue.length>=120)browserQueue.shift();
- browserQueue.push({kind,service,detail,status});
+ browserQueue.push({kind,service,detail,status,area});
 }
 function errorKind(e){const types={TypeError:'type_error',ReferenceError:'reference_error',SyntaxError:'syntax_error',NetworkError:'network_error',SecurityError:'security_error'};return types[e?.name]||'other'}
 function resourceKind(e){const k=e?.target?.tagName?.toLowerCase();return ['script','link','img','iframe'].includes(k)?k:'other'}

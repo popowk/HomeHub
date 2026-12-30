@@ -4,7 +4,7 @@ function adminPage(key='menuCatalog'){
  if(next===currentPane){$('adminBody').scrollTop=0;return}
  const prev=currentPane;currentPane=next;
  if(prev===$('securityPage')){$('passwordDetails').open=false}
- if(prev===$('diag')){clearBackups();closeBackupOptions()}
+ if(prev===$('diag'))clearBackups()
  if(prev instanceof HTMLDialogElement)prev.close();else if(prev)prev.hidden=true;
  clearPasswordFields();
  $('catalogPage').hidden=!!next;

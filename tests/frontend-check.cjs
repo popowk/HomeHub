@@ -136,3 +136,28 @@ new vm.Script(docScript.replace('/*native-panel*/',()=>workerJS));
 require('./dsm-poll.cjs');
 require('./calendar.cjs');
 require('./quick-tools.cjs');
+
+async function checkReadRecovery(){
+ const events=[],queue=[];
+ const options={AbortController,TypeError,clearTimeout,navigator:{onLine:true},setTimeout:(fn,ms)=>ms===350?setTimeout(fn,0):setTimeout(fn,ms),
+  window:{recordBrowser:(...args)=>events.push(args)},
+  fetch:async()=>{
+   const status=queue.shift();
+   if(status==='offline')throw new TypeError('network');
+   return {ok:status===200,status,headers:new Map(),json:async()=>({ok:true})}
+  }};
+ vm.runInNewContext(docScript.slice(docScript.indexOf('function apiArea('),docScript.indexOf('async function readHubConfig(')),options);
+ for(const code of [503,'offline']){
+  queue.push(code,200);
+  assert.equal((await options.fetchJSON('/api/status')).ok,true);
+  assert.equal(queue.length,0);assert.equal(events.length,0)
+ }
+ queue.push(503,503);
+ await assert.rejects(options.fetchJSON('/api/weather?city=private'),e=>e.status===503);
+ assert.deepEqual(events.pop(),['api_error','','http',503,'weather']);
+ queue.push(503,200);
+ await assert.rejects(options.fetchJSON('/api/history',{method:'POST',body:'{}'}),e=>e.status===503);
+ assert.deepEqual(queue,[200],'never retry a write');
+ assert.deepEqual(events.pop(),['api_error','','http',503,'history'])
+}
+checkReadRecovery().catch(e=>{console.error(e);process.exitCode=1});

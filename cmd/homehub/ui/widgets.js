@@ -1,7 +1,7 @@
 // Widget data belongs to the signed-in bookmark view only.
 const widgets=(()=>{
  const strip=$('dayStrip'),calendar=$('calendarToggle'),month=$('monthPanel');
- let config={},cursor,next=0,sequence=0,loading=false,timer;
+ let config={},cursor,next=0,weatherAt=0,sequence=0,loading=false,timer;
  let dayKey=0,scene=document.body.dataset.weather||'',firstConfig=true;
  function syncSky(){
   paintSky(document.body,config.weather&&config.weatherScene?scene:'');
@@ -119,12 +119,19 @@ const widgets=(()=>{
    $('weatherTemp').textContent=Math.round(c.temperature_2m)+'°';
    $('weatherDescription').textContent=condition(c.weather_code)+(v.stale?' · 缓存':'');
    $('weatherHumidity').textContent='湿度 '+c.relative_humidity_2m+'%';
+   weatherAt=Date.parse(v.updated);
    $('weatherTile').title='更新于 '+new Date(v.updated).toLocaleTimeString();
    scene=weatherScene(c);syncSky();
    $('weatherTile').dataset.sky=c.weather_code===0?(c.is_day?'sun':'moon'):'cloud';
    next=Date.now()+(v.stale?120000:900000)
-  }catch{
+  }catch(e){
    if(sequence!==token)return;
+   const age=Date.now()-weatherAt;
+   if((!e.status||e.status>=500)&&age>=0&&age<3600000){
+    $('weatherDescription').textContent='缓存 · '+new Date(weatherAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    next=Date.now()+Math.min(120000,3600000-age);return
+   }
+   weatherAt=0;
    $('weatherTemp').textContent='—';$('weatherDescription').textContent='暂不可用';$('weatherHumidity').textContent='';
    $('weatherTile').title='天气暂不可用';scene='';syncSky();
    next=Date.now()+120000
@@ -152,7 +159,7 @@ const widgets=(()=>{
   strip.hidden=!value.calendar&&!value.weather&&!enabled;
   calendar.hidden=!value.calendar;$('weatherTile').hidden=!value.weather;
   if(changed){
-   sequence++;loading=false;next=0;
+   sequence++;loading=false;next=weatherAt=0;
    $('weatherCity').textContent=value.city||'';$('weatherTemp').textContent='—';
    $('weatherDescription').textContent=$('weatherHumidity').textContent='';
    $('weatherTile').removeAttribute('title');$('weatherTile').dataset.sky='cloud';

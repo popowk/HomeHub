@@ -267,3 +267,22 @@ func TestTrendFallbackAndBoundaries(t *testing.T) {
 		t.Fatal("weather scene not available on signed navigation")
 	}
 }
+
+func TestNetworkFallbackShowsCacheAge(t *testing.T) {
+	a, c := navFixture(t)
+	if got := navRequest(a, c, "/api/site-settings", `{"title":"Nav","hubTitle":"Hub","widgets":{"network":true}}`, ""); got.Code != 200 {
+		t.Fatal(got.Code)
+	}
+	cache := &a.feeds.host
+	cache.value = networkExit{IP: "192.0.2.1"}
+	cache.next = time.Now().Add(time.Minute)
+	cache.updated = time.Now().Add(-3 * time.Minute)
+	w := navRequest(a, c, "/api/network", "", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"stale":true`) || !strings.Contains(w.Body.String(), `"updated":`) || !strings.Contains(w.Body.String(), "192.0.2.1") {
+		t.Fatal("missing stale marker", w.Code, w.Body.String())
+	}
+	cache.updated = time.Now().Add(-11 * time.Minute)
+	if w := navRequest(a, c, "/api/network", "", ""); w.Code != 503 || w.Header().Get("Retry-After") == "" || w.Body.Len() != 0 {
+		t.Fatal("expired result", w.Code)
+	}
+}

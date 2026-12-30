@@ -1,10 +1,29 @@
+const toggleDevices=$('toggleDevices');
+function visibleDevices(){return [...$('serviceRows').children].filter(row=>!row.hidden)}
+function updateDeviceToggle(){
+ const rows=visibleDevices();
+ toggleDevices.disabled=!rows.length;
+ const expanded=rows.length>0&&rows.every(row=>row.open);
+ toggleDevices.textContent=(expanded?'收起':'展开')+'全部'+(rows.length?' ('+rows.length+')':'');
+ toggleDevices.setAttribute('aria-expanded',String(expanded))
+}
+toggleDevices.onclick=()=>{
+ const rows=visibleDevices(),open=rows.some(row=>!row.open);
+ for(const row of rows)row.open=open;
+ updateDeviceToggle()
+};
+let toggleFrame;
+$('serviceRows').addEventListener('toggle',e=>{
+ if(!e.target.classList.contains('service-edit')||toggleFrame)return;
+ toggleFrame=requestAnimationFrame(()=>{toggleFrame=0;updateDeviceToggle()})
+},true);
 function filterDevices(){
  const q=$('filterDevices').value.trim().toLowerCase();
  const rows=$('serviceRows');
  for(const [i,card] of [...rows.children].entries())card.hidden=!matchesDevice(draft[i],q);
  const any=!!rows.querySelector('.service-edit:not([hidden])');
  rows.hidden=!any;$('deviceEmpty').hidden=any;
- $('deviceEmpty').textContent=q?'没有匹配的设备':'暂无设备'
+ $('deviceEmpty').textContent=q?'没有匹配的设备':'暂无设备';updateDeviceToggle()
 }
 $('filterDevices').oninput=filterDevices;
 function revealDevice(i){
@@ -76,16 +95,18 @@ $('appendServices').onclick=()=>{
  $('serviceRows').children[draft.length-added.length].scrollIntoView({block:'nearest'})
 };
 function editRows(expand=null){
- const root=$('serviceRows');root.replaceChildren();
+ const root=$('serviceRows');
+ const expanded=new Set([...root.children].filter(card=>card.open).map(card=>card.deviceDraft));
+ root.replaceChildren();
  const dragType='application/x-homehub-row';
  function move(from,to){
   if(!draft[from]||from===to)return;
-  const expanded=root.children[from].open,entry=draft.splice(from,1)[0];
-  draft.splice(to,0,entry);editRows(expanded?entry:null)
+  const entry=draft.splice(from,1)[0];
+  draft.splice(to,0,entry);editRows(expanded.has(entry)?entry:null)
  }
  draft.forEach((s,i)=>{
   const card=adminNode('details','','service-edit'),summary=adminNode('summary','');
-  card.setAttribute('name','device');
+  card.deviceDraft=s;card.open=expanded.has(s);
   const grip=adminNode('span','⠿','grip'),name=adminNode('span','','device-name');
   grip.title='拖动排序';grip.draggable=true;grip.setAttribute('aria-hidden','true');
   grip.ondragstart=e=>{e.dataTransfer.setData(dragType,String(i));e.dataTransfer.effectAllowed='move'};

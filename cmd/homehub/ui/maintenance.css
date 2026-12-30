@@ -1,17 +1,23 @@
 .versionTools,.reviewActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#diag #moreVersions{display:block;margin:4px auto 0;border:none;background:transparent;color:var(--accent)}
-#diag #moreVersions[hidden]{display:none}
+#diag :is(#moreVersions,#moreLogs){display:block;margin:4px auto 0;border:none;background:transparent;color:var(--accent)}
+#diag :is(#moreVersions,#moreLogs)[hidden],#backupForm[hidden],#policyActions[hidden]{display:none}
 .versionScope{font-weight:500}
 .versionRow time,.versionRow .badge{font-size:12px}
 #settingsMenu :is(#snapshotNow,#confirmRestore){background:#365fd3;color:white;border-color:#365fd3}
 #backupPage button:disabled{opacity:.55;cursor:wait}
 .versionTools{margin-bottom:8px}
 #versionCount,#backupMessage,.versionRow time{font-size:12px;color:var(--muted)}
-.versionTools #backupOptions{margin-left:auto}
-.backupScope,#legacyBackups summary{font-size:12px;line-height:1.6;color:var(--muted)}
-#legacyBackups{margin-top:10px}
-#legacyBackups summary{cursor:pointer;padding:5px 0}
-#legacyBackups .backupScope{margin-bottom:8px}
+.versionTools #snapshotNow{margin-left:auto}
+.backupScope,#legacyCount{font-size:12px;line-height:1.6;color:var(--muted)}
+#legacyBackups{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+#legacyBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#legacyBar strong{font-size:13px}
+#legacyCount{margin-right:auto}
+#diag #legacyBar button{border-color:transparent;background:transparent;font-size:12px;padding-inline:6px}
+#diag #legacyBar button:hover{background:var(--soft)}
+#legacyToggle{color:var(--accent)}
+#legacyBackups .backupScope{margin:6px 0}
+#legacyRows{max-height:min(42dvh,420px);overflow:auto}
 #backupMessage:not(:empty){padding:0 0 13px}
 #backupMessage[data-tone=success]{color:var(--good)}
 #backupMessage[data-tone=error]{color:var(--bad)}
@@ -35,7 +41,6 @@
 #backupForm .reviewActions span{color:var(--muted);font-size:12px;flex:auto}
 
 #policyMessage:not(:empty){font-size:13px;color:var(--bad);margin-top:6px}
-#diag #backupOptions[aria-expanded=true]{color:var(--accent);border-color:currentColor}
 #diag .log-filters select{appearance:none;padding-right:25px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;background-size:4px 4px;background-repeat:no-repeat}
 
 .versionRow time{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -55,8 +60,9 @@
  #backupFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  #backupForm{padding:10px}
  #backupForm .reviewActions span{flex-basis:100%}
- #diag #backupOptions{font-size:12px;padding-inline:6px}
- .versionTools>strong{flex:1 0 100%}
+ #backupFields label:last-child{grid-column:1/-1}
+ #legacyCount{flex:1 1 calc(100% - 76px)}
+ #diag #legacyToggle{margin-left:-6px}
  .versionReview{padding:10px}
  #diag .log-filters input{flex-basis:100%}
 }

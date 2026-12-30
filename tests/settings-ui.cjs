@@ -17,6 +17,15 @@ async function checkSettings(browser){
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let policy={clock:'08:00',frequency:'daily',keep:15};
  const deleted=new Set();
+ let cleaned=false;
+ const logTime='2026-12-30T01:00:00Z';
+ const eventFixture=[
+  ...Array.from({length:70},()=>({time:logTime,kind:'proxy_response',status:200})),
+  {time:logTime,kind:'monitor_state',detail:'unreachable:connection_refused;stage=tcp_connect'},
+  {time:logTime,kind:'origin_rejected',status:403,detail:'cross_site'},
+  {time:logTime,kind:'auth_request_rejected',status:403,detail:'cross_site;scope=other;method=GET;site=cross-site;dest=image'},
+  {time:logTime,kind:'browser_api_error',status:503,detail:'http;area=weather'}
+ ];
  let runtime={monitor_enabled:true,monitor_seconds:60,verbose_proxy:false},writes=[];
  await ctx.route('**/*',async route=>{
   const request=route.request(),u=new URL(request.url()),method=request.method();
@@ -73,13 +82,17 @@ async function checkSettings(browser){
    assert.equal(u.search,'');
    if(method==='GET'){
     const items=snapshot?[{reason:'manual',created:'2026-12-20T01:00:00Z',id:'one',size:13200,token:'item1'}]:[];
-    const legacy=[{reason:'change',created:'2026-12-19T01:00:00Z',id:'old-two',size:3300,legacy:['services']}];
-    return route.fulfill({json:{policy:{settings:policy,revision:'policy1'},items,legacy}})
+    const legacy=cleaned?[]:[{reason:'change',created:'2026-12-19T01:00:00Z',id:'old-two',size:3300,legacy:['services'],token:'old1'}];
+    return route.fulfill({json:{policy:{settings:policy,revision:'policy1'},items,legacy,legacyRevision:'all1'}})
    }
    const {action,id}=request.postDataJSON();
    if(action==='backup'){
     assert.equal(id,'');snapshot=structuredClone(catalog);deleted.clear();
     return route.fulfill({json:{}})
+   }
+   if(action==='cleanup'){
+    assert.equal(id,'old-all');assert.equal(request.headers()['if-match'],'all1');assert.ok(snapshot);
+    cleaned=true;return route.fulfill({json:{removed:1}})
    }
    assert.equal(id,'one');
    if(action==='delete'){
@@ -128,7 +141,7 @@ async function checkSettings(browser){
     {id:'nas',state:'reachable',probe:{status:200,duration_ms:8}},
     {id:'direct',state:'restricted',probe:{status:404,duration_ms:12}}
    ],
-   '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:[]},
+   '/api/diagnostics':{report:{notification:{enabled:true,sent:1,failed:0,queued:0},update:{}},events:eventFixture},
    '/api/resources':{process_rss_bytes:2097152},'/api/device-metrics':{},'/api/device-metrics/settings':{},'/favicon.ico':{}};
   if(firstHub&&u.pathname==='/api/config'){
    assert.equal(request.headers()['x-homehub-view'],'hub');
@@ -192,6 +205,10 @@ async function checkSettings(browser){
   assert.equal(await hub.locator('#quickLink,#hubLayout,#layoutToggle').count(),0);
   await atSettings();await page.locator('#menuSite').click();
   await page.locator('#sitePanel #hubLayout').waitFor();
+  for(const field of ['#daySelect','#nightSelect','#wallBlur','#siteForm [name=keywords]','#siteForm [name=description]']){
+   assert.equal(await page.locator(field).isVisible(),true,field+' hidden behind extra controls')
+  }
+  assert.equal(await page.locator('#sitePanel details').count(),0);
   await page.locator('#cardWidth').fill('380');
   assert.equal(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await page.setViewportSize({width:1600,height:800});
@@ -281,7 +298,13 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#adminTitle').innerText(),'系统维护');
   assert.equal(await page.locator('dialog:modal').count(),1);
   assert.equal(await page.locator('#backupDialog,#backupClose,#showBackups').count(),0);
-  await page.locator('#backupOptions').click();
+  await page.locator('#backupFields:enabled').waitFor();
+  assert.equal(await page.locator('#backupOptions').count(),0);
+  await page.locator('#cleanLegacy').click();
+  await page.locator('.versionReview').filter({hasText:'立即备份'}).waitFor();
+  assert.equal(await page.locator('#confirmDelete').count(),0);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#settingsMenu').isVisible(),true);
   const frequency=page.locator('#backupFrequency');
   await frequency.selectOption('off');
   assert.equal(await page.locator('#backupTime').isDisabled(),true);
@@ -293,11 +316,12 @@ async function checkSettings(browser){
   await limit.fill('10');
   assert.ok(await page.locator('#adminBody').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.locator('#saveBackupOptions').click();
-  await page.locator('#backupForm').waitFor({state:'hidden'});
+  await page.locator('#backupMessage').filter({hasText:'备份设置已保存'}).waitFor();
+  assert.equal(await page.locator('#policyActions').isVisible(),false);
   assert.deepEqual(policy,{frequency:'weekly',clock:'03:10',keep:10});
-  await page.locator('#backupOptions').click();await page.locator('#backupFields:enabled').waitFor();
-  assert.equal(await frequency.inputValue(),'weekly');
+  await frequency.selectOption('daily');
   await page.locator('#cancelBackupOptions').click();
+  assert.equal(await frequency.inputValue(),'weekly');
   await page.locator('#snapshotNow').click();
   await page.locator('#backupRows .versionRow').waitFor();
   assert.equal(await page.locator('#backupBytes').textContent(),'12.9 KiB');
@@ -318,11 +342,39 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#backupRows .versionScope').innerText(),'全局备份');
   assert.equal(await page.locator('#historyKinds,#menuBackups,#versionFilter').count(),0);
   assert.equal(await page.locator('#legacyRows .versionRow').count(),0);
-  await page.locator('#legacyBackups summary').click();
+  await page.locator('#legacyToggle').click();
   await page.locator('#legacyRows .versionRow').waitFor();
-  assert.equal(await page.locator('#legacyRows .deleteVersion').count(),0);
   assert.equal(await page.locator('#legacyRows .versionScope').innerText(),'设备清单');
-  await page.locator('#legacyBackups summary').click();
+  await page.locator('#legacyRows .deleteVersion').click();
+  assert.match(await page.locator('.versionReview').innerText(),/旧版备份/);
+  await page.locator('.versionReview').getByText('取消').click();
+  assert.equal(cleaned,false);
+  await page.locator('#legacyToggle').click();
+  await page.locator('#cleanLegacy').click();
+  assert.match(await page.locator('.versionReview').innerText(),/1 个文件 · 3.2 KiB/);
+  await page.locator('#confirmDelete').click();
+  await page.locator('#backupMessage').filter({hasText:'已清理 1 个旧版备份文件'}).waitFor();
+  assert.equal(cleaned,true);
+  assert.equal(await page.locator('#legacyBackups').isVisible(),false);
+  assert.equal(await page.locator('#backupRows .versionRow').count(),1);
+  await page.locator('#logService').selectOption('');
+  await page.locator('#logsData').filter({hasText:'天气'}).waitFor();
+  assert.equal(await page.locator('#logsData tr').count(),50);
+  await page.locator('#moreLogs').click();
+  assert.equal(await page.locator('#logsData tr').count(),73);
+  await page.locator('#logFilter').selectOption('error');
+  assert.equal(await page.locator('#logsData tr').count(),2);
+  assert.match(await page.locator('#logsData').innerText(),/端口拒绝连接/);
+  await page.locator('#logFilter').selectOption('auth');
+  assert.equal(await page.locator('#logsData tr').count(),1);
+  assert.match(await page.locator('#logsData').innerText(),/跨站图片拦截/);
+  await page.locator('#logFilter').selectOption('all');
+  const previousViewport=page.viewportSize();
+  await page.setViewportSize({width:375,height:740});
+  for(const sel of ['#backupPage','#backupForm','.log-table-wrap','#adminBody']){
+   assert.ok(await page.locator(sel).evaluate(el=>el.scrollWidth<=el.clientWidth+1),'maintenance overflow '+sel)
+  }
+  await page.setViewportSize(previousViewport);
   await page.locator('#menuCatalog').click();
   await page.locator('#showChecks').click();
   await page.locator('#checkMessage').filter({hasText:'疑似失效 1 个'}).waitFor();
@@ -497,7 +549,9 @@ async function checkSettings(browser){
   await page.getByRole('button',{name:'设备资源指标',exact:true}).click();await page.locator('#metricsDialog').waitFor();
   await page.locator('#resourceSummary').filter({hasText:'进程内存 2.0 MiB'}).waitFor({state:'attached'});
   await page.locator('#metricsClose').click();assert.equal(await page.locator('#runtimeDialog').isVisible(),true);
-  await page.locator('#notifyDetails summary').click();await page.locator('#notifySummary').filter({hasText:'Webhook 已启用'}).waitFor();
+  await page.locator('#notifySummary').filter({hasText:'Webhook 已启用'}).waitFor();
+  assert.equal(await page.locator('#notifySecret').isVisible(),false);
+  await page.locator('#notifyDetails summary').click();await page.locator('#notifySecret').waitFor();
   runtime.verbose_proxy=true;await page.locator('#runtimeSave').click();await page.locator('#runtimeDialog').waitFor({state:'hidden'});
   assert.deepEqual(runtime,{monitor_enabled:true,monitor_seconds:45,verbose_proxy:true});
   assert.equal(await page.locator('#settingsMenu').isVisible(),true);
@@ -547,6 +601,13 @@ async function checkSettings(browser){
   assert.equal(await page.locator('#manageLogins,#loginEditor').count(),0);
   const list=page.locator('#serviceRows .service-edit'),search=page.locator('#filterDevices');
   assert.equal(await list.count(),2);
+  assert.equal(await page.locator('.service-edit[open]').count(),0);
+  await page.locator('#toggleDevices').click();
+  assert.equal(await page.locator('.service-edit[open]').count(),2);
+  assert.equal(await page.locator('.account[open]').count(),0);
+  await search.fill('nas');await page.locator('#toggleDevices').click();
+  assert.equal(await page.locator('.service-edit[open]').count(),1);
+  await search.fill('');await page.locator('#toggleDevices').click();await page.locator('#toggleDevices').click();
   assert.equal(await page.locator('.service-edit[open]').count(),0);
   await page.locator('#batchOpen').click();
   await page.locator('#batchServices').fill('NAS https://192.168.240.5/\nMedia http://10.0.0.8:8096');
