@@ -7,6 +7,7 @@ function initLayouts(){
   nav:{card:208,min:144,max:320,step:8}
  };
  function preview(){
+  if(!$('sitePanel').open)return;
   const nav=picker.value==='nav',mobile=matchMedia(nav?'(max-width:760px)':'(max-width:680px)').matches;
   let rail=192;
   try{if(localStorage.getItem('nav.fold')==='1')rail=65}catch{}
@@ -56,19 +57,12 @@ function initLayouts(){
     if(savedPages[page]===body){
      savedPages[page]=siteInfo[page];
      if(picker.value===page){show();$('layoutHint').textContent='保存失败，请重试'}
-     else applyHub()
+     else applyHub(savedPages.hub)
     }
    }finally{if(pending[page]===task)delete pending[page]}
   };
   const task=(pending[page]||Promise.resolve()).then(update);
   pending[page]=task
- }
- function applyHub(hub=savedPages.hub){
-  const style=$('overview').style;
-  style.setProperty('--hub-width',(hub?.width||100)+'%');
-  style.setProperty('--card-width',(hub?.card||240)+'px');
-  // Override the server-rendered tracks when returning to automatic mode.
-  style.setProperty('--hub-tracks',hub?.columns?'repeat('+hub.columns+',minmax(0,1fr))':'initial')
  }
  picker.value='hub';
  picker.onchange=()=>show();
@@ -78,7 +72,7 @@ function initLayouts(){
  $('layoutReset').onclick=()=>{show(true);save()};
  return info=>{
   for(const page of ['nav','hub'])if(!pending[page])savedPages[page]=info[page];
-  applyHub();show()
+  applyHub(savedPages.hub);show()
  }
 }
 const loadLayouts=initLayouts();

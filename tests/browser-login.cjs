@@ -29,10 +29,20 @@ async function checkWallpaper(page){
 }
 (async()=>{
  for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
-  const browser=await engine.launch({headless:true});
+  let browser,phase;
+  const step=value=>{phase=value;console.log(name+': '+phase)};
+  const timeout=setTimeout(()=>{
+   console.error(name+' stalled during '+phase+' (5 minute browser limit)');
+   process.exit(1)
+  },300000);
   try{
+   step('launch');
+   browser=await engine.launch({headless:true});
+   step('settings and device status');
    await require('./settings-ui.cjs')(browser);
+   step('device tabs');
    await require('./root-tabs.cjs')(browser);
+   step('navigation and login');
    const context=await browser.newContext();
    await require('./loading.cjs').navigation(context,url,name);
    const page=await context.newPage();
@@ -116,6 +126,7 @@ async function checkWallpaper(page){
    await page.locator('a[href="/hub"]').click();
    await page.waitForURL(url+'/hub');
    await checkSwitch('书签');
+   step('hub and deferred settings');
    await require('./loading.cjs').hub(page,name);
    // Simulate a restart/503 during initial configuration load. A temporary
    // server failure is not a revoked login session.
@@ -297,6 +308,7 @@ async function checkWallpaper(page){
    const asset=await context.request.get(url+scriptPath);
    assert.equal(asset.status(),200);
    const scriptBody=await asset.body();
+   step('LAN setup and logout');
    const adminPath=portalHTML.match(/data-admin="(\/api\/ui\/[a-f0-9]{64}\.js)"/)[1];
    const adminAsset=await context.request.get(url+adminPath);
    assert.equal(adminAsset.status(),200);
@@ -396,6 +408,8 @@ async function checkWallpaper(page){
    assert.equal((await context.request.get(url+'/api/config')).status(),401);
    console.log(name+': native HTTP form login, redirect and logout passed');
    await context.close();
-  }finally{await browser.close()}
+  }finally{
+   try{await browser?.close()}finally{clearTimeout(timeout)}
+  }
  }
 })().catch(e=>{console.error(e);process.exitCode=1});

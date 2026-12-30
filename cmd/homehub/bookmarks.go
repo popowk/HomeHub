@@ -71,6 +71,11 @@ func (b bookmark) Initial() string { return strings.ToUpper(string([]rune(b.Titl
 
 func (a *App) dataPath(file string) string { return filepath.Join(filepath.Dir(a.file), file) }
 
+func contentRevision(raw []byte) string {
+	digest := sha256.Sum256(raw)
+	return hex.EncodeToString(digest[:])
+}
+
 // Always publish a complete file, never a partially written settings update.
 func writePrivate(path string, content []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".settings-*")
@@ -202,6 +207,8 @@ type catalogSnapshot struct {
 	revision string
 	catalog  bookmarkCatalog
 	icons    map[bool]map[string]iconSource
+	nav      map[bool][]bookmarkSection
+	members  map[string][]int
 	linksMu  sync.Mutex
 	links    []*privateIndex
 }
@@ -218,8 +225,7 @@ func (a *App) readCatalog() (*catalogSnapshot, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	digest := sha256.Sum256(raw)
-	rev := hex.EncodeToString(digest[:])
+	rev := contentRevision(raw)
 	cache := &a.catalogCache
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
@@ -230,10 +236,15 @@ func (a *App) readCatalog() (*catalogSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	snap := &catalogSnapshot{revision: rev, catalog: catalog, icons: make(map[bool]map[string]iconSource)}
+	snap := &catalogSnapshot{revision: rev, catalog: catalog, icons: make(map[bool]map[string]iconSource), nav: make(map[bool][]bookmarkSection)}
 	for _, signed := range []bool{false, true} {
+		groups, visible := catalog.sections(signed)
+		snap.nav[signed] = groups
+		if signed {
+			snap.members = visible
+		}
 		byKey := make(map[string]iconSource)
-		for _, section := range catalog.sections(signed, false) {
+		for _, section := range groups {
 			for _, site := range section.Items {
 				key := site.IconKey()
 				if _, ok := byKey[key]; !ok {
@@ -258,23 +269,36 @@ func (a *App) bookmarks() (bookmarkCatalog, string, error) {
 	c.Items = slices.Clone(c.Items)
 	return c, snap.revision, nil
 }
-func (c bookmarkCatalog) sections(signed, hub bool) []bookmarkSection {
-	var result []bookmarkSection
-	items := map[string][]bookmark{}
-	for _, b := range c.Items {
-		if visibleTo(b.Visibility, signed) {
-			if !signed {
-				b.Note = ""
-			}
-			items[b.Group] = append(items[b.Group], b)
-		}
-	}
+
+// Keep item positions for private links and note edits. Never put hub groups in navigation.
+func (c bookmarkCatalog) sections(signed bool) ([]bookmarkSection, map[string][]int) {
+	visible := make(map[string][]int)
 	for _, g := range c.Groups {
-		if g.Hub == hub && (!hub || signed) && visibleTo(g.Visibility, signed) && len(items[g.Name]) > 0 {
-			result = append(result, bookmarkSection{public: g.Visibility == "", Name: g.Name, Icon: g.Icon, Items: items[g.Name]})
+		if visibleTo(g.Visibility, signed) && (!g.Hub || signed) {
+			visible[g.Name] = nil
 		}
 	}
-	return result
+	for i, b := range c.Items {
+		if _, ok := visible[b.Group]; ok && visibleTo(b.Visibility, signed) {
+			visible[b.Group] = append(visible[b.Group], i)
+		}
+	}
+	var result []bookmarkSection
+	for _, g := range c.Groups {
+		ids := visible[g.Name]
+		if g.Hub || len(ids) == 0 {
+			continue
+		}
+		items := make([]bookmark, len(ids))
+		for j, i := range ids {
+			items[j] = c.Items[i]
+			if !signed {
+				items[j].Note = ""
+			}
+		}
+		result = append(result, bookmarkSection{public: g.Visibility == "", Name: g.Name, Icon: g.Icon, Items: items})
+	}
+	return result, visible
 }
 
 func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
@@ -297,16 +321,18 @@ func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	site, key := a.sitePage(signed)
 	key.revision = snap.revision
-	var cards []cardViewItem
+	var items []apiCard
 	if signed {
-		if items, _, e := a.readCards(); e == nil && len(items) > 0 {
-			cards = a.cardScope(r, nil).views(items, true)
-			encoded, _ := json.Marshal(cards)
-			digest := sha256.Sum256(encoded)
-			key.revision += hex.EncodeToString(digest[:])
-		}
+		var rev string
+		items, rev, _ = a.readCards()
+		key.revision += rev
 	}
 	slot.serve(w, r, key, func() ([]byte, error) {
+		var cards []cardViewItem
+		if len(items) > 0 {
+			links, _ := a.indexFor(r, snap)
+			cards = scopeFor(links, nil).views(items, true)
+		}
 		var body bytes.Buffer
 		err := navigationPage.Execute(&body, struct {
 			Signed bool
@@ -314,7 +340,7 @@ func (a *App) navigation(w http.ResponseWriter, r *http.Request, signed bool) {
 			Site   siteSettings
 			Sky    string
 			Cards  []cardViewItem
-		}{signed, snap.catalog.sections(signed, false), site, key.sky, cards})
+		}{signed, snap.nav[signed], site, key.sky, cards})
 		return body.Bytes(), err
 	})
 }
@@ -386,9 +412,8 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		return
 	}
-	digest := sha256.Sum256(raw)
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"revision": hex.EncodeToString(digest[:])})
+	json.NewEncoder(w).Encode(map[string]string{"revision": contentRevision(raw)})
 }
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 	a.bookMu.Lock()

@@ -122,7 +122,6 @@ restoreSky();
  <div id="importSummary" role="status"></div>
  <div id="importPreview"></div>
 </section>
-<!--/admin-fragment-->
 <div class="admin-tools"><input type="search" aria-label="筛选网站" id="filterBook" placeholder="搜索网站、域名、分类或备注"><span id="bookCount"></span><button id="undoSort" type="button" disabled>撤销排序</button></div>
 <div class="toolRow" id="healthBar" hidden>
 <button id="runChecks" title="检查访客可见的标准端口网站" disabled>立即检测</button><label><input type="checkbox" id="dailyChecks" disabled>每日检测</label>
@@ -133,6 +132,7 @@ restoreSky();
 <select id="bulkTarget" aria-label="目标分类"></select><button id="moveSites">移动</button><button id="hideSites">隐藏</button><button id="removeSites">删除</button><span id="bulkNote"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
+<!--/admin-fragment-->
 </div><dialog id="securityPage">
  <section class="admin-block session-row">
   <div id="securitySummary" role="status"></div>
@@ -170,6 +170,7 @@ restoreSky();
  <div class="diagactions"><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
  <p id="pinMessage" role="status"></p>
 </dialog>
+<!--admin-fragment-->
 <dialog id="sitePanel">
 <section id="hubLayout" aria-label="页面布局">
  <div class="layout-heading"><strong>布局</strong><select id="layoutPage" aria-label="调整页面"><option value="nav">导航</option><option value="hub" selected>书签</option></select><select id="layoutColumns" aria-label="列数"><option value="0">自动</option></select><span id="mobileColumns" hidden></span><button type="button" id="layoutReset">恢复默认</button></div>
@@ -181,7 +182,6 @@ restoreSky();
  <span id="layoutHint" role="status"></span>
 </section>
 <form id="siteForm">
-<!--admin-fragment-->
  <section class="widget-options">
   <strong>书签小组件</strong>
   <div class="option-line">
@@ -225,7 +225,6 @@ restoreSky();
    <label>不透明度<input id="wallOpacity" type="range" min="0" max="100"><output id="opacityOut"></output></label>
   </details>
  </section>
-<!--/admin-fragment-->
  <div class="logo-line">
   <div class="logo-box"><img id="logoPreview" alt="" hidden><span id="logoEmpty">Logo</span></div>
   <div><button id="uploadLogo" type="button">上传 Logo</button><input type="file" id="logoFile" accept="image/png,image/jpeg,image/gif,.ico,image/x-icon,image/vnd.microsoft.icon"><button type="button" id="clearLogo">移除</button>
@@ -241,7 +240,6 @@ restoreSky();
  </details>
  <div class="site-save"><button data-primary id="siteSave" type="submit">保存设置</button><span id="siteMessage" role="status"></span></div>
 </form></dialog>
-<!--admin-fragment-->
 <dialog id="cardEditor" aria-labelledby="cardHeading">
 <div class="admin-head"><h2 id="cardHeading">API 卡片</h2><button type="button" id="closeCards" aria-label="关闭卡片设置">×</button></div>
 <form id="cardForm" autocomplete="off">
@@ -307,6 +305,7 @@ restoreSky();
 <div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
 <details id="deviceBackup"><summary>导入与导出</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
+<!--admin-fragment-->
 <dialog id="batchPanel" aria-labelledby="batchHeading">
 <div class="admin-head"><h2 id="batchHeading">批量添加设备</h2><button id="batchCancel" aria-label="关闭批量添加" type="button">×</button></div>
 <label>每行一个内网地址，可在前面加名称和空格<textarea id="batchServices" rows="5" maxlength="24576" spellcheck="false" autocomplete="off" placeholder="媒体服务 http://192.168.1.20:8096/&#10;https://192.168.1.1/" aria-describedby="batchServiceStatus"></textarea></label>
@@ -316,6 +315,7 @@ restoreSky();
 <div class="diagactions"><button type="button" id="appendServices" disabled>添加到草稿</button></div>
 </dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><details class="help"><summary>配置说明</summary><p>填写私网 Node Exporter /metrics 地址，最多8个，留空停用。限制指标端口仅供 HomeHub 访问。</p></details><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button data-primary id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
+<!--/admin-fragment-->
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
  <div id="appLANFields" hidden>
@@ -339,6 +339,7 @@ restoreSky();
  <label><input id="monitorEnabled" type="checkbox"> 定时检测设备</label>
  <p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p>
  <div class="settings-actions"><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button><button id="menuMetrics" type="button">设备资源指标</button></div>
+<!--admin-fragment-->
  <details id="notifyDetails" class="settings-section">
   <summary>异常通知 · 飞书</summary>
   <p id="notifySummary" role="status"></p>
@@ -357,6 +358,7 @@ restoreSky();
   <p id="notifyResult" role="status"></p>
  </details>
  <p id="runtimeMessage" role="status"></p><div class="diagactions"><button data-primary id="runtimeSave">保存监控设置</button></div>
+<!--/admin-fragment-->
 </dialog>
 <section id="diag" hidden>
  <section class="admin-block">
@@ -414,30 +416,34 @@ restoreSky();
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div>
  </section>
 </section>
+<!--admin-fragment-->
 <dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><details class="help"><summary>配置说明</summary><p>留空直连 GitHub。支持 HTTP、HTTPS 和 SOCKS5 代理，镜像请填写可信的 HTTPS 前缀。仅用于更新。</p></details><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
+<!--/admin-fragment-->
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p>复制地址到远程浏览器。</p><details class="help"><summary>安全说明</summary><p>共享单管理员工作区，不要在公共电脑保存会话。</p></details><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
 <dialog id="probeDialog"><h2>连接测试</h2><div id="probeAdvice" role="status"></div><details class="help" id="probeDetails"><summary>检测详情</summary><pre class="diagpre" id="probeResult"></pre></details><div class="diagactions"><a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a><button id="probeClose">关闭</button></div></dialog>
 <script id="hubUI">
 /*ui/workspace.js*/
-/*ui/settings.js*/
 /*ui/holidays.js*/
 /*ui/almanac.js*/
 /*ui/tools.js*/
 /*ui/widgets.js*/
 /*ui/device-tabs.js*/
+/*ui/icons.js*/
 /*ui/devices.js*/
 /*ui/editor.js*/
-/*ui/layout.js*/
 /*ui/monitor.js*/
 /*ui/connection.js*/
-/*ui/diagnostics.js*/
 /*ui/assist.js*/
 /*ui/book-notes.js*/
 /*ui/card-view.js*/
 /*ui/shortcuts.js*/
 /*ui/admin-loader.js*/
 /*admin-start*/
+/*ui/settings.js*/
+/*ui/layout.js*/
+/*ui/runtime.js*/
+/*ui/diagnostics.js*/
 /*ui/account.js*/
 /*ui/appearance-editor.js*/
 /*ui/widget-settings.js*/

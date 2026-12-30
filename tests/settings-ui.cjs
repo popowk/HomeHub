@@ -176,6 +176,12 @@ async function checkSettings(browser){
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');
   await page.evaluate(()=>{
+   const observer=new MutationObserver(()=>{});
+   observer.observe(document.querySelector('#cards'),{subtree:true,attributes:true,childList:true,characterData:true});
+   paintStatus();
+   const changes=observer.takeRecords().length;
+   observer.disconnect();
+   if(changes)throw Error('Unchanged device status rewrote '+changes+' DOM nodes');
    const old=statusMap.get('direct');
    statusMap.set('direct',{state:'reachable'});paintStatus();
    if(document.querySelector('#statusFilters').getClientRects().length)throw Error('redundant filters');

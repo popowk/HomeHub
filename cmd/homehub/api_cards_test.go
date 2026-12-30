@@ -64,6 +64,48 @@ func TestBookmarkNotesVisibilityAndConflicts(t *testing.T) {
 	}
 }
 
+func TestSharedIndexVisibilityAndNoteIsolation(t *testing.T) {
+	a, cookie, pub, private := cardFixture(t)
+	r := httptest.NewRequest("GET", a.origin+"/hub", nil)
+	r.AddCookie(cookie)
+	first, err := a.privateLinks(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := a.privateLinks(r); err != nil || again != first {
+		t.Fatal("unchanged session did not reuse its index")
+	}
+	ref := "b:" + a.privateLinkKey(cookie.Value, private.URL)
+	read := `{"ref":"` + ref + `"}`
+	other := loginTestRequest(a, "").Result().Cookies()[0]
+	if navRequest(a, other, "/api/bookmark-note", read, "").Code != 404 ||
+		navRequest(a, cookie, "/go/"+pub.NavRef()[2:], "", "").Code != 404 {
+		t.Fatal("cross-session or navigation reference accepted")
+	}
+	write := `{"ref":"` + ref + `","previous":"","note":"updated"}`
+	if navRequest(a, cookie, "/api/bookmark-note", write, "").Code != 200 || first.catalog.Items[1].Note != "" {
+		t.Fatal("note edit changed the shared snapshot")
+	}
+	next, err := a.privateLinks(r)
+	if err != nil || next == first || !next.sections[0].Items[0].HasNote {
+		t.Fatal("new note was not visible")
+	}
+	catalog, rev, err := a.bookmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.Groups[1].Visibility = "hidden"
+	body, _ := json.Marshal(catalog)
+	if navRequest(a, cookie, "/api/bookmarks", string(body), rev).Code != 200 {
+		t.Fatal("could not hide group")
+	}
+	scope := a.currentCardScope(r)
+	if _, problem := scope.endpoint(private.URL); problem == "" || scope.ref("site:"+private.URL) != "" ||
+		navRequest(a, cookie, "/api/bookmark-note", read, "").Code != 404 {
+		t.Fatal("old private permissions survived the edit")
+	}
+}
+
 func TestAPICardStorageAndAccess(t *testing.T) {
 	a, c, pub, private := cardFixture(t)
 	scope := a.currentCardScope(func() *http.Request { r := httptest.NewRequest("GET", a.origin+"/", nil); r.AddCookie(c); return r }())

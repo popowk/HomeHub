@@ -1,5 +1,4 @@
 const adminViews={menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
-let currentPane=null;
 function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
  if(next===currentPane){$('adminBody').scrollTop=0;return}
@@ -22,25 +21,7 @@ for(const [key,id] of Object.entries(adminViews)){
  view.addEventListener('close',()=>{if(view===currentPane&&!view.open)adminPage()})
 }
 $('menuCatalog').onclick=()=>adminPage();
-let siteInfo={},logoFileURL='',removeLogo=false;
-function applySite(info,logoChanged=false){
- siteInfo=info||{};backdrop.apply(siteInfo);loadLayouts(siteInfo);widgets.apply(siteInfo.widgets);
- const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
- brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
- $('settingsTitle').textContent=title;
- const img=brand.querySelector('img'),svg=brand.querySelector('svg');
- img.hidden=!siteInfo.hasLogo;svg.toggleAttribute('hidden',!!siteInfo.hasLogo);
- img.onerror=()=>{img.hidden=true;svg.removeAttribute('hidden')};
- let favicon=document.querySelector('link[rel=icon]');
- if(siteInfo.hasLogo){
-  const src=logoChanged?'/site-logo?v='+Date.now():img.getAttribute('src')||'/site-logo';
-  if(img.getAttribute('src')!==src)img.src=src;
-  if(!favicon){favicon=document.createElement('link');favicon.rel='icon';document.head.append(favicon)}
-  favicon.href=src
- }else{img.removeAttribute('src');favicon?.remove()}
- const device=services.find(s=>s.id===active);
- document.title=device?device.name+' · '+title:title
-}
+let logoFileURL='',removeLogo=false;
 function logoPreview(file){
  if(logoFileURL)URL.revokeObjectURL(logoFileURL);
  logoFileURL=file?URL.createObjectURL(file):'';
@@ -50,7 +31,7 @@ function logoPreview(file){
 }
 $('menuSite').onclick=()=>{
  if(currentPane===$('sitePanel'))return;
- adminPage('menuSite');const form=$('siteForm');form.reset();removeLogo=false;widgetForm.show();
+ adminPage('menuSite');loadLayouts(siteInfo);const form=$('siteForm');form.reset();removeLogo=false;widgetForm.show();
  for(const el of form.elements)if(el.name)el.value=siteInfo[el.name]||'';
  logoPreview();$('siteMessage').textContent=''
 };
