@@ -110,9 +110,9 @@ restoreSky();
 <div class="admin-head"><h2 id="adminTitle">网站与分类</h2><button id="closeSettings" type="button">关闭</button></div>
 <div class="admin-body" id="adminBody">
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
-<!--admin-fragment-->
 <div id="catalogPage">
 <div class="catalog-actions"><button data-primary id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="manageCards" type="button">API 卡片</button><button id="newGroup">＋ 添加分类</button><button id="openImport" type="button" aria-expanded="false" aria-controls="importPanel" disabled>导入书签</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
+<!--admin-fragment-->
 <section id="importPanel" class="admin-block" hidden>
  <div class="import-tools">
   <label class="import-file">选择书签 HTML<input type="file" accept=".html,.htm,text/html" id="importFile"></label>
@@ -132,9 +132,8 @@ restoreSky();
 <select id="bulkTarget" aria-label="目标分类"></select><button id="moveSites">移动</button><button id="hideSites">隐藏</button><button id="removeSites">删除</button><span id="bulkNote"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
-</div>
 <!--/admin-fragment-->
-<dialog id="securityPage">
+</div><dialog id="securityPage">
  <section class="admin-block session-row">
   <div id="securitySummary" role="status"></div>
   <button id="logoutAll" class="danger" type="button">注销所有会话</button>

@@ -43,7 +43,7 @@ exports.navigation=async (context,origin,name)=>{
 
 exports.hub=async (page,name)=>{
  const shell=await page.content();
- assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage,#sitePanel,#catalogPage,#notifyDetails,#batchPanel,#networkDialog').count(),0);
+ assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage,#sitePanel,#bookList,#notifyDetails,#batchPanel,#networkDialog').count(),0);
  assert.ok(await page.locator('#toolStyle').evaluate(el=>el.sheet.cssRules.length>0));
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  assert.ok(shell.includes('adminFragment0'));
