@@ -42,7 +42,9 @@ function deviceSymbol(src,fallback){
 function loadSymbol(symbol){
  if(!symbol.isConnected||!symbol.dataset.icon)return;
  const img=document.createElement('img');
- img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';
+ img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.fetchPriority='low';
+ const tile=symbol.closest('.book-tile');
+ if(tile)bookNotes.prepare(tile);
  img.onload=()=>symbol.replaceChildren(img);
  img.onerror=()=>{symbol.textContent=symbol.dataset.fallback};
  img.src=symbol.dataset.icon;delete symbol.dataset.icon

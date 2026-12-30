@@ -1,6 +1,19 @@
 const backdrop=(()=>{
  // Start the one visible image while the browser is still parsing the head.
  let timer,look=document.currentScript.dataset,active='',photo;
+ // Keep just two small palettes for this tab. Match the image digest
+ // before reuse and treat storage contents as untrusted numbers.
+ function tint(body,r,g,b,light){
+  body.style.setProperty('--wall-color','rgb('+[r,g,b].join(',')+')');
+  body.style.setProperty('--wall-light',light.toFixed(3))
+ }
+ function restore(body,slot,key){
+  try{
+   const [id,r,g,b,light]=JSON.parse(sessionStorage.getItem('homehub.tint.'+slot));
+   if(id!==key||![r,g,b].every(v=>Number.isInteger(v)&&v>=0&&v<=255)||!Number.isFinite(light)||light<0||light>1)return false;
+   tint(body,r,g,b,light);return true
+  }catch{return false}
+ }
  function refresh(){
   clearTimeout(timer);
   const now=new Date(),h=now.getHours();
@@ -28,10 +41,11 @@ const backdrop=(()=>{
     // One image consumes the preload, paints the wallpaper and supplies the palette.
     const img=photo=document.createElement('img');
     img.className='wallpaper';img.alt='';img.decoding='async';img.fetchPriority='high';
-    img.onload=()=>{if(img===photo)sample(body,img)};
+    if(!restore(body,slot,key))img.onload=()=>{if(img===photo)sample(body,img,slot,key)};
     img.onerror=()=>{
      if(img!==photo)return;
-     img.remove();photo=null;active='';body.classList.remove('pictured')
+     img.remove();photo=null;active='';body.classList.remove('pictured');
+     body.style.setProperty('--wall-color','');body.style.setProperty('--wall-light','')
     };
     img.src=url;body.prepend(img)
    }
@@ -41,7 +55,7 @@ const backdrop=(()=>{
    timer=setTimeout(refresh,Math.max(100,next-now+100))
   }
  }
- function sample(body,image){
+ function sample(body,image,slot,key){
   try{
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=24;
@@ -61,8 +75,9 @@ const backdrop=(()=>{
     if(!main||bin.weight>main.weight)main=bin
    }
    const rgb=[main.r,main.g,main.b].map(x=>Math.round(x/main.count));
-   body.style.setProperty('--wall-color','rgb('+rgb.join(',')+')');
-   body.style.setProperty('--wall-light',(light/(pixels.length/4*255)).toFixed(3))
+   const tone=light/(pixels.length/4*255);
+   tint(body,...rgb,tone);
+   try{sessionStorage.setItem('homehub.tint.'+slot,JSON.stringify([key,...rgb,tone]))}catch{}
   }catch{/* Canvas readback may be restricted. Keep the neutral palette. */}
  }
  function apply(info){

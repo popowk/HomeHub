@@ -83,3 +83,35 @@ console.log('Single early wallpaper preload, local clock boundaries, opacity and
  assert.equal(style['--wall-color'],'');assert.equal(style['--wall-light'],'');
 }
 console.log('Dominant tint, luminance, stale loads, restricted canvas and hidden wallpaper passed');
+
+{
+ const entries=new Map(),sessionStorage={getItem:k=>entries.get(k)||null,setItem:(k,v)=>entries.set(k,v)};
+ let reads=0;
+ function paint(key){
+  const style={},document={body:mockBody(style),currentScript:{dataset:{day:key,opacity:45}},addEventListener(){},
+   createElement(tag){
+    if(tag==='canvas')return {getContext:()=>({drawImage(){},getImageData(){reads++;return {data:[30,90,120,255]}}})};
+    return {}
+   }};
+  vm.runInNewContext(source('appearance'),{document,sessionStorage,clearTimeout(){},setTimeout(){}});
+  return {style,img:document.body.image}
+ }
+ const first=paint(day);
+ first.img.onload();
+ const repeat=paint(day);
+ assert.equal(repeat.style['--wall-color'],'rgb(30,90,120)');
+ repeat.img.onload?.();
+ assert.equal(reads,1);
+ repeat.img.onerror();
+ assert.equal(repeat.style['--wall-color'],'');
+ const changed=paint(night);
+ assert.equal(changed.style['--wall-color'],'');
+ changed.img.onload();
+ entries.set('homehub.tint.day',JSON.stringify([night,800,1,2,.4]));
+ const damaged=paint(night);
+ assert.equal(damaged.style['--wall-color'],'');
+ damaged.img.onload();
+ assert.equal(reads,3);
+ assert.equal(entries.size,1)
+}
+console.log('Wallpaper palette reuse, invalidation and invalid storage passed');

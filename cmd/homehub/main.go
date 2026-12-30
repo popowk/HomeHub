@@ -406,7 +406,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/config":
   w.Header().Set("Content-Type","application/json")
   if r.Method=="GET"{
-   a.mu.RLock();defer a.mu.RUnlock()
+   a.mu.RLock()
    w.Header().Set(serviceRevisionHeader,serviceRevision(a.services))
    meta:=map[string]any{"site":a.site().summary(),"services":a.services,"device_routes":a.routeLabelsLocked(r),"ddns_panel":a.ddnsEnabled(r),"ddns_managed":a.ddnsEnabled(r)&&managedDDNS(),"device_prefill":a.fillAvailability(),"version":version,"shared_proxy_disabled":a.disableSharedProxy,"adaptive_proxy_status":a.adaptiveProxyStatus(r),"lan_entry":a.localDeviceEntry(r),"lan_managed":a.appLANManagedByEnv(),"loopback_lan_setup":a.loopbackPortalOrigin(r)!="","device_top_nav":a.deviceTopNavSettingsLocked(r),"device_pin_totp_required":len(a.totpSecret)>0}
    if r.Header.Get("X-HomeHub-View")=="hub"{
@@ -421,7 +421,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
     meta["native_workspace_isolated"]=true;meta["native_workspace"]=nw.optionsLocked()
     meta["ddns_panel"]=false;delete(meta,"device_routes");delete(meta,"device_prefill")
    }
-   json.NewEncoder(w).Encode(meta);return
+   // Serialize a consistent snapshot, then release the service lock before network I/O.
+   data,err:=json.Marshal(meta)
+   a.mu.RUnlock()
+   if err!=nil{http.Error(w,"配置生成失败",500);return}
+   writeConfigResponse(w,r,append(data,'\n'));return
   }
   if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
   var rev string
