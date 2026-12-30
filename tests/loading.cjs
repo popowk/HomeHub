@@ -48,11 +48,17 @@ exports.hub=async (page,name)=>{
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  assert.ok(shell.includes('adminFragment0'));
  if(name!=='chromium')return;
- const html=await (await page.request.get(new URL('/hub',page.url()).href)).text();
- const src=html.match(/<script id="hubUI"[^>]*><\/script>/)[0];
+ const response=await page.request.get(new URL('/hub',page.url()).href);
+ assert.equal(response.status(),200);
+ const html=await response.text();
+ // The onerror attribute contains an arrow, so '>' is not a tag boundary.
+ const start=html.indexOf('<script id="hubUI"');
+ const end=html.indexOf('</script>',start);
+ assert.ok(start>=0&&end>start,'expected the deferred UI script');
+ const src=html.slice(start,end+'</script>'.length);
  // For a like-for-like comparison, leave all the current styles and editor
  // markup inline, as the pre-split page did. Use the same bundle tag.
- const full=require('./hub-page.cjs').replace(/<script id="hubUI">[\s\S]*?<\/script>/,src);
+ const full=require('./hub-page.cjs').replace(/<script id="hubUI">[\s\S]*?<\/script>/,()=>src);
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));
  assert.ok(Buffer.byteLength(html)<Buffer.byteLength(full)*.70);
