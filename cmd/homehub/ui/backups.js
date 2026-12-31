@@ -7,7 +7,7 @@ function clearBackups(){
  backupView++;backupItems=[];legacyItems=[];backupPolicy=null;
  $('backupSummary').hidden=$('moreVersions').hidden=legacyBox.hidden=true;
  policyForm.hidden=$('snapshotNow').disabled=true;legacyToken='';
- $('versionCount').textContent='';$('backupRows').replaceChildren();$('legacyRows').replaceChildren();historyMsg.replaceChildren()
+ setText('versionCount','');$('backupRows').replaceChildren();$('legacyRows').replaceChildren();historyMsg.replaceChildren()
 }
 function backupStatus(text='',tone=''){
  historyMsg.textContent=text;historyMsg.dataset.tone=tone
@@ -25,7 +25,7 @@ $('diagnostics').onclick=()=>{
 };
 function openMaintenance(){
  adminPage('diagnostics');
- $('updateResult').textContent='';$('logSearch').value='';$('legacyList').hidden=true;expandedHistory=false;
+ setText('updateResult','');$('logSearch').value='';$('legacyList').hidden=true;expandedHistory=false;
  const s=$('logService');s.replaceChildren(new Option('全部设备',''));
  for(const x of services)s.add(new Option(x.name,x.id));
  if(active)s.value=active;
@@ -39,14 +39,14 @@ $('leaveDraft').onclick=()=>{if(!$('editor').inert)openMaintenance()};
 function showPolicy(){
  for(const [key,value] of Object.entries(backupPolicy.settings))policyForm.elements.namedItem(key).value=value;
  $('backupTime').disabled=$('backupFrequency').value==='off';
- $('policyActions').hidden=true;$('policyMessage').textContent='';policyForm.hidden=false;
+ $('policyActions').hidden=true;setText('policyMessage','');policyForm.hidden=false;
  showNextBackup(backupPolicy)
 }
 $('cancelBackupOptions').onclick=showPolicy;
 policyForm.oninput=policyForm.onchange=()=>{
  $('backupTime').disabled=$('backupFrequency').value==='off';
  $('policyActions').hidden=Object.entries(backupPolicy.settings).every(([k,v])=>policyForm.elements.namedItem(k).value===String(v));
- $('policyMessage').textContent='';backupStatus()
+ setText('policyMessage','');backupStatus()
 };
 policyForm.onsubmit=async e=>{
  e.preventDefault();
@@ -58,7 +58,7 @@ policyForm.onsubmit=async e=>{
   showPolicy();backupStatus('备份设置已保存','success')
  }catch(e){
   if(e.status===409)await refreshBackups('其他页面已更改设置，请重新核对。','error');
-  else $('policyMessage').textContent='设置保存失败，请重试。'
+  else setText('policyMessage','设置保存失败，请重试。')
  }finally{savingSnapshot=false;$('settingsMenu').inert=false}
 };
 function backupDate(iso){
@@ -102,8 +102,8 @@ function renderRows(root,rows){
 function renderVersions(){
  closeReview();
  const n=backupItems.length;
- $('versionCount').textContent=n+' 份';
- $('moreVersions').hidden=n<=3;$('moreVersions').textContent=expandedHistory?'收起':'展开全部 '+n+' 份';
+ setText('versionCount',n+' 份');
+ $('moreVersions').hidden=n<=3;setText('moreVersions',expandedHistory?'收起':'展开全部 '+n+' 份');
  renderRows($('backupRows'),expandedHistory?backupItems:backupItems.slice(0,3));
  if(!n)$('backupRows').append(adminNode('p','暂无全局备份'))
 }
@@ -111,7 +111,7 @@ $('moreVersions').onclick=()=>{expandedHistory=!expandedHistory;renderVersions()
 function showLegacy(open){
  $('legacyList').hidden=!open;
  $('legacyToggle').setAttribute('aria-expanded',String(open));
- $('legacyToggle').textContent=open?'收起记录':'查看记录';
+ setText('legacyToggle',open?'收起记录':'查看记录');
  renderRows($('legacyRows'),open?legacyItems:[])
 }
 $('legacyToggle').onclick=()=>{closeReview();showLegacy($('legacyList').hidden)};
@@ -124,10 +124,10 @@ async function refreshBackups(message='',tone='success'){
   const {policy,items,legacy,legacyRevision}=await fetchJSON('/api/history');
   if(view!==backupView)return;
   backupPolicy=policy;backupItems=items;legacyItems=legacy;
-  legacyToken=legacyRevision;legacyBox.hidden=!legacy.length;$('legacyCount').textContent=legacySummary(legacy);
+  legacyToken=legacyRevision;legacyBox.hidden=!legacy.length;setText('legacyCount',legacySummary(legacy));
   showLegacy(legacy.length>0&&!$('legacyList').hidden);
-  $('lastBackup').textContent=items.length?backupDate(items[0].created):'暂无';
-  $('backupBytes').textContent=backupSize(items);
+  setText('lastBackup',items.length?backupDate(items[0].created):'暂无');
+  setText('backupBytes',backupSize(items));
   if(dirty&&prior?.revision===policy.revision){policyForm.hidden=false;showNextBackup(policy)}
   else showPolicy();
   $('backupSummary').hidden=false;

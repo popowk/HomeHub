@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,8 +14,7 @@ import (
 // Resolve only saved, visible sites. Never accept an arbitrary fetch URL.
 func (b bookmark) IconKey() string {
 	u, _ := url.Parse(b.URL)
-	h := sha256.Sum256([]byte(strings.ToLower(u.Scheme + "://" + u.Host)))
-	return hex.EncodeToString(h[:])
+	return contentRevision([]byte(strings.ToLower(u.Scheme + "://" + u.Host)))
 }
 
 var iconSlots = make(chan struct{}, 6)
@@ -172,8 +169,7 @@ func respondIcon(w http.ResponseWriter, r *http.Request, data []byte, kind strin
 	}
 	// Only public site icons can be reused. Device and private icons stay no-store.
 	if w.Header().Get("Cache-Control") == publicIconCache {
-		hash := sha256.Sum256(data)
-		tag := `"` + hex.EncodeToString(hash[:]) + `"`
+		tag := `"` + contentRevision(data) + `"`
 		w.Header().Set("ETag", tag)
 		if r.Header.Get("If-None-Match") == tag {
 			w.WriteHeader(http.StatusNotModified)

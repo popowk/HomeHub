@@ -15,8 +15,7 @@ type backupInfo struct {
 }
 
 func (a *App) listBackups(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "GET" {
-		http.Error(w, "Method not allowed", 405)
+	if !requireGet(w, r) {
 		return
 	}
 	a.mu.RLock()
@@ -36,8 +35,7 @@ func (a *App) listBackups(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 func (a *App) readBackup(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "GET" {
-		http.Error(w, "Method not allowed", 405)
+	if !requireGet(w, r) {
 		return
 	}
 	id := r.URL.Query().Get("id")

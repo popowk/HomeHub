@@ -21,7 +21,7 @@ type diskSessions struct{
  Sessions map[string]time.Time `json:"sessions"`
  LastTOTP int64 `json:"last_totp"`
 }
-func(a *App) sessionPath()string{return filepath.Join(filepath.Dir(a.file),"session-state.json")}
+func(a *App) sessionPath()string{return a.dataPath("session-state.json")}
 func(a *App) credentialBinding(root []byte)string{
  h:=hmac.New(sha256.New,root);h.Write([]byte("homehub-session-credentials-v1"))
  if a.storedPassword!=nil{h.Write([]byte{1});h.Write([]byte(a.storedPassword.Salt));h.Write([]byte(a.storedPassword.Hash))}else{h.Write([]byte{0});h.Write(a.password[:])}
@@ -35,7 +35,7 @@ func(a *App) initSessionState()error{
  if os.Getenv("HOMEHUB_PERSIST_SESSIONS")=="0"{if e:=os.Remove(a.sessionPath());e!=nil&&!os.IsNotExist(e){return e};return nil}
  // Old supervisors may run old binaries which cannot revoke persistent sessions.
  // Only enable when the supervisor explicitly handles this migration boundary.
- b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","session-capable"))
+ b,e:=os.ReadFile(filepath.Join(a.dataPath("update"), "session-capable"))
  if e!=nil||string(b)!="1\n"{if e:=os.Remove(a.sessionPath());e!=nil&&!os.IsNotExist(e){return e};return nil}
  a.durableSessions=true
  var d diskSessions
@@ -70,12 +70,7 @@ func(a *App) saveSessionsLocked()error{
  if !a.durableSessions{return nil}
  d:=diskSessions{1,base64.RawURLEncoding.EncodeToString(a.sessionRoot),a.sessionBinding,a.sessions,a.lastTOTPStep}
  dir:=filepath.Dir(a.file)
- f,e:=os.CreateTemp(dir,".session-state-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(d);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e}
- if e=f.Close();e!=nil{return e}
- if e=os.Rename(f.Name(),a.sessionPath());e!=nil{return e}
+ if e:=writePrivateJSON(a.sessionPath(),".session-state-",d);e!=nil{return e}
  // Sync directory entry on Linux as well.
  df,e:=os.Open(dir);if e!=nil{return e};defer df.Close();return df.Sync()
 }

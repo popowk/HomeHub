@@ -2,7 +2,7 @@ const lookForm=(()=>{
  const slots=['day','night'],blur=$('wallBlur'),opacity=$('wallOpacity');
  const files={},versions={},busy=new Set(),failed=new Set();
  function paint(){
-  $('blurOut').textContent=blur.value+' px';$('opacityOut').textContent=opacity.value+'%';
+  setText('blurOut',blur.value+' px');setText('opacityOut',opacity.value+'%');
   for(const slot of slots){
    const img=$(slot+'Preview');
    img.style.filter='blur('+blur.value/4+'px)';img.style.opacity=opacity.value/100
@@ -50,7 +50,7 @@ const lookForm=(()=>{
   $(slot+'Select').onclick=()=>input.click();
   $(slot+'Clear').onclick=()=>{
    versions[slot]=Symbol();busy.delete(slot);failed.delete(slot);files[slot]='';input.value='';present(slot,'');
-   $('siteMessage').textContent=''
+   setText('siteMessage','')
   };
   input.onchange=async()=>{
    const file=input.files[0];if(!file)return;
@@ -70,7 +70,7 @@ const lookForm=(()=>{
   }
  }
  function read(body){
-  if(busy.size||failed.size){$('siteMessage').textContent=busy.size?'图片处理中，请稍后保存':'请重新选择或移除无效壁纸';return false}
+  if(busy.size||failed.size){setText('siteMessage',busy.size?'图片处理中，请稍后保存':'请重新选择或移除无效壁纸');return false}
   body.look={minimalNav:$('minimalNav').checked,minimalHub:$('minimalHub').checked,blur:+blur.value,opacity:+opacity.value};
   for(const slot of slots)if(files[slot]!==undefined)body[slot]=files[slot];
   return true

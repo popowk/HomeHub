@@ -2,13 +2,10 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"sync"
 	"time"
 )
@@ -44,7 +41,7 @@ func (a *App) initChecksLocked() {
 		c.failed = true
 	}
 }
-func checkKey(raw string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) }
+func checkKey(raw string) string { return contentRevision([]byte(raw)) }
 func checkEligible(cat bookmarkCatalog) map[int]string {
 	allowed := map[string]bool{}
 	for _, g := range cat.Groups {
@@ -178,11 +175,10 @@ func (a *App) checksAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	var in struct{ Action string }
 	if r.Method != "GET" {
-		if r.Method != "POST" || !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			w.WriteHeader(403)
+		if !a.requireJSONPost(w, r) {
 			return
 		}
-		if !decodeSettings(http.MaxBytesReader(w, r.Body, 256), &in) || in.Action == "" {
+		if !decodeBody(w, r, 256, &in) || in.Action == "" {
 			w.WriteHeader(400)
 			return
 		}

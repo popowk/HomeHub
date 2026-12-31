@@ -66,16 +66,12 @@ func(a *App) proxyPathDiagnostic(r *http.Request){
  u,e:=url.Parse(raw);if e!=nil||!strings.HasPrefix(u.Path,"/p/"){return}
  p:=strings.SplitN(strings.TrimPrefix(u.Path,"/p/"),"/",2)
  if len(p)!=2{return}
- a.mu.RLock();found:=false;for _,s:=range a.services{if s.ID==p[0]&&s.Mode!="direct"{found=true;break}};a.mu.RUnlock()
- if !found{return}
+ service:=a.serviceByID(p[0])
+ if service.ID==""||service.Mode=="direct"{return}
  // Never route a root-level request automatically from Referer. Multiple
  // applications share the origin and root API paths belong to HomeHub.
- a.authDiagMu.Lock()
- if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
  routeClass:=escapedServiceRouteClass(p[0],r.URL.Path)
- key:="escaped_proxy:"+p[0]+":"+routeClass
- if time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
- a.authDiag[key]=time.Now();a.authDiagMu.Unlock()
+ if !a.allowDiagnostic("escaped_proxy:"+p[0]+":"+routeClass,5*time.Second){return}
  detail:="request_left_service_prefix"
  if routeClass!="other"{detail+=";class="+routeClass}
  a.event("proxy_path_escape",p[0],0,0,detail)

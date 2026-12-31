@@ -1,3 +1,17 @@
+// Ignore a stale read if the same dialog was reopened before it finished.
+const settingReads=new Map();
+async function readSettings(name,url,fill){
+ const dialog=$(name+'Dialog'),save=$(name+'Save'),msg=$(name+'Message');
+ const request=fetchJSON(url);settingReads.set(name,request);
+ const current=()=>dialog.open&&settingReads.get(name)===request;
+ save.disabled=true;msg.textContent='读取中…';
+ try{
+  const data=await request;
+  if(current()){msg.textContent=fill(data)||'';save.disabled=false}
+ }catch(e){if(current())msg.textContent=e.message}
+ finally{if(settingReads.get(name)===request)settingReads.delete(name)}
+}
+function trimmed(id){return $(id).value.trim()}
 const adminViews={menuSite:'sitePanel',menuSecurity:'securityPage',menuServices:'editor',menuRuntime:'runtimeDialog',ddnsPanel:'dnsView',diagnostics:'diag'};
 function adminPage(key='menuCatalog'){
  const next=key==='menuCatalog'?null:$(adminViews[key]);
@@ -8,7 +22,7 @@ function adminPage(key='menuCatalog'){
  if(prev instanceof HTMLDialogElement)prev.close();else if(prev)prev.hidden=true;
  clearPasswordFields();
  $('catalogPage').hidden=!!next;
- $('adminTitle').textContent=$(key).textContent;
+ setText('adminTitle',$(key).textContent);
  for(const b of document.querySelectorAll('.admin-rail .settings-menu button')){
   if(b.id===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
  }
@@ -33,15 +47,15 @@ $('menuSite').onclick=()=>{
  if(currentPane===$('sitePanel'))return;
  adminPage('menuSite');loadLayouts(siteInfo);const form=$('siteForm');form.reset();removeLogo=false;widgetForm.show();
  for(const el of form.elements)if(el.name)el.value=siteInfo[el.name]||'';
- logoPreview();$('siteMessage').textContent=''
+ logoPreview();setText('siteMessage','')
 };
 $('uploadLogo').onclick=()=>$('logoFile').click();
 $('logoFile').onchange=()=>{
  const file=$('logoFile').files[0];if(!file)return;
  if(file.size>204800||(!['image/png','image/jpeg','image/gif','image/x-icon','image/vnd.microsoft.icon'].includes(file.type)&&!/[.]ico$/i.test(file.name))){
-  $('logoFile').value='';logoPreview();$('siteMessage').textContent='请选择 200 KB 以内的 PNG、JPG、GIF 或 ICO。';return
+  $('logoFile').value='';logoPreview();setText('siteMessage','请选择 200 KB 以内的 PNG、JPG、GIF 或 ICO。');return
  }
- removeLogo=false;$('logoURL').value='';$('siteMessage').textContent='';logoPreview(file)
+ removeLogo=false;$('logoURL').value='';setText('siteMessage','');logoPreview(file)
 };
 $('logoURL').oninput=()=>{if($('logoURL').value){$('logoFile').value='';removeLogo=false;logoPreview()}};
 $('clearLogo').onclick=()=>{removeLogo=true;$('logoFile').value=$('logoURL').value='';logoPreview()};
@@ -50,7 +64,7 @@ $('siteForm').onsubmit=async e=>{
  e.preventDefault();
  const msg=$('siteMessage'),body=Object.fromEntries(new FormData(e.target));
  body.widgets=widgetForm.read();if(!body.widgets||!lookForm.read(body))return;
- const file=$('logoFile').files[0];body.logoURL=$('logoURL').value.trim();body.removeLogo=removeLogo;
+ const file=$('logoFile').files[0];body.logoURL=trimmed('logoURL');body.removeLogo=removeLogo;
  $('siteSave').disabled=true;msg.textContent='正在保存…';
  try{
   if(file)body.logo=await new Promise((resolve,reject)=>{

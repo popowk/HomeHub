@@ -64,12 +64,12 @@ func (a *App) authSummary()map[string]any{
  return map[string]any{"totp_enabled":len(a.totpSecret)>0,"active_sessions":len(a.sessions),"max_sessions":maxSessions,"session_lifetime_hours":hours,"password_complexity_required":false,"web_password_supported":a.webPasswordSupported(),"session_stream_cancellation":true,"persistent_sessions":a.durableSessions,"cookie_secure":a.secure,"origin_configured":a.origin!="","origin_valid":a.origin==""||normalizedOrigin(a.origin,false)!="","http_secure_cookie_mismatch":a.secure&&strings.HasPrefix(normalizedOrigin(a.origin,false),"http://")}
 }
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  s:=a.authSummary();markNativeAuthSummary(s,r)
  writeJSON(w, s)
 }
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  e:=a.revokeAllSessions()
  a.expireCookie(w,r);if e!=nil{http.Error(w,"当前会话已注销，但磁盘保存失败。",500);return};a.event("logout_all","",200,0,"")
  w.Header().Set("Content-Type","application/json");fmt.Fprintln(w,"{}")

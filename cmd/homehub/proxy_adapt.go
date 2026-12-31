@@ -199,21 +199,12 @@ func adaptDeviceResponseWithWorkspace(resp *http.Response, target *url.URL, base
 	if !theme && (mimeType != "text/html" || (resp.StatusCode != http.StatusOK && !authDoc)) {
 		return nil
 	}
-	switch strings.ToLower(params["charset"]) {
-	case "", "utf-8", "utf8", "us-ascii":
-	default:
+	if !supportedCharset(params) {
 		return nil
 	}
-	body := resp.Body
-	b, err := io.ReadAll(io.LimitReader(body, maxAdaptiveHTML+1))
-	if err != nil {
+	b, err := readAsset(resp, maxAdaptiveHTML)
+	if err != nil || b == nil {
 		return err
-	}
-	if len(b) > maxAdaptiveHTML {
-		// A larger page stays untouched and streams without being buffered
-		// in its entirety. Preserve the original body's Close semantics.
-		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
-		return nil
 	}
 	if values := resp.Header.Values("Refresh"); !theme && len(values) == 1 {
 		if next, ok := scopeDeviceRefresh(values[0], target, base); ok && localRefreshBase(b, target) {
@@ -242,14 +233,42 @@ func adaptDeviceResponseWithWorkspace(resp *http.Response, target *url.URL, base
 		}
 		next, changed = adaptDeviceHTMLWithQuickstart(b, target, base, quickstartRoot, options...)
 	}
-	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
-	if changed {
-		resp.ContentLength = int64(len(next))
-		resp.TransferEncoding = nil
-		resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
-		for _, h := range []string{"Etag", "Digest", "Content-Digest", "Repr-Digest", "Content-MD5", "Last-Modified", "Accept-Ranges"} {
-			resp.Header.Del(h)
-		}
-	}
+	replaceAsset(resp, next, changed)
 	return nil
+}
+
+// Oversized assets are passed through without buffering the rest. A nil
+// sample with no error means the prefix was reattached to the source.
+func readAsset(resp *http.Response, limit int64) ([]byte, error) {
+	body := resp.Body
+	b, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
+		return nil, nil
+	}
+	return b, nil
+}
+
+func replaceAsset(resp *http.Response, next []byte, changed bool) {
+	resp.Body = preservedProxyBody{bytes.NewReader(next), resp.Body}
+	if !changed {
+		return
+	}
+	resp.ContentLength = int64(len(next))
+	resp.TransferEncoding = nil
+	for _, h := range []string{"Transfer-Encoding", "ETag", "Content-MD5", "Digest", "Content-Digest", "Repr-Digest", "Last-Modified", "Accept-Ranges"} {
+		resp.Header.Del(h)
+	}
+	resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
+}
+
+func supportedCharset(params map[string]string) bool {
+	switch strings.ToLower(params["charset"]) {
+	case "", "utf-8", "utf8", "us-ascii":
+		return true
+	}
+	return false
 }

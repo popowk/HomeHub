@@ -2,13 +2,9 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
 const maxWorkspaceAsset = 192 * 1024
@@ -162,39 +158,41 @@ func adaptWorkspaceAsset(resp *http.Response, asset workspaceAsset) error {
 	return adaptWorkspaceAssetWithLimit(resp, asset, maxWorkspaceAsset)
 }
 
-func adaptWorkspaceAssetWithLimit(resp *http.Response, asset workspaceAsset, limit int64) error {
+// Only patch an entire, unencoded asset with the known path and exact contents.
+func verifiedAsset(resp *http.Response, asset workspaceAsset, limit int64, checkCharset bool) ([]byte, error) {
 	if resp.Request == nil || resp.Request.URL == nil || resp.Request.Method != http.MethodGet ||
 		resp.Request.URL.Path != asset.path || resp.Request.URL.RawPath != "" ||
 		resp.StatusCode != http.StatusOK || resp.Body == nil || resp.ContentLength > limit ||
 		noTransform(resp.Header) || resp.Header.Get("Content-Encoding") != "" ||
 		resp.Header.Get("Content-Disposition") != "" || resp.Header.Get("Content-Range") != "" {
-		return nil
+		return nil, nil
 	}
 	mt, params, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if err != nil || (asset.mime == "js" && mt != "text/javascript" && mt != "application/javascript") || (asset.mime != "js" && mt != asset.mime) {
-		return nil
+		return nil, nil
 	}
-	switch strings.ToLower(params["charset"]) {
-	case "", "utf-8", "utf8", "us-ascii":
-	default:
-		return nil
+	if checkCharset && !supportedCharset(params) {
+		return nil, nil
 	}
-	body := resp.Body
-	b, err := io.ReadAll(io.LimitReader(body, limit+1))
-	if err != nil {
+	b, err := readAsset(resp, limit)
+	if err != nil || b == nil {
+		return nil, err
+	}
+	if contentRevision(b) != asset.digest {
+		replaceAsset(resp, b, false)
+		return nil, nil
+	}
+	return b, nil
+}
+
+func adaptWorkspaceAssetWithLimit(resp *http.Response, asset workspaceAsset, limit int64) error {
+	b, err := verifiedAsset(resp, asset, limit, true)
+	if err != nil || b == nil {
 		return err
-	}
-	if int64(len(b)) > limit {
-		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
-		return nil
-	}
-	resp.Body = preservedProxyBody{bytes.NewReader(b), body}
-	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != asset.digest {
-		return nil
 	}
 	for _, edit := range asset.edits {
 		if bytes.Count(b, []byte(edit.before)) != edit.count {
+			replaceAsset(resp, b, false)
 			return nil
 		}
 	}
@@ -202,13 +200,7 @@ func adaptWorkspaceAssetWithLimit(resp *http.Response, asset workspaceAsset, lim
 	for _, edit := range asset.edits {
 		next = bytes.Replace(next, []byte(edit.before), []byte(edit.after), edit.count)
 	}
-	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
-	resp.ContentLength = int64(len(next))
-	resp.TransferEncoding = nil
-	resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
-	for _, h := range []string{"Transfer-Encoding", "ETag", "Digest", "Content-Digest", "Repr-Digest", "Content-MD5", "Last-Modified", "Accept-Ranges"} {
-		resp.Header.Del(h)
-	}
+	replaceAsset(resp, next, true)
 	resp.Header.Set("Cache-Control", "no-store")
 	return nil
 }

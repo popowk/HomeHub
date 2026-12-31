@@ -91,11 +91,7 @@ func isHomeNavigation(r *http.Request)bool{
 func(a *App) sameOrigin(r *http.Request)bool{return a.originFailure(r)==""}
 func(a *App) authDiagnostic(kind,reason string,status int){
  // A bounded set of fixed categories; avoid filling disk on repeated bad cookies.
- k:=kind+":"+reason
- a.authDiagMu.Lock()
- if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
- if time.Since(a.authDiag[k])<30*time.Second{a.authDiagMu.Unlock();return}
- a.authDiag[k]=time.Now();a.authDiagMu.Unlock()
+ if !a.allowDiagnostic(kind+":"+reason,30*time.Second){return}
  log.Printf("HomeHub auth: %s reason=%s status=%d",kind,reason,status)
  a.event(kind,"",status,0,reason)
 }

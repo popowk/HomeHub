@@ -23,7 +23,7 @@ function initLayouts(){
   const manual=Number(choice.value),columns=mobile?auto:manual||auto;
   choice.options[0].textContent='自动：'+auto+' 列';
   $('mobileColumns').hidden=!mobile||!manual;
-  $('mobileColumns').textContent='手机 '+columns+' 列';
+  setText('mobileColumns','手机 '+columns+' 列');
   card.disabled=manual>0;
   width.disabled=mobile&&!nav;
   const grid=$('previewCards');
@@ -40,23 +40,23 @@ function initLayouts(){
   card.min=pref.min;card.max=pref.max;card.step=pref.step;
   card.value=Number.isFinite(saved?.card)?saved.card:pref.card;
   width.value=Number.isFinite(saved?.width)?saved.width:100;
-  $('layoutHint').textContent='';preview()
+  setText('layoutHint','');preview()
  }
  function save(){
   preview();
   const page=picker.value,body={page,width:width.valueAsNumber,card:card.valueAsNumber};
   body.columns=Number(choice.value);
   savedPages[page]=body;
-  $('layoutHint').textContent='保存中…';
+  setText('layoutHint','保存中…');
   const update=async()=>{
    try{
     const value=await fetchJSON('/api/layout',jsonPost(body));
     siteInfo[page]=value;
-    if(savedPages[page]===body&&picker.value===page)$('layoutHint').textContent='已保存，所有浏览器刷新后生效'
+    if(savedPages[page]===body&&picker.value===page)setText('layoutHint','已保存，所有浏览器刷新后生效')
    }catch{
     if(savedPages[page]===body){
      savedPages[page]=siteInfo[page];
-     if(picker.value===page){show();$('layoutHint').textContent='保存失败，请重试'}
+     if(picker.value===page){show();setText('layoutHint','保存失败，请重试')}
      else applyHub(savedPages.hub)
     }
    }finally{if(pending[page]===task)delete pending[page]}

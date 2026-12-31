@@ -96,15 +96,8 @@ func (a *App) recordLANSetupFailure(kind string, status int, d lanSetupDiagnosti
 		key += ":" + p.PeerRelation + ":" + p.GatewayRelation
 		detail += ";socket_local=" + p.LocalAddr + ";entry_vs_socket_local=" + p.EntryRelation + ";local_interface=" + p.InterfaceKind + ";peer_vs_interface=" + p.PeerRelation + ";peer_vs_default_gateway=" + p.GatewayRelation
 	}
-	a.authDiagMu.Lock()
-	if a.authDiag == nil {
-		a.authDiag = map[string]time.Time{}
-	}
-	if time.Since(a.authDiag[key]) < 30*time.Second {
-		a.authDiagMu.Unlock()
+	if !a.allowDiagnostic(key, 30*time.Second) {
 		return
 	}
-	a.authDiag[key] = time.Now()
-	a.authDiagMu.Unlock()
 	a.event(kind, "", status, 0, detail)
 }

@@ -7,11 +7,9 @@ async function openCertificate(saved,draftRow,enable){
  if(typeof showCertificate!=='function'&&!await needUI('access'))return;
  if(!$('devicePinDialog').open&&services.some(s=>s.id===saved.id&&s.url===saved.url))showCertificate(saved,draftRow,enable)
 }
-function ikuaiButton(s){return adminAction('使用爱快证书',()=>openCertificate(s,null,true))}
 // A peer certificate proves a TCP connection, not a working HTTPS page.
 function portOnly(p){
- return p?.error==='tls_certificate'&&p.error_stage==='tls_handshake'&&
-  ['untrusted_issuer','address_mismatch','certificate_time'].includes(p.tls_problem)
+ return p?.error==='tls_certificate'&&p.error_stage==='tls_handshake'&&p.tls_problem!=='pin_mismatch'
 }
 function probeFailure(p){
  if(p.error==='tls_certificate')return {pin_mismatch:'设备证书指纹不匹配',untrusted_issuer:'设备证书颁发者不受信任',address_mismatch:'设备地址与证书不匹配',certificate_time:'设备证书已过期或尚未生效'}[p.tls_problem]||'设备证书校验失败';
@@ -19,7 +17,7 @@ function probeFailure(p){
  return {dns:'设备域名解析失败',tls:'TLS 握手失败',connection_refused:'设备端口拒绝连接',unreachable:'HomeHub 主机无法到达设备',connection_closed:'设备提前关闭连接',invalid_target:'设备地址不正确'}[p.error]||'连接失败';
 }
 async function testDevice(id){
- const device=services.find(s=>s.id===id);
+ const device=serviceById(id);
  if(!device)return;
  const dialog=$('probeDialog'),root=$('probeAdvice'),retry=$('probeRetry');
  pendingProbe?.abort();
@@ -28,9 +26,9 @@ async function testDevice(id){
  root.textContent='正在从 HomeHub 检测 '+device.name+'…';
  root.setAttribute('aria-busy','true');
  directLink($('probeDirect'),null);
- $('probeDetails').open=false;$('probeDetails').hidden=true;$('probeResult').textContent='';$('probeCertificate').textContent='';
+ $('probeDetails').open=false;$('probeDetails').hidden=true;$('probeResult').textContent='';$('probeCertificate').replaceChildren();
  $('probeCopy').hidden=true;$('probeCopy').onclick=null;$('probeCopyText').hidden=true;$('probeCopyText').value='';
- $('probeCopyStatus').textContent='';
+ setText('probeCopyStatus','');
  retry.onclick=()=>testDevice(id);retry.disabled=true;
  if(!dialog.open)dialog.showModal();
  dialog.scrollTop=0;
@@ -40,7 +38,7 @@ async function testDevice(id){
    typeof showProbeReport==='function'?null:loadUIBundle('probe')
   ]);
   if(request.signal.aborted||!dialog.open)return;
-  const current=services.find(s=>s.id===id);
+  const current=serviceById(id);
   if(!current||current.url!==device.url||current.mode!==device.mode){
    root.textContent='设备配置已变更，请关闭后重新选择设备。';return
   }

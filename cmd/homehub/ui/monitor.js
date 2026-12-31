@@ -1,4 +1,5 @@
 let statusFilter='all';
+function setText(id,text){updateText($(id),text)}
 function updateText(node,text){
  if(node.textContent!==text)node.textContent=text
 }
@@ -29,7 +30,7 @@ $('statusFilters').onclick=e=>{
  statusFilter=b.dataset.filter;filterHubCards()
 };
 function paintStatus(){
- const labels={tcp:'端口已通',reachable:'可连接',restricted:'访问受限',degraded:'服务异常',unreachable:'连接失败',unknown:'未检测',disabled:'监控关闭'};
+ const labels={tcp:'已连通',reachable:'可连接',restricted:'访问受限',degraded:'服务异常',unreachable:'连接失败',unknown:'未检测',disabled:'监控关闭'};
  const counts={all:services.length,online:0,issue:0,unknown:0};
  for(const node of document.querySelectorAll('[data-status-id]')){
   const x=statusMap.get(node.dataset.statusId),probe=x?.probe;
@@ -65,9 +66,6 @@ function paintStatus(){
  $('statusFilters').parentElement.toggleAttribute('hidden',redundant);
  if(redundant||!counts[statusFilter])statusFilter='all';
  filterHubCards();
- for(const b of document.querySelectorAll('[data-ikuai-id]')){
-  const s=services.find(row=>row.id===b.dataset.ikuaiId);b.toggleAttribute('hidden',!offerIKuai(s,statusMap.get(b.dataset.ikuaiId)?.probe))
- }
 }
 let polling=false,statusFailures=0,statusRetryAt=0;
 function pollOverview(){

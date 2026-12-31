@@ -336,14 +336,7 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 	}
 	status := 200
 	if r.Method == "POST" {
-		ct, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if e != nil || ct != "application/x-www-form-urlencoded" {
-			http.Error(w, "表单格式无效", 415)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		if r.ParseForm() != nil || !nativePortalFields(r.PostForm) {
-			http.Error(w, "操作或字段无效", 400)
+		if !parsePortalForm(w, r, nil) {
 			return
 		}
 		if !hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(v.CSRF)) {
@@ -367,7 +360,7 @@ func (p *nativePortal) ServeHTTP(w http.ResponseWriter, raw *http.Request) {
 			http.Error(w, "会话已失效", 401)
 			return
 		}
-		e = p.action(r.Context(), k, s, r.PostForm, &v)
+		e := p.action(r.Context(), k, s, r.PostForm, &v)
 		s.mu.Unlock()
 		if e != nil {
 			status, v.Note = nativePortalError(e)
@@ -524,4 +517,29 @@ func nativePortalError(e error) (int, string) {
 	default:
 		return 502, "设备响应异常，请稍后重试"
 	}
+}
+
+func parsePortalForm(w http.ResponseWriter, r *http.Request, device *string) bool {
+	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || ct != "application/x-www-form-urlencoded" {
+		http.Error(w, "表单格式无效", 415)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	err = r.ParseForm()
+	message := "操作或字段无效"
+	if device != nil {
+		message = "操作字段无效"
+		if len(r.PostForm["device"]) != 1 {
+			http.Error(w, message, 400)
+			return false
+		}
+		*device = r.PostForm.Get("device")
+		r.PostForm.Del("device")
+	}
+	if err != nil || !nativePortalFields(r.PostForm) {
+		http.Error(w, message, 400)
+		return false
+	}
+	return true
 }

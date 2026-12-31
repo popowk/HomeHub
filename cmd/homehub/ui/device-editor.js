@@ -1,12 +1,11 @@
 let draft=[],draftRevision="",draftBase=new Map();
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function addTopNavSetting(card,s){
- const label=document.createElement('label'),field=document.createElement('select'),note=document.createElement('small');
- label.textContent='顶部导航';field.dataset.field='top_nav';note.className='nav-status';note.setAttribute('role','status');
+ const label=adminNode('label','顶部导航'),field=document.createElement('select'),note=adminNode('small','','nav-status');
+ field.dataset.field='top_nav';note.setAttribute('role','status');
  field.add(new Option('默认',''));field.add(new Option('开启','on'));field.add(new Option('关闭','off'));
  field.value=s.top_nav||'';label.append(field,note);card.append(label);
- const setup=document.createElement('button');setup.type='button';setup.dataset.field='setup-proxy';setup.textContent='启用页内代理';
- setup.onclick=()=>openLANSetup();card.append(setup);
+ const setup=adminAction('启用页内代理',()=>openLANSetup());setup.dataset.field='setup-proxy';card.append(setup);
  const update=()=>{
   setup.hidden=!canSetupLAN(s);setup.textContent=lanSetupButtonLabel();
   label.hidden=!navMode(s);
@@ -102,12 +101,12 @@ $('serviceRows').addEventListener('toggle',e=>{
  toggleFrame=requestAnimationFrame(()=>{toggleFrame=0;updateDeviceToggle()})
 },true);
 function filterDevices(){
- const q=$('filterDevices').value.trim().toLowerCase();
+ const q=trimmed('filterDevices').toLowerCase();
  const rows=$('serviceRows');
  for(const [i,card] of [...rows.children].entries())card.hidden=!matchesDevice(draft[i],q);
  const any=!!rows.querySelector('.service-edit:not([hidden])');
  rows.hidden=!any;$('deviceEmpty').hidden=any;
- $('deviceEmpty').textContent=q?'没有匹配的设备':'暂无设备';updateDeviceToggle()
+ setText('deviceEmpty',q?'没有匹配的设备':'暂无设备');updateDeviceToggle()
 }
 $('filterDevices').oninput=filterDevices;
 function revealDevice(i){
@@ -161,7 +160,7 @@ function previewBatch(){
  try{
   if(!draftRevision)throw Error('请刷新页面后再批量添加。');
   const {entries,duplicates}=planServiceAppend($('batchServices').value,draft,location.origin);
-  const group=$('batchGroup').value.trim(),mode=$('batchMode').value;
+  const group=trimmed('batchGroup'),mode=$('batchMode').value;
   if(new TextEncoder().encode(group).length>60)throw Error('分组名称过长。');
   status.textContent='新增 '+entries.length+' 台 · 跳过重复 '+duplicates+' 台 · 剩余名额 '+(64-draft.length-entries.length);
   button.disabled=!entries.length;
@@ -175,7 +174,7 @@ $('batchCancel').onclick=()=>$('batchPanel').close();
 $('appendServices').onclick=()=>{
  const added=previewBatch();if(!added.length)return;
  draft.push(...added);$('batchPanel').close();editRows();
- $('message').textContent='已添加 '+added.length+' 台，保存后生效';
+ setText('message','已添加 '+added.length+' 台，保存后生效');
  $('serviceRows').children[draft.length-added.length].scrollIntoView({block:'nearest'})
 };
 function editRows(expand=null){
@@ -246,7 +245,7 @@ function openDeviceEditor(){
  $('deviceGuard').hidden=true;delete $('config').dataset.edited;
  draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]));
  draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
- $('message').textContent='';$('deviceBackup').open=false;editRows();adminPage('menuServices')
+ setText('message','');$('deviceBackup').open=false;editRows();adminPage('menuServices')
 }
 $('menuServices').onclick=openDeviceEditor;
 $('addService').onclick=()=>{

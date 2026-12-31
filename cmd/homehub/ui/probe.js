@@ -1,3 +1,17 @@
+function offerIKuai(s,d){
+ if(s?.id!=='ikuai'||s.tls_pin||s.ikuai_tls_target||d?.error!=='tls_certificate'||d.tls_problem!=='address_mismatch'||d.tls_name_shape!=='dns_san_only')return false;
+ try{
+  const u=new URL(s.url);
+  return u.protocol==='https:'&&!u.port&&localAddress(u.hostname)&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password
+ }catch{return false}
+}
+function probeActionAdvice(d,s){
+ if(offerIKuai(s,d))return '爱快证书不含内网 IP。可改按爱快域名验证，仍连接原地址。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '已拒绝连接。请通过可信渠道核对设备是否换证，再确认新证书和指纹。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书仅包含域名。请更换包含设备 IP 的证书，或在 HOMEHUB_DEVICE_TLS_NAMES 配置与证书匹配的域名。';
+ if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '主机已选到出口，未能建立连接。请对比宿主机与容器访问结果，再核对设备防火墙。仅凭超时不能确认拦截位置。';
+ return '';
+}
 // Only fixed labels, HTTP codes and timings go into the shareable summary.
 function probeVerdict(d,s){
  if(d.error){
@@ -20,7 +34,7 @@ function probeVerdict(d,s){
    else if(d.route?.selection==='unreachable'||d.error==='unreachable')tip='检查 HomeHub 所在网络到设备网段的路由。';
    else tip='检查设备是否在线，再核对管理端口和 HomeHub 所在网络的访问权限。'
   }
-  if(portOnly(d))return ['muted','TCP 端口已连通','',probeFailure(d)+'。'+tip];
+  if(portOnly(d))return ['good','TCP 已连通','',probeFailure(d)+'。'+tip];
   return ['bad',probeFailure(d),tip]
  }
  const status=d.status;
@@ -121,7 +135,6 @@ function showProbeReport(d,s){
  if(elapsed&&d.error!=='invalid_target')headline.append(adminNode('span',elapsed));
  verdict.append(headline);
  if(tip)verdict.append(adminNode('p',tip));
- if(offerIKuai(s,d))verdict.append(ikuaiButton(s));
  const stages=probeSteps(d,/^https:/i.test(s.url));
  const list=adminNode('ol','','probe-steps');
  list.setAttribute('aria-label','检测详情');
@@ -148,6 +161,7 @@ function showProbeReport(d,s){
  const details=$('probeDetails'),note=$('probeCertificate');
  details.querySelector('summary').textContent=certificate?'证书详情与原始 JSON':'原始 JSON';
  note.hidden=!certificate;note.textContent=certificate||'';
+ if(certificate&&offerIKuai(s,d))note.append(adminAction('使用爱快证书',()=>openCertificate(s,null,true)));
  $('probeResult').textContent=JSON.stringify(d,null,2);details.hidden=false;
  enableProbeCopy(lines.join('\n'))
 }

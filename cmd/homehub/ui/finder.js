@@ -3,7 +3,7 @@ function resetQuickSearch(){
  quickState='';quickSites=[];quickRow=0;listDevices()
 }
 quickDialog.onclose=()=>{
- quickTicket++;quickInput.value='';quickSites=[];choices.replaceChildren();$('quickStatus').textContent=''
+ quickTicket++;quickInput.value='';quickSites=[];choices.replaceChildren();setText('quickStatus','')
 };
 function matchesDevice(s,q){
  return assistant.matches([s.id,s.name,s.group,s.url,/^(nas|dsm|synology)$/i.test(s.name)?'群晖':/^baota$/i.test(s.name)?'宝塔':/^ikuai$/i.test(s.name)?'爱快':''].join(' ').toLowerCase(),q)
@@ -41,7 +41,7 @@ function listDevices(){
  const answer=assistant.answer(q);
  if(answer){
   const row=adminAction('= '+answer,()=>{quickInput.value=answer;quickInput.select()},'quick-answer');
-  choices.replaceChildren(row);quickRow=0;$('quickStatus').textContent='回车选中结果';return
+  choices.replaceChildren(row);quickRow=0;setText('quickStatus','回车选中结果');return
  }
  if(q&&!quickState)readQuickSites();
  const results=document.createDocumentFragment();
@@ -61,7 +61,7 @@ function listDevices(){
  if(q)for(const b of quickSites)if(assistant.matches(b.text,q))add(b.title,'导航',b.group,b.url);
  choices.replaceChildren(results);deviceTabs.paint();
  if(count)highlightQuickRow(Math.min(quickRow,choices.children.length-1));
- $('quickStatus').textContent=q&&quickState==='failed'?'导航读取失败，请重新打开搜索':count>80?'共 '+count+' 项，请输入更具体的关键词':count?'':q&&quickState==='loading'?'搜索中…':'没有匹配项'
+ setText('quickStatus',q&&quickState==='failed'?'导航读取失败，请重新打开搜索':count>80?'共 '+count+' 项，请输入更具体的关键词':count?'':q&&quickState==='loading'?'搜索中…':'没有匹配项')
 }
 quickInput.oninput=()=>{quickRow=0;choices.scrollTop=0;listDevices()};
 quickInput.onkeydown=e=>{

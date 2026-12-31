@@ -18,13 +18,13 @@ function audiencesFor(el,hub,value){
  el.replaceChildren(...Object.entries(audiences).filter(([k])=>!hub||k==='signed'||k==='hidden').map(([k,v])=>new Option(v,k)));
  el.value=hub&&value!=='hidden'?'signed':value||'';
 }
-function bookMessage(msg){$('bookStatus').textContent=msg}
+function bookMessage(msg){setText('bookStatus',msg)}
 function cancelLookup(){clearTimeout(timer);lookup++}
 function bookScope(){
  const g=selectedBookGroup();
  const v=$('bookAudience').value;
  const incompatible=g?.visibility==='hidden'||v==='hidden'||(g?.visibility&&v&&g.visibility!==v);
- $('bookScope').textContent=incompatible?'仅后台可见。':g?.hub?'直连将在浏览器中显示目标网址。':g?.visibility&&!v?'沿用分类范围：'+audiences[g.visibility]:'';
+ setText('bookScope',incompatible?'仅后台可见。':g?.hub?'直连将在浏览器中显示目标网址。':g?.visibility&&!v?'沿用分类范围：'+audiences[g.visibility]:'');
 }
 function scopeChanged(value){
  $('privateNameRow').hidden=!newPrivateGroup();
@@ -34,14 +34,14 @@ function scopeChanged(value){
 }
 $('bookGroup').onchange=()=>scopeChanged($('bookAudience').value);
 $('bookAudience').onchange=bookScope;
+const bookFields={url:'bookURL',title:'bookTitle',keywords:'bookTags',description:'bookDescription',note:'bookNote'};
 function editBook(i=-1,group='',privateGroups=null){
  if(writing||!revision)return;
  if(!categories.length&&!privateGroups){editGroup();return}
  cancelLookup();editing=i;lastAuto='';
- const b=books[i];$('bookHeading').textContent=b?'编辑网站':privateGroups?'添加私密书签':'添加网站';
+ const b=books[i];setText('bookHeading',b?'编辑网站':privateGroups?'添加私密书签':'添加网站');
  $('bookTitle').placeholder=privateGroups?'填写标题或点「自动获取」':'自动识别或手动填写';
- $('bookURL').value=b?.url||'';$('bookTitle').value=b?.title||'';
- $('bookTags').value=b?.keywords||'';$('bookDescription').value=b?.description||'';$('bookNote').value=b?.note||'';
+ for(const [key,id] of Object.entries(bookFields))$(id).value=b?.[key]||'';
  $('bookGroup').replaceChildren(...(privateGroups||categories).map(g=>new Option((g.hub?'私密 · ':'')+g.name,g.name)));
  if(privateGroups){
   $('bookGroup').add(new Option('＋ 新建私密分类',''));$('privateName').value=privateGroups.length?'':privateDraft.name
@@ -52,19 +52,21 @@ function editBook(i=-1,group='',privateGroups=null){
 function groupScope(value){
  const hub=$('groupArea').value==='hub';
  audiencesFor($('groupAudience'),hub,value);
- $('groupScope').textContent=hub?'仅登录后可见，支持公网或内网直连。':'仅支持公开网址。';
+ setText('groupScope',hub?'仅登录后可见，支持公网或内网直连。':'仅支持公开网址。');
 }
 $('groupArea').onchange=()=>groupScope($('groupAudience').value);
 function editGroup(i=-1){
  if(writing||!revision)return;
  editGroupIndex=i;const g=categories[i];
  $('groupIcon').value=g?.icon||'';
- $('groupName').value=g?.name||'';$('groupHeading').textContent=g?'编辑分类':'添加分类';
+ $('groupName').value=g?.name||'';setText('groupHeading',g?'编辑分类':'添加分类');
  $('groupArea').value=g?.hub?'hub':'front';groupScope(g?.visibility||'');
- $('removeGroup').hidden=!g;$('groupStatus').textContent='';
+ $('removeGroup').hidden=!g;setText('groupStatus','');
  $('groupEditor').showModal();$('groupName').focus();
 }
 let undoOrder=null;
+function catalogPost(data){return jsonPost(data,{'If-Match':revision})}
+function storeBooks(items,groups){return fetchJSON('/api/bookmarks',catalogPost({items,groups}))}
 function resetUndo(){undoOrder=null;$('undoSort').disabled=true}
 $('undoSort').onclick=()=>{if(undoOrder)orderRows(...undoOrder,true)};
 // Move the existing row and any expanded children, preserving focus and scroll.
@@ -94,7 +96,7 @@ async function orderRows(group,from,to,undo=false){
  writing=true;msg.textContent='';$('undoSort').disabled=true;root.setAttribute('aria-busy','true');
  moveCatalogRow(list,from,to,group);
  try{
-  const result=await fetchJSON('/api/bookmarks/order',jsonPost({kind:group?'category':'bookmark',from,to},{'If-Match':revision}));
+  const result=await fetchJSON('/api/bookmarks/order',catalogPost({kind:group?'category':'bookmark',from,to}));
   if(privateChange)loadDirectLinks();
   if(ticket!==catalogRead)return;
   revision=result.revision;undoOrder=undo?null:[group,to,from]
@@ -151,15 +153,15 @@ function clearSiteTools(){
  closeImport();
  checking=false;bulkMode=false;selectedSites.clear();healthBySite.clear();healthRequest++;clearTimeout(healthTimer);
  $('bulkBar').hidden=$('healthBar').hidden=true;
- $('bulkMode').textContent='批量管理';$('showChecks').setAttribute('aria-expanded','false');
- $('healthFilter').value='';$('checkMessage').textContent='';$('bulkTarget').replaceChildren();
+ setText('bulkMode','批量管理');$('showChecks').setAttribute('aria-expanded','false');
+ $('healthFilter').value='';setText('checkMessage','');$('bulkTarget').replaceChildren();
  $('runChecks').disabled=true;$('dailyChecks').disabled=true
 }
 function syncSelection(){
  const count=selectedSites.size;
  const visible=[...$('bookList').querySelectorAll('.childRow')];
  const all=$('selectVisible'),n=visible.filter(r=>selectedSites.has(r.sortItem)).length;
- $('bulkCount').textContent='已选 '+count+(count>n?' · 当前 '+n+' · 筛选外 '+(count-n):'');
+ setText('bulkCount','已选 '+count+(count>n?' · 当前 '+n+' · 筛选外 '+(count-n):''));
  $('bulkCount').classList.toggle('has-hidden',count>n);
  all.disabled=!visible.length;all.checked=!!visible.length&&n===visible.length;all.indeterminate=n>0&&!all.checked;
  for(const b of $('bulkBar').querySelectorAll('button'))b.disabled=!count||writing;
@@ -171,13 +173,13 @@ function syncSelection(){
  destinations.value=options.some(g=>g.name===value)?value:'';
  destinations.disabled=!count||!options.length;
  $('moveSites').disabled=!destinations.value||!count||writing;
- $('bulkNote').textContent=count&&!options.length?'只能移至相同可见范围的分类。':''
+ setText('bulkNote',count&&!options.length?'只能移至相同可见范围的分类。':'')
 }
 $('bulkTarget').onchange=syncSelection;
 $('bulkMode').onclick=()=>{
  if(!revision||writing)return;
  bulkMode=!bulkMode;selectedSites.clear();$('bulkBar').hidden=!bulkMode;
- $('bulkMode').textContent=bulkMode?'完成选择':'批量管理';listBooks()
+ setText('bulkMode',bulkMode?'完成选择':'批量管理');listBooks()
 };
 $('selectVisible').onchange=()=>{
  const checked=$('selectVisible').checked;
@@ -197,7 +199,7 @@ async function changeSelection(action){
  const msg=$('catalogMessage'),ticket=catalogRead;
  writing=true;$('catalogPage').inert=true;msg.textContent='正在保存…';
  try{
-  await fetchJSON('/api/bookmarks',jsonPost({items,groups:categories},{'If-Match':revision}));
+  await storeBooks(items,categories);
   if(ticket===catalogRead){if(action==='move')expandedGroups.add(dest);await readBooks()}
   loadDirectLinks()
  }catch(e){if(ticket===catalogRead)msg.textContent=e.status===409?'其他页面已修改网站，请重新打开设置。':'批量操作失败，请重新核对。'}
@@ -235,7 +237,7 @@ async function queryChecks(action=''){
  clearTimeout(healthTimer);
  run.disabled=daily.disabled=true
  try{
-  const state=await fetchJSON('/api/bookmarks/checks',action?jsonPost({action},{'If-Match':revision}):undefined);
+  const state=await fetchJSON('/api/bookmarks/checks',action?catalogPost({action}):undefined);
   if(request!==healthRequest)return;
   if(state.revision!==revision){
    if(writing){checking=true;if(checksVisible())healthTimer=setTimeout(queryChecks,1500);return}
@@ -259,9 +261,9 @@ async function queryChecks(action=''){
 }
 function listBooks(){
  const filter=$('healthFilter').value;
- const q=$('filterBook').value.trim().toLowerCase();
+ const q=trimmed('filterBook').toLowerCase();
  const root=$('bookList');root.replaceChildren();
- $('bookCount').textContent=categories.length+' 个分类 · '+books.length+' 个网站';
+ setText('bookCount',categories.length+' 个分类 · '+books.length+' 个网站');
  const byGroup=new Map();
  for(const b of books){
   if(filter&&healthBySite.get(b)?.state!==filter)continue;
@@ -292,16 +294,19 @@ function clearCatalog(){
  clearSiteTools();
  resetUndo();catalogRead++;revision='';books=[];categories=[];$('bookList').replaceChildren();$('bookForm').reset()
 }
+function lockCatalog(disabled){
+ for(const id of ['manageCards','openImport','manageBookmarks','quickLink','newGroup'])$(id).disabled=disabled
+}
 async function readBooks(){
  clearSiteTools();
  resetUndo();const ticket=++catalogRead;
- revision='';$('manageCards').disabled=$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=true;
- $('bookList').replaceChildren();$('catalogMessage').textContent='正在读取…';
+ revision='';lockCatalog(true);
+ $('bookList').replaceChildren();setText('catalogMessage','正在读取…');
  try{
   const data=await fetchJSON('/api/bookmarks');if(ticket!==catalogRead)return;
-  books=data.items;categories=data.groups;revision=data.revision;if($('settingsMenu').open)listBooks();$('catalogMessage').textContent='';
-  $('manageCards').disabled=$('openImport').disabled=$('manageBookmarks').disabled=$('quickLink').disabled=$('newGroup').disabled=false;
- }catch{if(ticket===catalogRead)$('catalogMessage').textContent='无法读取导航，请重新打开设置。'}
+  books=data.items;categories=data.groups;revision=data.revision;if($('settingsMenu').open)listBooks();setText('catalogMessage','');
+  lockCatalog(false);
+ }catch{if(ticket===catalogRead)setText('catalogMessage','无法读取导航，请重新打开设置。')}
 }
 $('manageBookmarks').onclick=()=>editBook();
 $('newGroup').onclick=()=>editGroup();
@@ -310,7 +315,7 @@ $('closeBook').onclick=()=>$('bookEditor').close();
 $('closeGroup').onclick=()=>$('groupEditor').close();
 $('bookEditor').onclose=()=>{cancelLookup();privateDraft=null;$('bookForm').reset()};
 async function recognizeTitle(force){
- const url=$('bookURL').value.trim(),field=$('bookTitle');
+ const url=trimmed('bookURL'),field=$('bookTitle');
  if(!/^https?:\/\//i.test(url)||!$('bookURL').validity.valid){if(force)bookMessage('请填写完整网址');return}
  if(!force&&(selectedBookGroup()?.hub||field.value&&field.value!==lastAuto))return;
  const id=++lookup;bookMessage('正在识别…');
@@ -334,7 +339,7 @@ async function publishBooks(items,groups,dialog,msg){
  const panel=$(dialog);
  panel.inert=true;
  try{
-  await fetchJSON('/api/bookmarks',jsonPost({items,groups},{'If-Match':revision}));
+  await storeBooks(items,groups);
   panel.close();$('filterBook').value='';statusFilter='all';filterHubCards()
   if($('settingsMenu').open)await readBooks();
   loadDirectLinks();
@@ -342,13 +347,16 @@ async function publishBooks(items,groups,dialog,msg){
  finally{writing=false;panel.inert=false}
 }
 function saveBooks(remove){
- const next=books.slice(),b={url:$('bookURL').value.trim(),title:$('bookTitle').value.trim(),group:$('bookGroup').value,visibility:$('bookAudience').value,keywords:$('bookTags').value.trim(),description:$('bookDescription').value.trim()};
+ const next=books.slice(),b={group:$('bookGroup').value,visibility:$('bookAudience').value};
+ for(const [key,id] of Object.entries(bookFields)){
+  const value=trimmed(id);
+  if(value||key!=='note')b[key]=value
+ }
  if(newPrivateGroup()){
-  privateDraft.name=$('privateName').value.trim();
+  privateDraft.name=trimmed('privateName');
   if(!privateDraft.name||categories.some(g=>g.name===privateDraft.name))return bookMessage('请填写不重复的私密分类名。');
   b.group=privateDraft.name
  }
- if($('bookNote').value.trim())b.note=$('bookNote').value.trim();
  if(remove){
   if(editing<0||!confirm('删除网站「'+books[editing].title+'」？'))return;
   next.splice(editing,1);
@@ -362,9 +370,9 @@ function saveBooks(remove){
 }
 function saveCategory(remove){
  const i=editGroupIndex,prev=categories[i],next=categories.slice(),msg=$('groupStatus');
- const icon=$('groupIcon').value.trim();
+ const icon=trimmed('groupIcon');
  if(!remove&&Array.from(icon).length>4){msg.textContent='请使用单字或简短表情。';return}
- const g={icon,name:$('groupName').value.trim(),hub:$('groupArea').value==='hub',visibility:$('groupAudience').value};
+ const g={icon,name:trimmed('groupName'),hub:$('groupArea').value==='hub',visibility:$('groupAudience').value};
  let items=books;
  if(remove){
   if(!prev)return;

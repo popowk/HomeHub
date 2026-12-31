@@ -7,7 +7,7 @@
  function authChanged(){
   $('cardTokenRow').hidden=!auth.value;
   const saved=items.find(c=>c.id===select.value);
-  secret.placeholder=saved?.hasToken&&saved.auth===auth.value&&saved.url===$('cardURL').value.trim()?'已保存，留空沿用':'请输入请求头凭据'
+  secret.placeholder=saved?.hasToken&&saved.auth===auth.value&&saved.url===trimmed('cardURL')?'已保存，留空沿用':'请输入请求头凭据'
  }
  auth.onchange=()=>{secret.value='';authChanged()};
  $('cardURL').oninput=authChanged;
@@ -47,7 +47,7 @@
  }
  select.onchange=choose;
  function payload(){
-  return {id:select.value,title:$('cardName').value.trim(),url:$('cardURL').value.trim(),
+  return {id:select.value,title:trimmed('cardName'),url:trimmed('cardURL'),
    target:target.value==='standalone'?'':target.value,auth:auth.value,token:auth.value?secret.value:'',
    interval:Number($('cardInterval').value),fields:Array.from(fields.children,row=>
     Object.fromEntries(Array.from(row.querySelectorAll('input'),el=>[el.dataset.key,el.value.trim()])))}

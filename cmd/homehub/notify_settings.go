@@ -91,7 +91,7 @@ func (a *App) notifySettings(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(409)
 			return
 		}
-		if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		if !a.sameOrigin(r) || !isJSON(r) {
 			w.WriteHeader(403)
 			return
 		}
@@ -100,7 +100,7 @@ func (a *App) notifySettings(w http.ResponseWriter, r *http.Request) {
 			ClearSecret bool `json:"clearSecret"`
 			Remove      bool `json:"remove"`
 		}
-		if !decodeSettings(http.MaxBytesReader(w, r.Body, 4096), &in) {
+		if !decodeBody(w, r, 4096, &in) {
 			w.WriteHeader(400)
 			return
 		}

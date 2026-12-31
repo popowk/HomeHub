@@ -12,9 +12,9 @@ import (
 // Extract only the static script, before any branding or device substitutions.
 // Native workspaces and credential-bearing POST replies keep their inline script.
 type hubBundle struct {
-	path, shell string
-	source      []byte
-	cache       pageSlot
+	path, shell, integrity string
+	source                 []byte
+	cache                  pageSlot
 }
 
 var hubScript, hubModules = newHubBundle(index)
@@ -28,13 +28,10 @@ var hubAssets = func() map[string]*hubBundle {
 }()
 
 func bundleFor(script string) *hubBundle {
-	digest := sha256.Sum256([]byte(script))
-	return &hubBundle{path: "/api/ui/" + hex.EncodeToString(digest[:]) + ".js", source: []byte(script)}
-}
-
-func (b *hubBundle) integrity() string {
-	digest := sha256.Sum256(b.source)
-	return "sha256-" + base64.StdEncoding.EncodeToString(digest[:])
+	src := []byte(script)
+	digest := sha256.Sum256(src)
+	return &hubBundle{source: src, path: "/api/ui/" + hex.EncodeToString(digest[:]) + ".js",
+		integrity: "sha256-" + base64.StdEncoding.EncodeToString(digest[:])}
 }
 
 // Keep the above-the-fold layout in the shell. Ship the remaining styles
@@ -100,10 +97,10 @@ func newHubBundle(page string) (*hubBundle, map[string]*hubBundle) {
 		}
 		part := bundleFor(css + bundleFragments(&before, name) + js)
 		parts[name] = part
-		attrs.WriteString(` data-` + name + `="` + part.path + `" data-` + name + `-integrity="` + part.integrity() + `"`)
+		attrs.WriteString(` data-` + name + `="` + part.path + `" data-` + name + `-integrity="` + part.integrity + `"`)
 	}
 	hub := bundleFor(bundleStyle(&before, "toolStyle") + script)
-	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `"` + attrs.String() + ` onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
+	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity + `"` + attrs.String() + ` onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
 	fallback := `<p hidden id="hubLoadError" role="alert">页面资源加载失败，<a href="/hub">重新加载</a></p>`
 	// Discover the deferred script before the inline CSS, right after the
 	// wallpaper hint and early config fetch.

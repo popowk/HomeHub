@@ -5,7 +5,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -19,7 +18,7 @@ func (a *App) pruneDiagnostics(now time.Time) {
 	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
 	diagMu.Lock()
 	defer diagMu.Unlock()
-	base := filepath.Join(filepath.Dir(a.file), "diagnostics.jsonl")
+	base := a.dataPath("diagnostics.jsonl")
 	for _, path := range []string{base + ".1", base} {
 		data, err := readDiagnosticFile(path)
 		if err != nil {
@@ -55,21 +54,7 @@ func replaceDiagnostics(path string, data []byte) error {
 	if len(data) == 0 {
 		return os.Remove(path)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".diagnostics-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return writeBytes(path, ".diagnostics-*", data)
 }
 func (a *App) diagnosticRetentionLoop() {
 	a.pruneDiagnostics(time.Now())

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -84,8 +83,7 @@ func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != "GET" {
-		if r.Method != "POST" || !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			w.WriteHeader(403)
+		if !a.requireJSONPost(w, r) {
 			return
 		}
 		if r.Header.Get("If-Match") != p.revision() {
@@ -93,7 +91,7 @@ func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var next backupSettings
-		if !decodeSettings(http.MaxBytesReader(w, r.Body, 512), &next) || !next.valid() {
+		if !decodeBody(w, r, 512, &next) || !next.valid() {
 			w.WriteHeader(400)
 			return
 		}

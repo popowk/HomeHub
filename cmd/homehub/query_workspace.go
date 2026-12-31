@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -107,15 +106,7 @@ func (a *App) queryRequest(w http.ResponseWriter, r *http.Request) bool {
 		tag = src
 	}
 	id, _, _ := strings.Cut(tag, ".")
-	a.mu.RLock()
-	var s Service
-	for _, v := range a.services {
-		if v.ID == id {
-			s = v
-			break
-		}
-	}
-	a.mu.RUnlock()
+	s := a.serviceByID(id)
 	if !hmac.Equal([]byte(tag), []byte(a.routeLabel(r, s))) {
 		http.Error(w, "设备配置或登录已变化，请刷新 HomeHub。", 403)
 		return true
@@ -384,8 +375,7 @@ func adaptQueryResponse(resp *http.Response, tag, prefix string, target *url.URL
 	if resp.ContentLength > limit {
 		return errors.New("device document too large")
 	}
-	body := resp.Body
-	src, err := io.ReadAll(io.LimitReader(body, limit+1))
+	src, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return err
 	}
@@ -402,15 +392,7 @@ func adaptQueryResponse(resp *http.Response, tag, prefix string, target *url.URL
 	case "text/css":
 		next = rewriteRefs(src, queryCSS, tag, doc)
 	}
-	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
-	if !bytes.Equal(next, src) {
-		resp.ContentLength = int64(len(next))
-		resp.TransferEncoding = nil
-		for _, h := range []string{"Transfer-Encoding", "ETag", "Content-MD5", "Digest", "Content-Digest", "Repr-Digest", "Last-Modified", "Accept-Ranges"} {
-			resp.Header.Del(h)
-		}
-		resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
-	}
+	replaceAsset(resp, next, !bytes.Equal(next, src))
 	return nil
 }
 

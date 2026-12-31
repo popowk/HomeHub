@@ -92,7 +92,7 @@ func (a *App) citySearch(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name string `json:"name"`
 	}
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 512), &in) {
+	if !isJSON(r) || !decodeBody(w, r, 512, &in) {
 		w.WriteHeader(400)
 		return
 	}

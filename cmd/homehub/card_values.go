@@ -204,7 +204,7 @@ func (a *App) cardValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct{ ID string }
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 1024), &in) || in.ID == "" {
+	if !isJSON(r) || !decodeBody(w, r, 1024, &in) || in.ID == "" {
 		w.WriteHeader(400)
 		return
 	}

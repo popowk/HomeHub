@@ -18,15 +18,15 @@ const lanSetupMessages={
  invalid_lan_scope:'入口和网段不匹配。请选择包含当前入口和直连客户端的内网网段，范围不能宽于 /24。',
  lan_only_confirmation_required:'请确认此入口没有公网端口转发或反代。',
  origin_mismatch:'当前网页和登录来源不一致。请从已配置的 HomeHub 地址重新打开后再试。',
- referer_mismatch:'当前网页和登录来源不一致。请从已配置的 HomeHub 地址重新打开后再试。',
  origin_missing:'当前请求缺少可验证的登录来源。请直接在浏览器打开 HomeHub 后重试。',
  origin_null:'当前请求的登录来源无效。请不要在其他网页的嵌入框中操作。'
 };
+lanSetupMessages.referer_mismatch=lanSetupMessages.origin_mismatch;
 function lanSetupAdvice(reason,path){
  if(path&&['peer_outside_auto_scope','peer_outside_configured_subnet','peer_is_listener','peer_is_loopback'].includes(reason)){
   if(['local_socket_address','namespace_local_address'].includes(path.peer_vs_interface))return '容器看到的连接来自自身的地址，不是可确认的浏览器地址。请从同一局域网的另一台设备打开 HomeHub。';
-  if(path.peer_vs_default_gateway==='matches_socket_interface_gateway')return '连接来源与容器接收接口的默认网关一致，无法确认浏览器的实际地址。经转发访问时，请使用 HTTPS 入口。';
-  if(path.peer_vs_default_gateway==='matches_other_interface_gateway')return '连接来源与容器另一接口的默认网关一致，无法确认浏览器的实际地址。经转发访问时，请使用 HTTPS 入口。';
+  const gateway={matches_socket_interface_gateway:'接收',matches_other_interface_gateway:'另一'}[path.peer_vs_default_gateway];
+  if(gateway)return '连接来源与容器'+gateway+'接口的默认网关一致，无法确认浏览器的实际地址。经转发访问时，请使用 HTTPS 入口。';
   if(path.peer_vs_interface==='same_socket_prefix'&&path.entry_vs_socket_local==='different_address'&&reason==='peer_outside_auto_scope')return '连接来源落在容器接收接口的网段内，但与浏览器入口不在同一候选网段。不要用容器网段替代；经转发时请使用 HTTPS。';
   if(path.peer_vs_interface==='outside_known_prefixes'&&reason==='peer_outside_auto_scope')return '连接来源既不在入口候选网段内，也不在容器已知的接口网段内。可能经过其他网段或地址转换；跨网段请用 HTTPS。';
  }
@@ -34,7 +34,7 @@ function lanSetupAdvice(reason,path){
 }
 function showLANReason(reason,suffix='',path){
  const code=$('appLANCode'),known=Object.hasOwn(lanSetupMessages,reason);
- $('appLANMessage').textContent=lanSetupAdvice(reason,path)+suffix;code.hidden=!known;
+ setText('appLANMessage',lanSetupAdvice(reason,path)+suffix);code.hidden=!known;
  code.textContent=known?'诊断代码：'+reason:'';
 }
 function setLANEntryLink(entry){
@@ -75,8 +75,8 @@ async function showLANSetup(target=null,manage=false){
   $('appLANEnabled').checked=saved||!manage;$('appLANEnableRow').hidden=!manage;$('appLANScope').hidden=!$('appLANEnabled').checked;
   $('appLANOrigin').value=scope.origin;$('appLANOrigin').readOnly=!manage;
   $('appLANSubnet').value=scope.subnet;$('appLANOTPRow').hidden=!d.totp_required;
-  $('appLANHint').textContent=(suggested?'已按当前入口和直连客户端建议范围，请核对。':'')+'适用于所有代理设备。仅限可信局域网，HTTP 不加密。';
-  $('appLANSave').textContent=manage?'保存':target?'启用并打开':'确认启用';
+  setText('appLANHint',(suggested?'已按当前入口和直连客户端建议范围，请核对。':'')+'适用于所有代理设备。仅限可信局域网，HTTP 不加密。');
+  setText('appLANSave',manage?'保存':target?'启用并打开':'确认启用');
   $('appLANFields').hidden=false;$('appLANSave').hidden=false;$('appLANSave').disabled=lanSetupDisableOnly;
   if(blocked)showLANReason(reason,suggested?'核对下方建议范围后可重新启用。':'这里可以关闭原设置。',d.setup?.socket_path);else message.textContent='';
  }catch(e){if(sequence===lanSetupSequence){if(e.lanReason)showLANReason(e.lanReason,'',e.lanSocketPath);else message.textContent=e.message}}
@@ -98,7 +98,7 @@ $('appLANSave').onclick=async()=>{
    message.textContent='设置已保存，当前入口尚未确认可用。请关闭后刷新页面。';return
   }
   $('lanHTTPSettings').close();
-  if($('editor')?.open)$('message').textContent='页内代理已启用，设备修改请另行保存。';
+  if($('editor')?.open)setText('message','页内代理已启用，设备修改请另行保存。');
   if(target&&enabled&&services.some(s=>s.id===target.id&&s.url===target.url&&navMode(s)&&actualRoute(s)==='proxy'))select(target.id);
  }catch(e){
   if(e.lanReason)showLANReason(e.lanReason,'',e.lanSocketPath);
@@ -109,12 +109,12 @@ $('appLANSave').onclick=async()=>{
 let pinSelection=null;
 function showCertificate(saved,draftRow,enable){
  pinSelection={saved,draftRow,enable};
- $('pinHeading').textContent=enable?'使用爱快证书':'恢复默认验证';
- $('pinHelp').textContent=enable?'请确认这是你的爱快网关。仅验证 ikuai.work 的有效证书，仍连接上面的内网地址，不会访问公网。此名称可能由多台爱快设备共用。':'仅移除此设备的证书设置，恢复原有验证。';
- $('pinRemove').textContent=enable?'验证并使用':'恢复默认验证';
- $('pinDevice').textContent=saved.name+' · '+saved.url;
+ setText('pinHeading',enable?'使用爱快证书':'恢复默认验证');
+ setText('pinHelp',enable?'请确认这是你的爱快网关。仅验证 ikuai.work 的有效证书，仍连接上面的内网地址，不会访问公网。此名称可能由多台爱快设备共用。':'仅移除此设备的证书设置，恢复原有验证。');
+ setText('pinRemove',enable?'验证并使用':'恢复默认验证');
+ setText('pinDevice',saved.name+' · '+saved.url);
  $('pinOTPRow').hidden=!pinOTPRequired;
- $('pinMessage').textContent='';
+ setText('pinMessage','');
  $('devicePinDialog').showModal()
 }
 $('pinCancel').onclick=()=>$('devicePinDialog').close();
@@ -124,10 +124,10 @@ async function changeDeviceCertificate(){
  if(!pinSelection||$('pinRemove').disabled)return;
  const {saved,draftRow,enable}=pinSelection;
  const password=$('pinPassword').value,otp=$('pinOTP').value.trim();
- if(!password||(pinOTPRequired&&!otp)){$('pinMessage').textContent='请填写管理密码和所需的验证码';return}
+ if(!password||(pinOTPRequired&&!otp)){setText('pinMessage','请填写管理密码和所需的验证码');return}
  if(!enable&&!confirm('恢复此设备的默认验证？'))return;
  const change=enable||saved.ikuai_tls_target?{use_ikuai:enable}:{previous:saved.tls_pin||'',remove:true};
- $('pinMessage').textContent=enable?'正在验证设备证书…':'正在保存…';
+ setText('pinMessage',enable?'正在验证设备证书…':'正在保存…');
  const buttons=[$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
  try{
   const response=await fetch('/api/device-pin',{...jsonPost({id:saved.id,url:saved.url,...change,password,otp}),credentials:'same-origin'});
@@ -140,9 +140,9 @@ async function changeDeviceCertificate(){
   }
   $('devicePinDialog').close();
   statusMap.delete(saved.id);paintStatus();
-  if(draftRow){editRows(draftRow);$('message').textContent='已恢复默认验证'}
+  if(draftRow){editRows(draftRow);setText('message','已恢复默认验证')}
   else testDevice(saved.id)
- }catch(e){$('pinMessage').textContent=e.message}
+ }catch(e){setText('pinMessage',e.message)}
  finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
 }
 $('pinRemove').onclick=changeDeviceCertificate;

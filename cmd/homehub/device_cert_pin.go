@@ -159,8 +159,7 @@ type devicePinChange struct {
 }
 
 func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || !a.sameOrigin(r) {
-		http.Error(w, "Forbidden", 403)
+	if !a.requirePost(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)

@@ -15,7 +15,8 @@ for(const [i,m] of scripts.entries()){
 console.log('frontend syntax and static element references passed');
 
 const docScript=scripts.map(s=>s[1]).join('\n');
-const section=docScript.slice(docScript.indexOf('function adaptiveSetupAdvice('),docScript.indexOf('function ensureFrame('));
+const section=docScript.slice(docScript.indexOf('function adaptiveSetupAdvice('),docScript.indexOf('function ensureFrame('))+
+ docScript.slice(docScript.indexOf('function offerIKuai('),docScript.indexOf('function probeVerdict('));
 const ctx={};
 vm.runInNewContext(section,ctx);
 assert.match(ctx.adaptiveSetupAdvice('secure_cookie_disabled'),/HOMEHUB_LAN_HTTP_ADAPT_SUBNET/);

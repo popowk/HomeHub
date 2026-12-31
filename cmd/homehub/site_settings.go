@@ -92,7 +92,7 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+	if !a.sameOrigin(r) || !isJSON(r) {
 		w.WriteHeader(403)
 		return
 	}
@@ -100,7 +100,7 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 		Page string `json:"page"`
 		pageLayout
 	}
-	if !decodeSettings(http.MaxBytesReader(w, r.Body, 1024), &in) || (in.Page != "nav" && in.Page != "hub") || !in.valid(in.Page == "nav") {
+	if !decodeBody(w, r, 1024, &in) || (in.Page != "nav" && in.Page != "hub") || !in.valid(in.Page == "nav") {
 		w.WriteHeader(400)
 		return
 	}
@@ -227,7 +227,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 			LogoURL    string          `json:"logoURL"`
 			RemoveLogo bool            `json:"removeLogo"`
 		}
-		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 1536<<10), &in) {
+		if !isJSON(r) || !decodeBody(w, r, 1536<<10, &in) {
 			http.Error(w, "设置格式无效", 400)
 			return
 		}

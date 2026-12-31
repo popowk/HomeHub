@@ -62,7 +62,7 @@ func (a *App) rememberCompatibility(s Service,c CompatibilityReport){
  a.compatibility[s.ID]=compatibilityEntry{s,c}
 }
 func (a *App) compatibilitySnapshot()map[string]CompatibilityReport{
- a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ ss:=a.serviceSnapshot()
  a.compatibilityMu.Lock();defer a.compatibilityMu.Unlock()
  out:=map[string]CompatibilityReport{}
  for _,s:=range ss{if c,ok:=a.compatibility[s.ID];ok&&c.Target==s{out[s.ID]=c.Report}}
