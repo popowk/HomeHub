@@ -56,17 +56,4 @@ body[data-compact=true] :is(.site,.direct-site,.service-tile){padding:8px 11px;g
 body[data-compact=true] .mark{width:26px;height:26px;border-radius:7px}
 body[data-compact=true] .mark img{padding:2px}
 body[data-compact=true] :is(.copy small,.link-copy span,.link-arrow,.tile-address,.tile-metrics){display:none}
-body[data-compact=true] .service-tile .tile-head{display:flex;min-width:0}
-body[data-compact=true] .tile-head .tile-name{font-weight:550}
-body[data-compact=true] .tile-head a:not(.card-target){display:none}
-body[data-compact=true] .tile-head .tile-state{order:1;display:flex;align-items:center;justify-content:center;flex:0 0 32px;min-height:32px;margin:-2px -5px -2px -2px;padding:0;font-size:0}
-body[data-compact=true] .tile-state:before{width:9px;height:9px;margin:0;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 13%,transparent)}
-@media(pointer:coarse){body[data-compact=true] .tile-head .tile-state{flex-basis:36px;min-height:36px}}
-@container (max-width:155px){body[data-compact=true] .tile-head:has(a:not(.card-target)) .tile-icon{display:none}}
-body[data-compact=true] .tile-head .card-target{min-height:27px}
-body[data-compact=true] .service-tile:is(:hover,:focus-within) .tile-head a:not(.card-target){display:grid}
-@media(hover:none){body[data-compact=true] .tile-head a:not(.card-target){display:grid}}
-@container (max-width:185px){body[data-compact=true] .tile-head{gap:5px}}
-body[data-compact=true] .direct-site{font-size:13px}
-body[data-compact=true] .direct-site b{font-weight:550}
 body[data-compact=true] .site:focus-visible,body[data-compact=true] .site:hover{border-color:var(--blue)}

@@ -5,7 +5,7 @@ const widgetForm=(()=>{
  function preview(){
   sample.hidden=!effect.checked||!weather.checked;
   sample.dataset.tone=tone.value;
-  paintSky(sample,sample.hidden?'':demo.value||widgets.sky()||'sun')
+  paintSky(sample,sample.hidden?'':demo.value||(typeof widgets!=='undefined'&&widgets.sky())||'sun')
  }
  effect.onchange=demo.onchange=tone.onchange=preview;
  function options(rows){

@@ -39,7 +39,7 @@ function select(id){
   document.title=(s?.route?s.name+' · ':'')+(siteInfo.hubTitle||'我的书签')
  }
  const returning=!!active&&!s;
- active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;widgets.refresh();
+ active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;if(typeof widgets!=='undefined')widgets.refresh();
  if(returning&&configLoaded)pollOverview();
  const dedicated=!!s?.route||navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
  if(dedicated){secondary='';discardExcept(id)}
@@ -181,7 +181,7 @@ async function load(){
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);
   render(nativePanel?.configure(d),d.direct_links,previous);
-  cardView.render(d.api_cards||[]);
+  showCards(d.api_cards||[]);
   configLoaded=true;$('openSettings').disabled=false;clearConnection();
  }catch(e){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}

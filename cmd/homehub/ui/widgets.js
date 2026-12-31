@@ -68,7 +68,19 @@ const widgets=(()=>{
   month.hidden=!show;calendar.setAttribute('aria-expanded',String(show));
   if(show)today()
  }
- calendar.onclick=()=>expand(month.hidden);
+ const tools=['trends','costs','network'];
+ let toolRequest=0;
+ calendar.onclick=()=>{
+  toolRequest++;
+  if(typeof toolsPanel!=='undefined')toolsPanel.close();
+  expand(month.hidden)
+ };
+ for(const key of tools)$(key+'Toggle').onclick=async()=>{
+  const ticket=++toolRequest;
+  if(typeof toolsPanel==='undefined'&&!await needUI('tools'))return;
+  if(ticket!==toolRequest||!config[key])return;
+  toolsPanel.open(key)
+ };
  $('monthToday').onclick=today;
  for(const [id,delta] of [['monthBack',-1],['monthNext',1]])$(id).onclick=()=>{cursor.setMonth(cursor.getMonth()+delta);drawMonth()};
  document.addEventListener('click',e=>{
@@ -154,8 +166,11 @@ const widgets=(()=>{
  function apply(value={}){
   const changed=['weather','city','lat','lon'].some(key=>config[key]!==value[key]);
   config=value;expand(false);
-  $('overview').classList.toggle('hide-address',!!value.hideAddress);
-  const enabled=toolsPanel.configure(value);
+  toolRequest++;
+  if(typeof toolsPanel!=='undefined')toolsPanel.configure(value);
+  const enabled=tools.some(k=>value[k]);
+  for(const key of tools)$(key+'Toggle').hidden=!value[key];
+  $('toolTabs').hidden=!enabled;
   strip.hidden=!value.calendar&&!value.weather&&!enabled;
   calendar.hidden=!value.calendar;$('weatherTile').hidden=!value.weather;
   if(changed){

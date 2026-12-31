@@ -70,7 +70,7 @@
    select.value=action==='save'?card.id||items.at(-1).id:items[0]?.id||'';
    choose();
    if(action){
-    cardView.render(data.views);
+    showCards(data.views);
     message(action==='save'?'已保存。导航页刷新后生效。':'已删除')
    }
   }catch(err){message(err instanceof SyntaxError?'请求失败，请稍后再试。':err.message)}

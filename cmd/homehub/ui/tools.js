@@ -19,23 +19,16 @@ function expenseSummary(rows){
 const toolsPanel=(()=>{
  const pane=$('utilityShelf'),info=$('toolInfo'),msg=$('toolMessage');
  const tabs={trends:['全网热榜','trendPane'],costs:['订阅费用','costPane'],network:['网络信息','networkPane']};
- let networkOnLoad,current='',serial=0,feed=[],platform='',rows=[],revision='',editing=-1,saving=false;
+ let current='',serial=0,feed=[],platform='',rows=[],revision='',editing=-1,saving=false;
  const labels={douyin:'抖音',weibo:'微博',zhihu:'知乎',bilibili:'B站',hupu:'虎扑',ithome:'IT之家',smzdm:'什么值得买'};
  function close(){
   current='';serial++;clearTimeout(retryTimer);pane.hidden=true;$('costAdd').hidden=true;
   for(const key in tabs)$(key+'Toggle').setAttribute('aria-expanded','false')
  }
  function configure(settings){
-  networkOnLoad??=!!settings.network;
   close();
-  let count=0;
-  for(const key in tabs){
-   $(key+'Toggle').hidden=!settings[key];if(settings[key])count++
-  }
-  $('toolTabs').hidden=!count;
   if(!settings.costs){rows=[];revision='';$('costRows').replaceChildren();$('costTotals').replaceChildren();$('costForm').reset()}
   if(!settings.network)$('exitGrid').replaceChildren();
-  return !!count
  }
  const ranks=$('trendResults'),filterBox=$('trendFilter'),retry=$('trendRetry'),official=$('trendOfficial');
  const origins={douyin:'https://www.douyin.com/hot',weibo:'https://s.weibo.com/top/summary',zhihu:'https://www.zhihu.com/hot',bilibili:'https://www.bilibili.com/v/popular/all',
@@ -261,7 +254,5 @@ const toolsPanel=(()=>{
  }
  $('networkRetry').onclick=()=>{if(!saving){close();open('network')}};
  $('toolClose').onclick=close;
- $('calendarToggle').addEventListener('click',close);
- for(const key in tabs)$(key+'Toggle').onclick=()=>open(key);
- return {configure,close}
+ return {configure,close,open}
 })();

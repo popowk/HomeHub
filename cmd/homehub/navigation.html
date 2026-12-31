@@ -93,7 +93,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;overflow-wrap:anywher
 {{if .Signed}}
 body{--panel:var(--paper);--accent:var(--blue)}
 /*ui/book-notes.css*/
-/*ui/card-view.css*/
+{{if .Cards}}/*ui/card-view.css*/{{end}}
 {{end}}
 {{if and .Signed .Site.Widgets.Weather .Site.Widgets.WeatherScene}}
 /*ui/sky.css*/

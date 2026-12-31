@@ -35,6 +35,7 @@ $('applyUpdate').onclick=async()=>{
   updatePending=true;$('updateResult').textContent='';$('updateStage').textContent='等待更新';refreshLogs()
  }catch(e){$('updateResult').textContent=e.message;$('applyUpdate').disabled=$('checkUpdate').disabled=false}
 };
+$('logCapture').checked=captureEnabled;
 let logsLoading=false,logEvents=[],logCursor='';
 function loadLogSettings(d){
  setCapture(d.verbose_proxy===true);

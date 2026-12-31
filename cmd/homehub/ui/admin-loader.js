@@ -7,7 +7,7 @@ function applyHub(hub){
  style.setProperty('--hub-tracks',hub?.columns?'repeat('+hub.columns+',minmax(0,1fr))':'initial')
 }
 function applySite(info,logoChanged=false){
- siteInfo=info||{};backdrop.apply(siteInfo);widgets.apply(siteInfo.widgets);
+ siteInfo=info||{};backdrop.apply(siteInfo);showWidgets(siteInfo.widgets);
  if(typeof loadLayouts==='function')loadLayouts(siteInfo);else applyHub(siteInfo.hub);
  const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
  brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
@@ -33,7 +33,7 @@ function loadUIBundle(name){
  const meta=$('hubUI').dataset;
  const task=new Promise((resolve,reject)=>{
   const script=document.createElement('script');
-  script.src=meta[name];script.integrity=name==='admin'?meta.integrity:meta.probeIntegrity;
+  script.src=meta[name];script.integrity=meta[name+'Integrity'];
   script.onload=resolve;
   script.onerror=()=>{uiBundles.delete(name);script.remove();reject(Error('界面加载失败，请刷新后重试。'))};
   document.head.append(script)
@@ -41,12 +41,34 @@ function loadUIBundle(name){
  uiBundles.set(name,task);
  return task
 }
+async function needUI(name){
+ try{await loadUIBundle(name);return true}
+ catch(e){showConnection(e.message,false);return false}
+}
+let networkOnLoad,widgetRequest=0,cardRequest=0;
+async function showWidgets(value={}){
+ networkOnLoad??=!!value.network;
+ $('overview').classList.toggle('hide-address',!!value.hideAddress);
+ const request=++widgetRequest;
+ if(typeof widgets==='undefined'){
+  if(!value.calendar&&!value.weather&&!value.costs&&!value.trends&&!value.network){
+   $('dayStrip').hidden=true;paintSky(document.body,'');return
+  }
+  if(!await needUI('widget')||request!==widgetRequest)return
+ }
+ widgets.apply(value)
+}
+async function showCards(items){
+ const request=++cardRequest;
+ if(typeof cardView==='undefined'&&(!items.length||!await needUI('cards')||request!==cardRequest))return;
+ cardView.render(items)
+}
 async function openSettings(){
  const button=$('openSettings');
  if(button.disabled||$('settingsMenu').open)return;
  button.disabled=true;
  try{
-  if(typeof showSettings!=='function')await loadUIBundle('admin');
+  await Promise.all([typeof showSettings==='function'||loadUIBundle('admin'),typeof matchesDevice==='function'||loadUIBundle('search')]);
   await showSettings()
  }catch{showConnection('管理页面加载失败，请刷新后重试。',false)}
  finally{button.disabled=false}

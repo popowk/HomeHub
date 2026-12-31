@@ -45,7 +45,10 @@ exports.hub=async (page,name)=>{
  const shell=await page.content();
  assert.equal(await page.locator('#bookEditor,#cardEditor,#backupPage,#sitePanel,#bookList,#notifyDetails,#batchPanel,#networkDialog').count(),0);
  assert.ok(await page.locator('#toolStyle').evaluate(el=>el.sheet.cssRules.length>0));
- assert.equal(await page.locator('#adminStyle').textContent(),'');
+ for(const id of ['adminStyle','probeStyle','toolsStyle']){
+  assert.equal(await page.locator('#'+id).textContent(),'')
+ }
+ assert.equal(await page.locator('#appLANPassword,#pinPassword,#passwordForm,#serviceRows,#costForm').count(),0);
  assert.ok(shell.includes('adminFragment0'));
  if(name!=='chromium')return;
  const response=await page.request.get(new URL('/hub',page.url()).href);
@@ -63,10 +66,50 @@ exports.hub=async (page,name)=>{
  const js=await page.request.get(new URL(path,page.url()).href);
  assert.equal(js.status(),200);
  const early=await js.body();
- for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage','addAccount','addTopNavSetting','showProbeReport'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
+ for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage','addAccount','addTopNavSetting','showProbeReport','lanSetupAdvice','listDevices','arithmetic','expenseSummary','drawMonth'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
  console.log('Initial hub (HTML + script): '+(Buffer.byteLength(html)+early.length)+' B, '+(gzipSync(html).length+gzipSync(early).length)+' B gzipped');
+ const total=Buffer.byteLength(html)+early.length,compressed=gzipSync(html).length+gzipSync(early).length;
+ const inlineScripts=[...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+ const inline=Buffer.byteLength(inlineScripts.join(''));
+ console.log('Hub core asset '+early.length+' B, inline scripts '+inline+' B; enabled widget and card modules measured separately');
+ assert.ok(early.length<=115088/2,'core script must fit half the v0.1.261 size');
+ assert.ok(total<171401&&compressed<56735,'default first load must shrink, raw and gzip');
+ const sizes=await Promise.all(['widget','cards'].map(async name=>{
+  const asset=await page.request.get(new URL(await page.locator('#hubUI').getAttribute('data-'+name),page.url()).href);
+  assert.equal(asset.status(),200);
+  const bytes=await asset.body();
+  return [bytes.length,gzipSync(bytes).length]
+ }));
+ const extended=total+sizes[0][0]+sizes[1][0],extendedGzip=compressed+sizes[0][1]+sizes[1][1];
+ console.log('Hub plus widget and API card scripts: '+extended+' B, '+extendedGzip+' B gzipped');
+ assert.ok(extended<171401&&extendedGzip<56735);
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));
  assert.ok(Buffer.byteLength(html)<Buffer.byteLength(full)*.70);
  assert.ok(html.indexOf(src)<html.indexOf('<style>'))
+};
+
+exports.checkModules=async page=>{
+ const trends=route=>route.fulfill({json:{groups:[{source:'ithome',items:[{title:'Test story',url:'https://example.com/fixture'}]}]}});
+ const cards=route=>route.fulfill({json:{values:[{label:'Count',value:'46'}]}});
+ await page.route('**/api/trends',trends);
+ await page.route('**/api/card-values',cards);
+ await page.evaluate(()=>{
+  applySite({...siteInfo,widgets:{calendar:true,trends:true,costs:true}});
+  showCards([{id:'fixture',title:'Fixture',interval:300}])
+ });
+ await page.locator('#apiCards .api-row').filter({hasText:'46'}).waitFor();
+ await page.locator('#calendarToggle').click();
+ await page.locator('#monthGrid .day-number').first().waitFor();
+ assert.equal(await page.locator('#costForm').count(),0);
+ await page.locator('#trendsToggle').click();
+ await page.locator('.headline').filter({hasText:'Test story'}).waitFor();
+ assert.equal(await page.locator('#monthPanel').isVisible(),false);
+ assert.ok(await page.locator('#toolsStyle').evaluate(e=>e.sheet.cssRules.length>0));
+ assert.equal(await page.locator('#adminStyle').textContent(),'');
+ await page.locator('#toolClose').click();
+ await page.evaluate(()=>{applySite({...siteInfo,widgets:{}});showCards([])});
+ await page.locator('#dayStrip').waitFor({state:'hidden'});
+ await page.unroute('**/api/trends',trends);
+ await page.unroute('**/api/card-values',cards)
 };

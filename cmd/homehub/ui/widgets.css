@@ -1,4 +1,3 @@
-.hide-address .tile-address{display:none}
 #dayStrip{position:relative;z-index:4;margin-top:14px;container-type:inline-size}
 .day-line,#calendarToggle,#weatherTile,.month-controls{display:flex;align-items:center;gap:8px}
 .day-line{min-height:46px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 10px;font-size:13px;font-variant-numeric:tabular-nums}
@@ -60,4 +59,17 @@
  #monthGrid [data-duty] .day-number{padding-right:9px}
  #calendarToggle:has(+ #weatherTile:not([hidden])) #todayLunar{display:none}
  #monthNotes>div,#nextHoliday{gap:4px}
+}
+#toolTabs,#toolTabs button{display:flex;align-items:center}
+.day-line{flex-wrap:wrap;gap:4px 10px}
+#toolTabs{margin-left:auto;gap:3px;flex-wrap:wrap;max-width:100%}
+#toolTabs button{border:0;background:none;color:var(--muted);font-size:13px;min-height:30px;padding:5px 9px;gap:5px}
+#toolTabs svg{width:15px;height:15px;color:inherit}
+#toolTabs button:is(:hover,[aria-expanded=true]){color:var(--accent);background:var(--soft)}
+@container(max-width:850px){
+ #toolTabs:not([hidden]){margin-inline:auto}
+}
+@container(max-width:620px){
+ #toolTabs{width:100%;justify-content:space-evenly}
+ #toolTabs button{font-size:12px;padding:6px}
 }
