@@ -122,3 +122,58 @@ func TestPanelProbeRetainsErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestManualProbeTimings(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	device := Service{ID: "fixture", URL: server.URL, Mode: "direct"}
+	ctx := context.Background()
+
+	failed := runProbeTrusted(ctx, device, true, nil)
+	if failed.ErrorStage != "tls_handshake" || failed.Timings == nil || failed.Timings.TLS == nil || failed.Timings.HTTP != nil {
+		t.Fatalf("unreached HTTP stage for TLS failure: %+v", failed)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	trust := &tls.Config{RootCAs: roots}
+	p := runProbeTrusted(ctx, device, true, trust)
+	if p.Status != http.StatusUnauthorized || p.Error != "" || p.Timings == nil || p.Timings.HTTP == nil || p.Timings.TLS == nil {
+		t.Fatalf("HTTP authentication challenge: %+v", p)
+	}
+	sum := p.Timings.TCP + *p.Timings.TLS + *p.Timings.HTTP
+	if delta := p.DurationMS - sum; delta < 0 || delta > 2 {
+		t.Fatalf("non-overlapping timings: %d ms out of %d ms", sum, p.DurationMS)
+	}
+	quick := runProbeTrusted(ctx, device, false, trust)
+	data, err := json.Marshal(quick)
+	if err != nil || quick.Status != http.StatusUnauthorized || strings.Contains(string(data), "timings") {
+		t.Fatalf("unexpected background report: %s %v", data, err)
+	}
+}
+
+func TestSlowHTMLSampleKeepsResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer server.Close()
+	start := time.Now()
+	p := runProbeTrusted(context.Background(), Service{ID: "fixture", URL: server.URL, Mode: "direct"}, true, nil)
+	if elapsed := time.Since(start); elapsed > 3*time.Second || p.Status != http.StatusOK || p.Error != "" {
+		t.Fatalf("slow sample changed outcome after %v: %+v", elapsed, p)
+	}
+	if p.Timings == nil || p.Timings.TLS != nil || p.Timings.HTTP == nil {
+		t.Fatalf("HTTP stages: %+v", p.Timings)
+	}
+	if c := p.Compatibility; c == nil || c.HTMLSampled || !c.SampleIncomplete {
+		t.Fatalf("expected incomplete sample: %+v", c)
+	}
+}

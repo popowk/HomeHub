@@ -18,6 +18,7 @@ type CompatibilityReport struct{
  ExternalReferences int `json:"external_references"`
  HTMLSampled bool `json:"html_sampled"`
  SampleTruncated bool `json:"sample_truncated"`
+ SampleIncomplete bool `json:"sample_incomplete,omitempty"`
  CheckedAt string `json:"checked_at"`
 }
 type compatibilityEntry struct{Target Service;Report CompatibilityReport}
@@ -41,7 +42,7 @@ func analyzeCompatibility(s Service,p Probe,resp *http.Response)*CompatibilityRe
    c.HTMLSampled=true;c.SampleTruncated=len(b)>128<<10
    if c.SampleTruncated{b=b[:128<<10]}
    c.RootReferences,c.ExternalReferences=inspectHTMLSample(b,target)
-  }
+  }else{c.SampleIncomplete=true}
  }
  add:=func(v string){c.Issues=append(c.Issues,v)}
  if !adaptiveDeviceMode(s.Mode)&&p.FrameOptions=="deny"{add("frame_denied")}

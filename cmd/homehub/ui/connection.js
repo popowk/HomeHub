@@ -107,51 +107,102 @@ $('appLANSave').onclick=async()=>{
  }
  finally{clearLANSecrets();$('appLANSave').disabled=lanSetupDisableOnly&&$('appLANEnabled').checked;$('appLANClose').disabled=false}
 };
-let probeSequence=0;
-async function testDevice(id){
- const s=services.find(x=>x.id===id);if(!s)return;
- const sequence=++probeSequence;
- $('probeDirect').hidden=true;$('probeAdvice').textContent='正在从 HomeHub 主机检测 '+s.name+'…';$('probeResult').textContent='';$('probeDetails').open=false;
- if(!$('probeDialog').open)$('probeDialog').showModal();
- try{
-  const d=await fetchJSON('/api/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
-  if(sequence!==probeSequence||!$('probeDialog').open||!services.includes(s))return;
-  $('probeResult').textContent=JSON.stringify(d,null,2);showProbeAdvice(d,s)
- }catch(e){if(sequence===probeSequence&&$('probeDialog').open){$('probeAdvice').textContent=e.message;$('probeResult').textContent=e.message}}
+let pinSelection=null;
+function ikuaiButton(s){
+ const b=document.createElement('button');b.type='button';b.textContent='使用爱快证书';
+ b.onclick=()=>openCertificate(s,null,true);
+ return b
 }
+function openCertificate(saved,draftRow,enable){
+ pinSelection={saved,draftRow,enable};
+ $('pinHeading').textContent=enable?'使用爱快证书':'恢复默认验证';
+ $('pinHelp').textContent=enable?'请确认这是你的爱快网关。仅验证 ikuai.work 的有效证书，仍连接上面的内网地址，不会访问公网。此名称可能由多台爱快设备共用。':'仅移除此设备的证书设置，恢复原有验证。';
+ $('pinRemove').textContent=enable?'验证并使用':'恢复默认验证';
+ $('pinDevice').textContent=saved.name+' · '+saved.url;
+ $('pinOTPRow').hidden=!pinOTPRequired;
+ $('pinMessage').textContent='';
+ $('devicePinDialog').showModal()
+}
+$('pinCancel').onclick=()=>$('devicePinDialog').close();
+$('devicePinDialog').onclose=()=>{pinSelection=null;$('pinPassword').value='';$('pinOTP').value=''};
+$('devicePinDialog').oncancel=e=>{if($('pinRemove').disabled)e.preventDefault()};
+async function changeDeviceCertificate(){
+ if(!pinSelection||$('pinRemove').disabled)return;
+ const {saved,draftRow,enable}=pinSelection;
+ const password=$('pinPassword').value,otp=$('pinOTP').value.trim();
+ if(!password||(pinOTPRequired&&!otp)){$('pinMessage').textContent='请填写管理密码和所需的验证码';return}
+ if(!enable&&!confirm('恢复此设备的默认验证？'))return;
+ const change=enable||saved.ikuai_tls_target?{use_ikuai:enable}:{previous:saved.tls_pin||'',remove:true};
+ $('pinMessage').textContent=enable?'正在验证设备证书…':'正在保存…';
+ const buttons=[$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
+ try{
+  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,...change,password,otp})});
+  if(!response.ok)throw Error((await response.text()).slice(0,160));
+  const data=await response.json();
+  for(const row of [saved,draftRow].filter(Boolean)){
+   if(data.ikuai_tls_target)row.ikuai_tls_target=data.ikuai_tls_target;else delete row.ikuai_tls_target;
+   if(data.tls_pin){row.tls_pin=data.tls_pin;row.tls_pin_target=data.tls_pin_target}
+   else {delete row.tls_pin;delete row.tls_pin_target}
+  }
+  $('devicePinDialog').close();
+  statusMap.delete(saved.id);paintStatus();
+  if(draftRow){editRows(draftRow);$('message').textContent='已恢复默认验证'}
+  else testDevice(saved.id)
+ }catch(e){$('pinMessage').textContent=e.message}
+ finally{$('pinPassword').value='';$('pinOTP').value='';buttons.forEach(b=>b.disabled=false)}
+}
+$('pinRemove').onclick=changeDeviceCertificate;
+
 function probeFailure(p){
  if(p.error==='tls_certificate')return {pin_mismatch:'设备证书指纹不匹配',untrusted_issuer:'设备证书颁发者不受信任',address_mismatch:'设备地址与证书不匹配',certificate_time:'设备证书已过期或尚未生效'}[p.tls_problem]||'设备证书校验失败';
  if(p.error==='timeout')return {tcp_connect:'TCP 连接超时',tls_handshake:'TLS 握手超时',http_send:'发送 HTTP 请求超时',http_response:'已连接，等待 HTTP 响应超时'}[p.error_stage]||'连接超时';
- return {tls:'TLS 握手失败',connection_refused:'设备端口拒绝连接',unreachable:'HomeHub 主机无法到达设备',connection_closed:'设备提前关闭连接',invalid_target:'设备地址不正确'}[p.error]||'连接失败';
+ return {dns:'设备域名解析失败',tls:'TLS 握手失败',connection_refused:'设备端口拒绝连接',unreachable:'HomeHub 主机无法到达设备',connection_closed:'设备提前关闭连接',invalid_target:'设备地址不正确'}[p.error]||'连接失败';
 }
-function showProbeAdvice(d,s){
- directLink($('probeDirect'),nativePanel&&s&&!nativePanel.canLink(s)?null:s);
- const issues={frame_denied:'设备禁止 iframe 嵌入',frame_sameorigin:'设备仅允许同源嵌入',csp_frame_ancestors:'存在 CSP 嵌入限制，需人工核对',http_auth_challenge:'设备需要 HTTP 认证，路径代理可能不兼容',external_or_invalid_redirect:'登录跳转可能离开当前服务',absolute_resource_paths:['auto','adapt'].includes(s?.mode)?'检测到绝对资源路径，静态路径可适配，脚本生成的路径仍需实测':'页面存在绝对资源路径，可能导致代理白屏',http_error:'设备返回 HTTP 错误'};
- const lines=[];
- if(s)lines.push(s.name+' · '+modeName(s.mode)+(s.mode==='auto'?{direct:' → 局域网',proxy:' → 代理',blocked:' → 暂不可用'}[actualRoute(s)]:''));
- const blocked=!nativePanel&&adaptiveLaunchBlock(s);if(blocked)lines.push(blocked);
- if(d.error)lines.push('HomeHub 主机检测：'+probeFailure(d));
- else if(d.status===404)lines.push('主机未携带登录信息，探测返回 HTTP 404。请打开设备核对入口路径和登录状态。');
- else if(d.status)lines.push('HomeHub 主机收到 HTTP '+d.status+'（不代表浏览器可访问或已登录）');
- const actionAdvice=probeActionAdvice(d,s);
- if(actionAdvice)lines.push(actionAdvice);
- else if(d.error==='tls_certificate'){
-  if(d.tls_problem==='address_mismatch')lines.push('请在设备上安装包含当前 IP 地址的有效证书；仅导入 CA 不能解决地址不匹配。');
-  else if(d.tls_problem==='certificate_time')lines.push('核对两端时钟和设备证书有效期；必要时在设备上更新证书。');
-  else lines.push('请核验设备证书来源。使用私有 CA 时，可为此设备配置已验证的 CA；不要关闭 TLS 校验。');
+async function testDevice(id){
+ const device=services.find(s=>s.id===id);
+ if(!device)return;
+ const dialog=$('probeDialog'),root=$('probeAdvice'),retry=$('probeRetry');
+ pendingProbe?.abort();
+ const request=new AbortController();
+ pendingProbe=request;
+ root.textContent='正在从 HomeHub 检测 '+device.name+'…';
+ root.setAttribute('aria-busy','true');
+ directLink($('probeDirect'),null);
+ $('probeDetails').open=false;$('probeDetails').hidden=true;$('probeResult').textContent='';
+ $('probeCopy').hidden=true;$('probeCopy').onclick=null;$('probeCopyText').hidden=true;$('probeCopyText').value='';
+ $('probeCopyStatus').textContent='';
+ retry.onclick=()=>testDevice(id);retry.disabled=true;
+ if(!dialog.open)dialog.showModal();
+ dialog.scrollTop=0;
+ try{
+  const [data]=await Promise.all([
+   fetchJSON('/api/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),signal:request.signal}),
+   typeof showProbeReport==='function'?null:loadUIBundle('probe')
+  ]);
+  if(request.signal.aborted||!dialog.open)return;
+  const current=services.find(s=>s.id===id);
+  if(!current||current.url!==device.url||current.mode!==device.mode){
+   root.textContent='设备配置已变更，请关闭后重新选择设备。';return
+  }
+  if(data?.service!==id||(!data.error&&!(data.status>=100&&data.status<=599)))throw Error('检测结果不完整，请重新检测。');
+  showProbeReport(data,current)
+ }catch(e){
+  if(!request.signal.aborted&&dialog.open){
+   request.abort();
+   root.textContent=e.status===404?'设备已变更，请刷新页面后再试。':'未能取得检测结果。'+e.message
+  }
+ }finally{
+  if(pendingProbe===request){pendingProbe=null;retry.disabled=false;root.removeAttribute('aria-busy')}
  }
- if(!actionAdvice&&(d.error==='timeout'||['connection_refused','unreachable'].includes(d.error))){
-  if(d.error_stage==='http_response')lines.push('HomeHub 已连接到设备，但设备没有及时返回 HTTP 响应。先核对页面服务是否卡住。');
-  else if(d.route?.selection==='unreachable')lines.push('HomeHub 容器没有找到可用出口。先核对容器网络和路由。');
-  else if(d.route?.selection==='selected')lines.push('HomeHub 容器已选到出口，但 TCP 未成功。仅凭此结果不能判断是防火墙还是目标端口问题。');
-  else if(d.error_stage==='tcp_connect'||d.error_stage==null)lines.push('请确认设备后台实际使用的协议和端口，以及 HomeHub 容器到设备的路由、防火墙。');
- }
- if(s&&actualRoute(s)==='direct')lines.push('连接测试来自 HomeHub 主机，浏览器直连不依赖此结果。');
- if(d.compatibility){for(const issue of d.compatibility.issues)if(issues[issue])lines.push(issues[issue]);if(d.compatibility.level==='no_known_header_issue'&&canFrame(s))lines.push('未发现明显嵌入限制。')}
- const root=$('probeAdvice');root.replaceChildren();for(const line of lines){const p=document.createElement('p');p.textContent=line;root.append(p)}
- if(offerIKuai(s,d))root.append(ikuaiButton(s))
 }
+let pendingProbe=null;
 $('probeClose').onclick=()=>$('probeDialog').close();
+$('probeDialog').onclose=()=>{
+ if($('probeDialog').open)return;
+ pendingProbe?.abort();
+ $('probeCopy').onclick=null;$('probeRetry').onclick=null;$('probeCopyText').value='';
+ directLink($('probeDirect'),null)
+};
 
 // Keep error capture running even if the administrator never opens settings.
 let captureEnabled=false,browserQueue=[],browserSending=false,logsClearing=false,captureTimer;

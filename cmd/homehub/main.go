@@ -349,6 +349,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  switch r.URL.Path {
  case adminScript.path:adminScript.serve(w,r)
+ case probeScript.path:probeScript.serve(w,r)
  case hubScript.path:hubScript.serve(w,r)
  case "/api/direct-links":a.hubLinks(w,r)
  case "/api/quick-sites":a.quickSites(w,r)

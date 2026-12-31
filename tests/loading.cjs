@@ -63,7 +63,7 @@ exports.hub=async (page,name)=>{
  const js=await page.request.get(new URL(path,page.url()).href);
  assert.equal(js.status(),200);
  const early=await js.body();
- for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
+ for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage','addAccount','addTopNavSetting','showProbeReport'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
  console.log('Initial hub (HTML + script): '+(Buffer.byteLength(html)+early.length)+' B, '+(gzipSync(html).length+gzipSync(early).length)+' B gzipped');
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));

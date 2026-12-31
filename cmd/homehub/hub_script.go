@@ -17,7 +17,7 @@ type hubBundle struct {
 	cache       pageSlot
 }
 
-var hubScript, adminScript = newHubBundle(index)
+var hubScript, adminScript, probeScript = newHubBundle(index)
 
 func bundleFor(script string) *hubBundle {
 	digest := sha256.Sum256([]byte(script))
@@ -68,7 +68,7 @@ func adminFragments(shell *string) string {
 	return setup.String()
 }
 
-func newHubBundle(page string) (*hubBundle, *hubBundle) {
+func newHubBundle(page string) (*hubBundle, *hubBundle, *hubBundle) {
 	before, tail, ok := strings.Cut(page, `<script id="hubUI">`)
 	script, after, closed := strings.Cut(tail, "</script>")
 	if !ok || !closed || script == "" {
@@ -79,19 +79,25 @@ func newHubBundle(page string) (*hubBundle, *hubBundle) {
 	if !ok || !end || admin == "" {
 		panic("missing admin UI script")
 	}
+	core, tail, ok = strings.Cut(core, "/*probe-start*/")
+	probe, rest, end := strings.Cut(tail, "/*probe-end*/")
+	if !ok || !end || probe == "" || strings.TrimSpace(rest) != "" {
+		panic("missing connection test UI script")
+	}
+	report := bundleFor(bundleStyle(&before, "probeStyle") + probe)
 	settingsCSS := bundleStyle(&before, "adminStyle")
 	widgetsCSS := bundleStyle(&before, "widgetStyle")
 	toolsCSS := bundleStyle(&before, "toolStyle")
 	forms := adminFragments(&before)
 	hub := bundleFor(widgetsCSS + toolsCSS + core + boot)
 	settings := bundleFor(settingsCSS + forms + admin)
-	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `" data-admin="` + settings.path + `" data-integrity="` + settings.integrity() + `" onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
+	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `" data-admin="` + settings.path + `" data-integrity="` + settings.integrity() + `" data-probe="` + report.path + `" data-probe-integrity="` + report.integrity() + `" onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
 	fallback := `<p hidden id="hubLoadError" role="alert">页面资源加载失败，<a href="/hub">重新加载</a></p>`
 	// Discover the deferred script before the inline CSS, right after the
 	// wallpaper hint and early config fetch.
 	shell := strings.Replace(before+fallback+after, "<style>", tag+"<style>", 1)
 	hub.shell = shell
-	return hub, settings
+	return hub, settings, report
 }
 
 func (b *hubBundle) serve(w http.ResponseWriter, r *http.Request) {

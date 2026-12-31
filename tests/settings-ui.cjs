@@ -5,6 +5,55 @@ const assert=require('node:assert/strict');
 const read=file=>fs.readFileSync(path.join(__dirname,'../cmd/homehub',file),'utf8');
 const html=require('./hub-page.cjs');
 
+async function checkConnectionReport(page){
+ let reply={status:404,duration_ms:12,timings:{tcp_ms:0,tls_ms:7,http_ms:5}};
+ const handler=route=>{
+  assert.equal(route.request().method(),'POST');
+  assert.deepEqual(route.request().postDataJSON(),{id:'nas'});
+  return route.fulfill({json:{service:'nas',...reply}})
+ };
+ await page.route('**/api/probe',handler);
+ const dialog=page.locator('#probeDialog'),advice=page.locator('#probeAdvice');
+ const retry=page.locator('#probeRetry');
+ await page.locator('[data-status-id=nas]').evaluate(el=>el.click());
+ await advice.filter({hasText:'已连通，未找到页面'}).waitFor();
+ assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','已完成','HTTP 404']);
+ assert.match(await advice.textContent(),/<1 ms/);
+ assert.equal(await page.locator('#probeResult').isVisible(),false);
+ await page.locator('#probeDetails summary').click();
+ assert.equal(JSON.parse(await page.locator('#probeResult').textContent()).status,404);
+ await page.locator('#probeCopy').click();
+ await page.locator('#probeCopyText').waitFor();
+ const summary=await page.locator('#probeCopyText').inputValue();
+ assert.match(summary,/HTTP 404/);assert.doesNotMatch(summary,/192\.168|nas|https?:/i);
+ reply={error:'tls_certificate',error_stage:'tls_handshake',tls_problem:'untrusted_issuer',duration_ms:8,timings:{tcp_ms:1,tls_ms:7}};
+ await retry.click();
+ await advice.filter({hasText:'设备证书颁发者不受信任'}).waitFor();
+ assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','证书异常','未执行']);
+ assert.equal(await page.locator('#probeResult').isVisible(),false);
+ assert.equal(await page.locator('#probeCopyText').inputValue(),'');
+ reply={error:'timeout',error_stage:'tcp_connect',duration_ms:4000,timings:{tcp_ms:4000},route:{selection:'selected',target_relation:'outside_source_subnet'}};
+ await retry.click();
+ await advice.filter({hasText:'跨网段'}).waitFor();
+ assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['超时','未执行','未执行']);
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:780});
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth),'connection report fits')
+ }
+ reply={status:200,compatibility:{sample_incomplete:true}};
+ await retry.click();
+ await advice.filter({hasText:'网页采样未完成'}).waitFor();
+ assert.doesNotMatch(await advice.textContent(),/undefined|NaN|超时/);
+ reply={service:'old',status:200};
+ await retry.click();
+ await advice.filter({hasText:'检测结果不完整'}).waitFor();
+ assert.equal(await page.locator('#probeResult').textContent(),'');
+ assert.equal(await page.locator('#probeCopy').isVisible(),false);
+ await page.keyboard.press('Escape');
+ await dialog.waitFor({state:'hidden'});
+ await page.unroute('**/api/probe',handler)
+}
+
 async function checkSettings(browser){
  const origin='http://homehub-fixture.test',ctx=await browser.newContext({viewport:{width:390,height:780}});
  const page=await ctx.newPage();page.setDefaultTimeout(5000);
@@ -182,6 +231,7 @@ async function checkSettings(browser){
   }
   await page.setViewportSize({width:390,height:780});
   firstHub=false;
+  await checkConnectionReport(page);
   assert.match(await restricted.getAttribute('title'),/HTTP 404.*12 ms/);
   assert.equal(await page.locator('#countAll').textContent(),'2');
   await page.evaluate(()=>{

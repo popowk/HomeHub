@@ -9,6 +9,8 @@ function apiArea(path){
 }
 async function fetchJSON(path,options,onHeaders){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
+ const signal=options?.signal,abort=()=>controller.abort();
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  const report=(reason,status=0)=>window.recordBrowser?.('api_error','',reason,status,apiArea(path));
  try{
   // One retry within the original deadline for transient read failures only.
@@ -37,12 +39,13 @@ async function fetchJSON(path,options,onHeaders){
   }
   onHeaders?.(r.headers);return await r.json()
  }catch(e){
+  if(signal?.aborted)throw e;
   if(e.name==='AbortError'){report('timeout');throw Error('连接超时，请重试')}
   if(e instanceof TypeError){report('network');throw Error('网络连接失败，请重试')}
   if(e instanceof SyntaxError)report('invalid_response');
   throw e
  }
- finally{clearTimeout(timeout)}
+ finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
 }
 
 // Start once while the browser parses the page and fetches the UI bundle.

@@ -158,6 +158,15 @@ async function checkReadRecovery(){
  queue.push(503,200);
  await assert.rejects(options.fetchJSON('/api/history',{method:'POST',body:'{}'}),e=>e.status===503);
  assert.deepEqual(queue,[200],'never retry a write');
- assert.deepEqual(events.pop(),['api_error','','http',503,'history'])
+ assert.deepEqual(events.pop(),['api_error','','http',503,'history']);
+ // Dismissing a manual test is not an API timeout.
+ options.fetch=(_url,init)=>new Promise((_resolve,reject)=>{
+  init.signal.addEventListener('abort',()=>reject(Object.assign(Error('closed'),{name:'AbortError'})),{once:true})
+ });
+ const controller=new AbortController();
+ const pending=options.fetchJSON('/api/probe',{method:'POST',signal:controller.signal});
+ controller.abort();
+ await assert.rejects(pending,/closed/);
+ assert.equal(events.length,0)
 }
 checkReadRecovery().catch(e=>{console.error(e);process.exitCode=1});

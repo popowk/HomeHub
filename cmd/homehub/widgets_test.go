@@ -12,7 +12,7 @@ import (
 
 func TestBookmarkWidgets(t *testing.T) {
 	a, c := navFixture(t)
-	for _, path := range []string{"/api/weather", "/api/weather/cities", adminScript.path} {
+	for _, path := range []string{"/api/weather", "/api/weather/cities", adminScript.path, probeScript.path} {
 		if w := navRequest(a, nil, path, "", ""); w.Code != 401 {
 			t.Fatalf("public %s: %d", path, w.Code)
 		}

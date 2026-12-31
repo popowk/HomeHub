@@ -187,8 +187,21 @@ async function checkWallpaper(page){
    const mockDeviceConfig=route=>route.fulfill({json:{version:'test',adaptive_proxy_status:proxyStatus,lan_entry:lanEntry,loopback_lan_setup:loopbackSetup,device_top_nav:{origin_ready:proxyStatus==='lan_http_ready'},
     services:[{id:'openwrt',name:'OpenWrt',mode:deviceMode,url:deviceURL}]}});
    await page.route('**/api/config',mockDeviceConfig);
-   // Navigation is a device setting, not a grant of HTTP proxy access.
    await page.reload();
+   step('on-demand connection report');
+   const answerProbe=route=>route.fulfill({json:{service:'openwrt',status:401,duration_ms:12,timings:{tcp_ms:2,http_ms:10}}});
+   await page.route('**/api/probe',answerProbe);
+   const state=page.locator('[data-status-id=openwrt]');
+   await state.waitFor({state:'attached'});
+   assert.equal(await page.locator('#probeStyle').textContent(),'');
+   await state.evaluate(el=>el.click());
+   await page.locator('#probeAdvice').filter({hasText:'已连通，需要登录'}).waitFor();
+   assert.equal(await page.locator('.probe-steps li').count(),2);
+   assert.ok(await page.locator('#probeStyle').evaluate(el=>el.sheet.cssRules.length>0));
+   assert.equal(await page.locator('#adminStyle').textContent(),'');
+   await page.locator('#probeClose').click();
+   await page.unroute('**/api/probe',answerProbe);
+   // Navigation is a device setting, not a grant of HTTP proxy access.
    await page.locator('#openSettings').click();await page.locator('#menuServices').click();
    const navigation=page.locator('#serviceRows [data-field="top_nav"]').first();
    const access=page.locator('#serviceRows [data-field="mode"]').first();

@@ -1,0 +1,32 @@
+#probeDialog{width:min(510px,calc(100vw - 24px));overflow-wrap:anywhere;font-size:14px;line-height:1.55}
+#probeDialog [data-tone=good]{--tone:var(--good)}
+#probeDialog [data-tone=warn]{--tone:var(--warn)}
+#probeDialog [data-tone=bad]{--tone:var(--bad)}
+#probeDialog [data-tone=muted]{--tone:var(--muted)}
+.probe-device,.probe-headline{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.probe-device{margin-bottom:10px}
+.probe-device span,.probe-caption,#probeCopyStatus{font-size:12px;color:var(--muted)}
+.probe-verdict{padding:13px 15px;border-radius:9px;background:var(--bg);background:color-mix(in srgb,var(--tone) 8%,var(--panel))}
+.probe-headline{color:var(--tone);font-size:16px;font-variant-numeric:tabular-nums}
+.probe-headline span{font-size:14px;font-weight:600}
+.probe-verdict p,.probe-caption{margin:6px 0 0}
+.probe-verdict button{margin-top:10px}
+.probe-steps{list-style:none;margin:12px 0 8px;padding:0;font-size:13px}
+.probe-steps li{display:grid;grid-template-columns:8px minmax(5em,1fr) auto minmax(5em,auto);align-items:center;gap:9px;padding:9px 3px;border-bottom:1px solid var(--line)}
+.probe-steps li:before{content:"";width:7px;height:7px;background:var(--tone);border-radius:50%}
+.probe-steps b{font-weight:500;color:var(--tone)}
+.probe-steps span:last-child{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted)}
+.probe-notes{margin:10px 0;padding-left:1.3em;font-size:13px}
+.probe-notes li+li{margin-top:4px}
+#probeDetails{margin:4px 0}
+#probeDetails .diagpre{margin:4px 0;color:var(--ink);max-height:26dvh}
+#probeCopyText{display:block;width:100%;height:100px;font:inherit;resize:vertical}
+#probeDialog .diagactions{justify-content:flex-end;margin-top:12px}
+#probeDirect{margin-right:auto}
+@media(max-width:480px){
+ #probeDialog .diagactions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #probeDialog .diagactions>*{text-align:center;padding:8px 2px;min-height:40px;white-space:normal}
+ #probeDirect{grid-column:1/-1;margin:0}
+ #probeRetry{grid-column:2}
+ .probe-steps li{gap:6px;font-size:12px}
+}
