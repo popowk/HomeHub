@@ -91,7 +91,7 @@ $('appLANSave').onclick=async()=>{
  const settings=enabled?{origin:$('appLANOrigin').value.trim(),subnet:$('appLANSubnet').value.trim()}:{origin:'',subnet:''};
  $('appLANSave').disabled=true;$('appLANClose').disabled=true;message.textContent='正在保存…';
  try{
-  await fetchJSON('/api/lan-http',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings,password,otp,lan_only:$('appLANAck').checked})});
+  await fetchJSON('/api/lan-http',jsonPost({settings,password,otp,lan_only:$('appLANAck').checked}));
   await load();
   for(const field of document.querySelectorAll('#serviceRows [data-field="top_nav"]'))field.dispatchEvent(new Event('proxychange'));
   if(!$('connectionNotice').hidden||(enabled&&adaptiveProxyStatus!=='lan_http_ready')){
@@ -130,7 +130,7 @@ async function changeDeviceCertificate(){
  $('pinMessage').textContent=enable?'正在验证设备证书…':'正在保存…';
  const buttons=[$('pinRemove'),$('pinCancel')];buttons.forEach(b=>b.disabled=true);
  try{
-  const response=await fetch('/api/device-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:saved.id,url:saved.url,...change,password,otp})});
+  const response=await fetch('/api/device-pin',{...jsonPost({id:saved.id,url:saved.url,...change,password,otp}),credentials:'same-origin'});
   if(!response.ok)throw Error((await response.text()).slice(0,160));
   const data=await response.json();
   for(const row of [saved,draftRow].filter(Boolean)){

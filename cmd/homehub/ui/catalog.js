@@ -94,7 +94,7 @@ async function orderRows(group,from,to,undo=false){
  writing=true;msg.textContent='';$('undoSort').disabled=true;root.setAttribute('aria-busy','true');
  moveCatalogRow(list,from,to,group);
  try{
-  const result=await fetchJSON('/api/bookmarks/order',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({kind:group?'category':'bookmark',from,to})});
+  const result=await fetchJSON('/api/bookmarks/order',jsonPost({kind:group?'category':'bookmark',from,to},{'If-Match':revision}));
   if(privateChange)loadDirectLinks();
   if(ticket!==catalogRead)return;
   revision=result.revision;undoOrder=undo?null:[group,to,from]
@@ -197,7 +197,7 @@ async function changeSelection(action){
  const msg=$('catalogMessage'),ticket=catalogRead;
  writing=true;$('catalogPage').inert=true;msg.textContent='正在保存…';
  try{
-  await fetchJSON('/api/bookmarks',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({items,groups:categories})});
+  await fetchJSON('/api/bookmarks',jsonPost({items,groups:categories},{'If-Match':revision}));
   if(ticket===catalogRead){if(action==='move')expandedGroups.add(dest);await readBooks()}
   loadDirectLinks()
  }catch(e){if(ticket===catalogRead)msg.textContent=e.status===409?'其他页面已修改网站，请重新打开设置。':'批量操作失败，请重新核对。'}
@@ -235,7 +235,7 @@ async function queryChecks(action=''){
  clearTimeout(healthTimer);
  run.disabled=daily.disabled=true
  try{
-  const state=await fetchJSON('/api/bookmarks/checks',action?{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({action})}:undefined);
+  const state=await fetchJSON('/api/bookmarks/checks',action?jsonPost({action},{'If-Match':revision}):undefined);
   if(request!==healthRequest)return;
   if(state.revision!==revision){
    if(writing){checking=true;if(checksVisible())healthTimer=setTimeout(queryChecks,1500);return}
@@ -315,7 +315,7 @@ async function recognizeTitle(force){
  if(!force&&(selectedBookGroup()?.hub||field.value&&field.value!==lastAuto))return;
  const id=++lookup;bookMessage('正在识别…');
  try{
-  const result=await fetchJSON('/api/bookmarks/title',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+  const result=await fetchJSON('/api/bookmarks/title',jsonPost({url}));
   if(id!==lookup)return;
   if(!result.title)throw Error();
   lastAuto=field.value=result.title;bookMessage('已识别，可修改标题。');
@@ -334,7 +334,7 @@ async function publishBooks(items,groups,dialog,msg){
  const panel=$(dialog);
  panel.inert=true;
  try{
-  await fetchJSON('/api/bookmarks',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},body:JSON.stringify({items,groups})});
+  await fetchJSON('/api/bookmarks',jsonPost({items,groups},{'If-Match':revision}));
   panel.close();$('filterBook').value='';statusFilter='all';filterHubCards()
   if($('settingsMenu').open)await readBooks();
   loadDirectLinks();

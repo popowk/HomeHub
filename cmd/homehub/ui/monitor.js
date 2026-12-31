@@ -33,7 +33,7 @@ function paintStatus(){
  const counts={all:services.length,online:0,issue:0,unknown:0};
  for(const node of document.querySelectorAll('[data-status-id]')){
   const x=statusMap.get(node.dataset.statusId),probe=x?.probe;
-  const state=portOnly(probe)?'tcp':x?.state||'unknown';
+  const state=x?.state==='unreachable'&&portOnly(probe)?'tcp':x?.state||'unknown';
   const category=state==='reachable'||state==='tcp'?'online':['restricted','degraded','unreachable'].includes(state)?'issue':'unknown';
   const tile=node.closest('article');
   if(tile.dataset.category!==category)tile.dataset.category=category;

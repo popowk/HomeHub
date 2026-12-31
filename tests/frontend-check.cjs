@@ -147,6 +147,13 @@ async function checkReadRecovery(){
    return {ok:status===200,status,headers:new Map(),json:async()=>({ok:true})}
   }};
  vm.runInNewContext(docScript.slice(docScript.indexOf('function apiArea('),docScript.indexOf('async function readHubConfig(')),options);
+ for(const headers of [undefined,{'If-Match':'revision'},{'X-HomeHub-Services-Revision':'devices'}]){
+  const value={title:'设备',items:[false,1,null]};
+  const post=options.jsonPost(value,headers);
+  assert.equal(post.method,'POST');
+  assert.deepEqual({...post.headers},{'Content-Type':'application/json',...headers});
+  assert.equal(post.body,JSON.stringify(value))
+ }
  for(const code of [503,'offline']){
   queue.push(code,200);
   assert.equal((await options.fetchJSON('/api/status')).ok,true);

@@ -185,8 +185,7 @@ func (a *App) metricsSnapshotLocked()map[string]DeviceMetric{
 }
 func (a *App) deviceMetrics(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
- w.Header().Set("Content-Type","application/json")
- _=json.NewEncoder(w).Encode(a.metricsSnapshot())
+ writeJSON(w, a.metricsSnapshot())
 }
 
  // Called while the application configuration lock is held. The poller never

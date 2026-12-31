@@ -59,6 +59,7 @@ async function showWidgets(value={}){
  widgets.apply(value)
 }
 async function showCards(items){
+ items??=[];
  const request=++cardRequest;
  if(typeof cardView==='undefined'&&(!items.length||!await needUI('cards')||request!==cardRequest))return;
  cardView.render(items)

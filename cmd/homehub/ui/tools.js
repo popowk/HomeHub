@@ -190,7 +190,7 @@ const toolsPanel=(()=>{
   saving=true;const ticket=serial;
   msg.textContent='保存中…';$('costPane').inert=true;
   try{
-   const data=await fetchJSON('/api/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:next,revision})});
+   const data=await fetchJSON('/api/subscriptions',jsonPost({items:next,revision}));
    if(ticket!==serial)return;
    rows=data.items||[];revision=data.revision;showRows()
   }catch(e){if(ticket===serial)msg.textContent=e.status===409?'其他页面已修改，请收起后重新打开。':'保存失败，请检查金额和名称。'}

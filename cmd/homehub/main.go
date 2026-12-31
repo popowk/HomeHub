@@ -34,6 +34,11 @@ var version = "dev"
 var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
 const cookieName = "homehub_session"
 
+func writeJSON(w http.ResponseWriter, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(body)
+}
+
 type Service struct {
  ID string `json:"id"`
  Name string `json:"name"`

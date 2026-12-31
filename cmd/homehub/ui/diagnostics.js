@@ -17,7 +17,7 @@ function showDiagnostics(report){
 }
 $('networkSettings').onclick=async()=>{$('networkDialog').showModal();$('networkSave').disabled=true;$('networkMessage').textContent='读取中…';try{const d=await fetchJSON('/api/update/network');$('updateProxy').value=d.proxy||'';$('updateMirror').value=d.mirror||'';$('networkMessage').textContent=d.invalid?'配置无效，请重新填写。':d.supervisor_supported?'':'未启用在线更新，可通过代理检查版本。';$('networkSave').disabled=false}catch(e){$('networkMessage').textContent=e.message}};
 $('networkClose').onclick=()=>$('networkDialog').close();
-$('networkSave').onclick=async()=>{const b=$('networkSave');b.disabled=true;try{const d=await fetchJSON('/api/update/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({proxy:$('updateProxy').value.trim(),mirror:$('updateMirror').value.trim()})});$('networkMessage').textContent=d.supervisor_supported?'已保存，下次检查生效。':'已保存，当前仅用于检查版本。';refreshLogs()}catch(e){$('networkMessage').textContent=e.message}finally{b.disabled=false}};
+$('networkSave').onclick=async()=>{const b=$('networkSave');b.disabled=true;try{const d=await fetchJSON('/api/update/network',jsonPost({proxy:$('updateProxy').value.trim(),mirror:$('updateMirror').value.trim()}));$('networkMessage').textContent=d.supervisor_supported?'已保存，下次检查生效。':'已保存，当前仅用于检查版本。';refreshLogs()}catch(e){$('networkMessage').textContent=e.message}finally{b.disabled=false}};
 $('checkUpdate').onclick=async()=>{
  checkingRelease=true;$('checkUpdate').disabled=$('applyUpdate').disabled=true;
  const result=$('updateResult');result.textContent='正在检查…';
@@ -59,7 +59,7 @@ async function saveLogSettings(days){
  field.disabled=capture.disabled=$('saveDays').disabled=true;
  try{
   const c=await fetchJSON('/api/runtime');
-  const updated=await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c,...(days?{log_days:n}:{verbose_proxy:wanted})})});
+  const updated=await fetchJSON('/api/runtime',jsonPost({...c,...(days?{log_days:n}:{verbose_proxy:wanted})}));
   if(days){loadLogSettings(updated);$('retentionStatus').textContent='已保存保留期限'}
   else{
    setCapture(wanted);

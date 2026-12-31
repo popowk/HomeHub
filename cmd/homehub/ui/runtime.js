@@ -42,7 +42,7 @@ async function submitNotify(remove=false){
  if(!remove&&data.enabled&&!$('monitorEnabled').checked){status.textContent='请先启用并保存定时检测。';return}
  panel.inert=true;status.textContent='保存中…';
  try{
-  const n=await fetchJSON('/api/notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const n=await fetchJSON('/api/notify',jsonPost(data));
   if(id===notifyTicket){renderNotify(n);status.textContent=remove?'已清除通知配置':'已保存'}
  }catch(e){if(id===notifyTicket)status.textContent=e.status===400?'请检查飞书机器人地址和签名密钥。':e.message}
  finally{panel.inert=false}
@@ -69,7 +69,7 @@ $('runtimeSave').onclick=async()=>{
  try{
   // Preserve both diagnostic options when updating the monitor.
   const d=await fetchJSON('/api/runtime');
-  await fetchJSON('/api/runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,monitor_enabled:enabled,monitor_seconds:n})});
+  await fetchJSON('/api/runtime',jsonPost({...d,monitor_enabled:enabled,monitor_seconds:n}));
   $('runtimeDialog').close();refreshStatus()
  }catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}
 };

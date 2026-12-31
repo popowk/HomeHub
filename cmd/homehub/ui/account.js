@@ -25,7 +25,7 @@ $('sessionPolicy').onsubmit=async e=>{
  const hours=input.valueAsNumber*Number(unit.value);
  save.disabled=input.disabled=unit.disabled=true;
  try{
-  const d=await fetchJSON('/api/security/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hours})});
+  const d=await fetchJSON('/api/security/session',jsonPost({hours}));
   if(!settingsCurrent(view))return;
   if(d.hours!==hours)throw Error('请重新打开设置确认');
   savedHours=hours;$('sessionHint').textContent='已保存，下次登录生效'
@@ -68,7 +68,7 @@ $('passwordForm').onsubmit=async e=>{
  if($('nextPassword').value!==$('confirmPassword').value){$('confirmPassword').setCustomValidity('两次输入的新密码不一致。');$('confirmPassword').reportValidity();msg.textContent='两次输入的新密码不一致。';return}
  const view=settingsView;passwordSaving=true;button.disabled=true;$('closeSettings').disabled=true;form.setAttribute('aria-busy','true');msg.textContent='正在保存…';
  try{
-  await fetchJSON('/api/security/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:$('currentPassword').value,next:$('nextPassword').value,otp:$('passwordOTP').disabled?'':$('passwordOTP').value})});
+  await fetchJSON('/api/security/password',jsonPost({current:$('currentPassword').value,next:$('nextPassword').value,otp:$('passwordOTP').disabled?'':$('passwordOTP').value}));
   clearPasswordFields();location.replace('/login');
  }catch(err){
   if(!settingsCurrent(view))return;
@@ -93,4 +93,4 @@ $('closeRemote').onclick=()=>$('remoteDialog').close();
 
 $('menuMetrics').onclick=async()=>{$('metricsDialog').showModal();$('metricsRows').replaceChildren();$('metricsMessage').textContent='读取中…';$('metricsSave').disabled=true;try{const d=await fetchJSON('/api/device-metrics/settings');for(const s of services){const row=document.createElement('div');row.className='service-edit';const label=document.createElement('label');label.className='wide';label.textContent=s.name;const input=document.createElement('input');input.dataset.metricService=s.id;input.placeholder='http://设备内网IP:9100/metrics';input.value=d[s.id]||'';label.append(input);row.append(label);$('metricsRows').append(row)}$('metricsMessage').textContent=services.length?'':'请先添加服务';$('metricsSave').disabled=false}catch(e){$('metricsMessage').textContent=e.message}};
 $('metricsClose').onclick=()=>$('metricsDialog').close();
-$('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>metricsLimit){$('metricsMessage').textContent='最多 '+metricsLimit+' 台设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(targets)});$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};
+$('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>metricsLimit){$('metricsMessage').textContent='最多 '+metricsLimit+' 台设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',jsonPost(targets));$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};

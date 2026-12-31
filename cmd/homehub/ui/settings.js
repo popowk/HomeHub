@@ -56,7 +56,7 @@ $('siteForm').onsubmit=async e=>{
   if(file)body.logo=await new Promise((resolve,reject)=>{
    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)
   });
-  const info=await fetchJSON('/api/site-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const info=await fetchJSON('/api/site-settings',jsonPost(body));
   applySite(info,true);lookForm.reset();fitTabs();paintStatus();$('logoFile').value=$('logoURL').value='';removeLogo=false;logoPreview();msg.textContent='已保存'
  }catch(err){msg.textContent=err.status===400?'请检查标题和图片，网址需指向公网图片。':err.message}
  finally{$('siteSave').disabled=false}

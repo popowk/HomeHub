@@ -60,7 +60,7 @@
   busy=$('cardControls').disabled=true;
   status.textContent=action==='test'?'正在测试…':'读取中…';
   try{
-   const res=await fetch('/api/cards',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,revision:rev,card})}:{cache:'no-store'});
+   const res=await fetch('/api/cards',action?jsonPost({action,revision:rev,card}):{cache:'no-store'});
    if(res.status===401)throw Error('请重新登录');
    const data=await res.json();
    if(!res.ok||data.error)throw Error(data.error||'操作失败');

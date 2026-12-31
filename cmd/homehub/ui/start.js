@@ -7,6 +7,9 @@ function apiArea(path){
   default:return ['config','status','weather','network','trends','subscriptions','history','runtime','diagnostics','security','notify','update','resources'].includes(key)?key:'other'
  }
 }
+function jsonPost(value,headers){
+ return {method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(value)}
+}
 async function fetchJSON(path,options,onHeaders){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==='/api/update/check'?35000:15000);
  const signal=options?.signal,abort=()=>controller.abort();

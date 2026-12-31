@@ -64,8 +64,7 @@ func (a *App) clearDiagnostics(w http.ResponseWriter,r *http.Request){
    http.Error(w,"Unable to completely clear diagnostic history",500);return
   }
  }
- w.Header().Set("Content-Type","application/json")
- _=json.NewEncoder(w).Encode(map[string]bool{"cleared":true})
+ writeJSON(w, map[string]bool{"cleared":true})
 }
 func errorClass(e error) string {
  if e==nil{return ""}
@@ -129,7 +128,7 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  if p.ErrorStage=="tcp_connect"{p.Route=probeRoute(r.Context(),s.URL);if p.Route!=nil{detail+=";route="+p.Route.Selection+";source="+p.Route.Source+";relation="+p.Route.TargetRelation}}
  if p.Compatibility!=nil{detail+=";compat="+p.Compatibility.Level;a.rememberCompatibility(s,*p.Compatibility)}
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
- w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
+ writeJSON(w, p)
 }
 // A fresh transport is used per test. Boundaries are transport milestones,
 // never inferred from an error message. Callbacks can run on other goroutines.
@@ -341,7 +340,7 @@ func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
  if nativeRequestOrigin(r)!=""{adaptive["ingress"]="native_https";report["secure_cookie"]=true;report["configured_origin"]=true;if auth,ok:=report["authentication"].(map[string]any);ok{markNativeAuthSummary(auth,r)}}
  if r.URL.Path=="/api/diagnostics"{
   events,cursor,keep:=a.logPage(r.URL.Query().Get("cursor"))
-  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(map[string]any{"report":report,"events":events,"cursor":cursor,"keep":keep});return
+  writeJSON(w, map[string]any{"report":report,"events":events,"cursor":cursor,"keep":keep});return
  }
  events:=a.recentEvents()
  var buf bytes.Buffer
@@ -372,5 +371,5 @@ func (a *App) checkRelease(w http.ResponseWriter,r *http.Request){
  }
  detail:=route+":ok";if v,ok:=result["error"].(string);ok{detail=route+":"+v}
  a.event("release_check","",status,time.Since(start),detail)
- w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(result)
+ writeJSON(w, result)
 }

@@ -36,7 +36,7 @@ async function testDevice(id){
  dialog.scrollTop=0;
  try{
   const [data]=await Promise.all([
-   fetchJSON('/api/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),signal:request.signal}),
+   fetchJSON('/api/probe',{...jsonPost({id}),signal:request.signal}),
    typeof showProbeReport==='function'?null:loadUIBundle('probe')
   ]);
   if(request.signal.aborted||!dialog.open)return;
@@ -102,7 +102,7 @@ function captureFrame(f,id,route){
 async function flushBrowser(){
  if(!captureEnabled||browserSending||logsClearing||!browserQueue.length)return;
  browserSending=true;const batch=browserQueue.splice(0,24);
- try{const r=await fetch('/api/diagnostics/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(batch)});
+ try{const r=await fetch('/api/diagnostics/browser',{...jsonPost(batch),credentials:'same-origin',cache:'no-store'});
   if(r.status===409||r.status===401)setCapture(false);
   else if(captureEnabled&&(r.status>=500||r.status===429))browserQueue=batch.concat(browserQueue).slice(-120)
  }catch{if(captureEnabled)browserQueue=batch.concat(browserQueue).slice(-120)}finally{browserSending=false}
