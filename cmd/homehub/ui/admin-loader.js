@@ -27,20 +27,26 @@ function applySite(info,logoChanged=false){
 }
 
 // Native and prefill workspaces still use the complete embedded script.
+const uiBundles=new Map();
+function loadUIBundle(name){
+ if(uiBundles.has(name))return uiBundles.get(name);
+ const meta=$('hubUI').dataset;
+ const task=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=meta[name];script.integrity=name==='admin'?meta.integrity:meta.probeIntegrity;
+  script.onload=resolve;
+  script.onerror=()=>{uiBundles.delete(name);script.remove();reject(Error('界面加载失败，请刷新后重试。'))};
+  document.head.append(script)
+ });
+ uiBundles.set(name,task);
+ return task
+}
 async function openSettings(){
  const button=$('openSettings');
  if(button.disabled||$('settingsMenu').open)return;
  button.disabled=true;
  try{
-  if(typeof showSettings!=='function'){
-   const meta=$('hubUI').dataset;
-   await new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src=meta.admin;script.integrity=meta.integrity;
-    script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('管理页面加载失败'))};
-    document.head.append(script)
-   })
-  }
+  if(typeof showSettings!=='function')await loadUIBundle('admin');
   await showSettings()
  }catch{showConnection('管理页面加载失败，请刷新后重试。',false)}
  finally{button.disabled=false}

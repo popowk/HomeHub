@@ -97,9 +97,9 @@ function offerIKuai(s,d){
 }
 function probeActionAdvice(d,s){
  if(offerIKuai(s,d))return '爱快证书不含内网 IP。可改按爱快域名验证，仍连接原地址。';
- if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '设备证书与固定指纹不一致，已拒绝连接。请确认是否换证，换证后应使用能正常验证的新证书；不要直接信任当前返回值。';
- if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书只有 DNS 名称。可改用与证书匹配的设备域名，或更换含设备 IP 的证书。也可在 HOMEHUB_DEVICE_TLS_NAMES 为该设备配置匹配的 DNS 名称。必要时同时导入该设备的专用 CA；不要关闭证书校验。';
- if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '容器已选到出口，但 TCP 未连通。如果同一浏览器能直连，请先比对爱快宿主与 HomeHub 容器的访问结果，核对容器网络及设备防火墙；当前结果不能确认具体拦截点。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '已拒绝连接。请通过可信渠道核对设备是否换证，再确认新证书和指纹。';
+ if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书仅包含域名。请更换包含设备 IP 的证书，或在 HOMEHUB_DEVICE_TLS_NAMES 配置与证书匹配的域名。';
+ if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '主机已选到出口，未能建立连接。请对比宿主机与容器访问结果，再核对设备防火墙。仅凭超时不能确认拦截位置。';
  return '';
 }
 function inlineWorkspace(s){

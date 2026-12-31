@@ -1,3 +1,20 @@
+let navSettings={},servicesRevision='',pinOTPRequired=false;
+function navMode(s){return ['adapt','auto'].includes(s.mode)}
+function shouldFill(s){
+ return !nativePanel&&s.prefill&&!s.disable_prefill&&s.mode!=='browser'&&actualRoute(s)==='proxy'&&!canSetupLAN(s)
+}
+function openDevice(s,event,newTab=false){
+ if(!newTab&&event.isTrusted&&deviceTabs.reuse(s,event))return;
+ if(!event.isTrusted||!shouldFill(s)){if(!newTab)select(s.id);return}
+ event.preventDefault();
+ // As with select(), make the selected device the source for this navigation.
+ if(location.pathname!=='/hub'&&!newTab)history.replaceState(null,'','/?device='+encodeURIComponent(s.id));
+ const form=document.createElement('form'),id=document.createElement('input');
+ form.method='post';form.action='/device-fill';
+ if(newTab||event.metaKey||event.ctrlKey){form.target='_blank';form.rel='noopener'}
+ id.type='hidden';id.name='id';id.value=s.id;form.append(id);
+ document.body.append(form);form.requestSubmit();form.remove()
+}
 let metricsLimit=16;
 function select(id){
  const s=services.find(x=>x.id===id);

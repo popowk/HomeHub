@@ -1,3 +1,87 @@
+let draft=[],draftRevision="",draftBase=new Map();
+const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
+function addTopNavSetting(card,s){
+ const label=document.createElement('label'),field=document.createElement('select'),note=document.createElement('small');
+ label.textContent='顶部导航';field.dataset.field='top_nav';note.className='nav-status';note.setAttribute('role','status');
+ field.add(new Option('默认',''));field.add(new Option('开启','on'));field.add(new Option('关闭','off'));
+ field.value=s.top_nav||'';label.append(field,note);card.append(label);
+ const setup=document.createElement('button');setup.type='button';setup.dataset.field='setup-proxy';setup.textContent='启用页内代理';
+ setup.onclick=()=>openLANSetup();card.append(setup);
+ const update=()=>{
+  setup.hidden=!canSetupLAN(s);setup.textContent=lanSetupButtonLabel();
+  label.hidden=!navMode(s);
+  if(label.hidden){delete s.top_nav;field.value=''}
+  const inherited=navSettings.defaults?.includes(s.id.trim());
+  field.options[0].textContent=inherited?'默认（开启）':'默认（关闭）';
+  const enabled=field.value==='on'||(!field.value&&inherited);
+  const blocked=proxyBlock({...s,mode:'adapt'})?'网页代理未就绪':!navSettings.origin_ready?'未配置可信入口地址':'';
+  note.textContent=enabled&&blocked?blocked+'，导航暂不显示':enabled&&s.mode==='auto'?'仅通过网页代理访问时显示':'';
+  note.hidden=!note.textContent;
+ };
+ field.addEventListener('proxychange',update);
+ field.onchange=()=>{if(field.value)s.top_nav=field.value;else delete s.top_nav;update()};
+ card.querySelector('[data-field="mode"]').addEventListener('input',update);
+ card.querySelector('[data-field="id"]').addEventListener('input',update);
+ update();
+}
+function addPinControl(card,actions,s){
+ const button=document.createElement('button');
+ button.type='button';button.dataset.field='device-pin';actions.append(button);
+ const idField=card.querySelector('[data-field="id"]'),urlField=card.querySelector('[data-field="url"]');
+ function update(){
+  const saved=services.find(old=>old.id===s.id.trim()&&old.url===s.url.trim());
+  button.hidden=!saved?.tls_pin&&!saved?.ikuai_tls_target;
+  button.disabled=!saved;
+  button.textContent='恢复默认验证';
+  idField.readOnly=urlField.readOnly=!button.hidden;
+  button.onclick=()=>{if(!button.hidden)openCertificate(saved,s,false)}
+ }
+ idField.addEventListener('input',update);urlField.addEventListener('input',update);update()
+}
+const accountEdits=new WeakMap();
+function savedAccount(s){
+ return services.find(o=>o.id===s.id.trim()&&o.url===s.url.trim()&&o.mode===s.mode)?.prefill;
+}
+function addAccount(card,s){
+ const panel=adminNode('details','','wide account'),summary=adminNode('summary','密码预填'),status=adminNode('small','');
+ const grid=adminNode('div','','form-grid'),note=adminNode('p','仅预填，不自动登录。HTTP 传输不加密。');
+ const option=adminNode('label','','auto-fill'),enabled=document.createElement('input');
+ enabled.type='checkbox';enabled.checked=!s.disable_prefill;
+ enabled.onchange=()=>{if(enabled.checked)delete s.disable_prefill;else s.disable_prefill=true;update()};
+ option.append(enabled,'打开时预填');
+ summary.append(status);panel.append(summary,option,grid,note);card.append(panel);
+ const input=(title,type,limit)=>{
+  const label=adminNode('label',title),field=document.createElement('input');
+  field.type=type;field.maxLength=limit;field.autocomplete=type==='password'?'new-password':'off';
+  label.append(field);grid.append(label);field.oninput=update;field.onchange=update;return field
+ };
+ const user=input('设备账号（选填）','text',256),password=input('设备密码','password',1024);
+ let remove=!!accountEdits.get(s)?.remove;
+ const clear=adminAction('',()=>{remove=!remove;user.value=password.value='';update()},'danger');
+ panel.append(clear);
+ function update(){
+  const saved=savedAccount(s);
+  panel.hidden=sharedProxyDisabled||['direct','browser'].includes(s.mode);
+  if(panel.hidden)panel.open=false;
+  clear.hidden=!saved;clear.textContent=remove?'撤销清除':'清除已保存的账号';
+  user.disabled=password.disabled=remove;
+  user.placeholder=password.placeholder=saved?'留空保留原值':'选填';
+  const changed=remove||user.value||password.value;
+  if(changed)accountEdits.set(s,{user:user.value,password:password.value,remove});
+  else accountEdits.delete(s);
+  panel.dataset.state=changed?'changed':saved?'saved':'empty';
+  status.textContent=remove?'保存后清除':changed?'待保存':saved?(enabled.checked?'已保存':'已停用'):'未设置';
+ }
+ const edit=accountEdits.get(s);
+ if(edit){user.value=edit.user;password.value=edit.password;panel.open=true}
+ for(const key of ['id','url','mode'])card.querySelector('[data-field="'+key+'"]').addEventListener('input',()=>{
+  user.value=password.value='';remove=false;update()
+ });
+ update()
+}
+$('editor').addEventListener('close',()=>{
+ if(!$('editor').open){draft=[];draftBase.clear();draftRevision='';$('serviceRows').replaceChildren();$('config').value=''}
+});
 const toggleDevices=$('toggleDevices');
 function visibleDevices(){return [...$('serviceRows').children].filter(row=>!row.hidden)}
 function updateDeviceToggle(){

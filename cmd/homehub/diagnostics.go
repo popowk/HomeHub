@@ -87,6 +87,7 @@ type Probe struct {
  Service string `json:"service"`
  Status int `json:"status,omitempty"`
  DurationMS int64 `json:"duration_ms"`
+ Timings *probeTimings `json:"timings,omitempty"`
  Error string `json:"error,omitempty"`
  ErrorStage string `json:"error_stage,omitempty"`
  Route *probeRouteResult `json:"route,omitempty"`
@@ -130,21 +131,57 @@ func (a *App) probe(w http.ResponseWriter,r *http.Request){
  a.event("probe",s.ID,p.Status,time.Since(start),detail)
  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(p)
 }
-// Stage is inferred from successful transport milestones, not from raw error
-// text or timing. Export these fixed categories only.
-type probeTrace struct{
- handshake, connected, wrote atomic.Bool
+// A fresh transport is used per test. Boundaries are transport milestones,
+// never inferred from an error message. Callbacks can run on other goroutines.
+type probeTrace struct {
+ start time.Time
+ handshake, connected atomic.Int64
+ wrote atomic.Bool
 }
-func (t *probeTrace) trace()*httptrace.ClientTrace{
+
+func (t *probeTrace) trace() *httptrace.ClientTrace {
  return &httptrace.ClientTrace{
-  TLSHandshakeStart:func(){t.handshake.Store(true)},
-  GotConn:func(httptrace.GotConnInfo){t.connected.Store(true)},
-  WroteRequest:func(info httptrace.WroteRequestInfo){if info.Err==nil{t.wrote.Store(true)}},
+  TLSHandshakeStart: func() { t.handshake.Store(time.Since(t.start).Nanoseconds()+1) },
+  GotConn: func(httptrace.GotConnInfo) { t.connected.Store(time.Since(t.start).Nanoseconds()+1) },
+  WroteRequest: func(info httptrace.WroteRequestInfo) { if info.Err == nil { t.wrote.Store(true) } },
  }
 }
-func (t *probeTrace) stage()string{
- switch {case t.wrote.Load():return "http_response";case t.connected.Load():return "http_send";case t.handshake.Load():return "tls_handshake";default:return "tcp_connect"}
+
+func (t *probeTrace) stage() string {
+ switch {
+ case t.wrote.Load(): return "http_response"
+ case t.connected.Load() != 0: return "http_send"
+ case t.handshake.Load() != 0: return "tls_handshake"
+ default: return "tcp_connect"
+ }
 }
+
+// Omit steps that never started. Zero is a real, sub-millisecond interval.
+type probeTimings struct {
+ TCP int64 `json:"tcp_ms"`
+ TLS *int64 `json:"tls_ms,omitempty"`
+ HTTP *int64 `json:"http_ms,omitempty"`
+}
+
+func (t *probeTrace) timings(elapsed time.Duration) *probeTimings {
+ var result probeTimings
+ boundary := elapsed
+ // Work backwards from the response headers or failure. The stored offset
+ // reserves zero for "not reached", including on coarse clocks.
+ interval := func(mark int64) *int64 {
+  if mark == 0 { return nil }
+  at := time.Duration(mark-1)
+  if at > boundary { at = boundary }
+  ms := (boundary-at).Milliseconds()
+  boundary = at
+  return &ms
+ }
+ result.HTTP = interval(t.connected.Load())
+ result.TLS = interval(t.handshake.Load())
+ result.TCP = boundary.Milliseconds()
+ return &result
+}
+
 func tlsCertificateProblem(e error)string{
  var host x509.HostnameError
  var ca x509.UnknownAuthorityError
@@ -204,16 +241,36 @@ func runProbeObserved(parent context.Context,s Service,deep bool,trust *tls.Conf
  trace:=&probeTrace{}
  request=request.WithContext(httptrace.WithClientTrace(ctx,trace.trace()))
  setProbeHeaders(request,s)
- dialer:=net.Dialer{Timeout:4*time.Second}
- dial:=dialer.DialContext
  if observed==nil{observed=&probeSource{}}
- dial=observed.observe(dialer)
+ dial:=observed.observe(net.Dialer{Timeout:4*time.Second})
  tr:=&http.Transport{Proxy:nil,TLSClientConfig:trust,DialContext:dial,TLSHandshakeTimeout:4*time.Second,ResponseHeaderTimeout:6*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:8*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- start:=time.Now();resp,e:=client.Do(request)
- p:=Probe{Service:s.ID,DurationMS:time.Since(start).Milliseconds(),FrameOptions:"unknown"}
- if e!=nil{p.Error=errorClass(e);p.ErrorStage=trace.stage();if p.Error=="tls_certificate"{p.TLSProblem=tlsCertificateProblem(e);p.TLSNameShape=tlsNameShape(e)};if p.ErrorStage=="tcp_connect"{p.TCPResult=tcpFailureResult(e)}}else{defer resp.Body.Close();p.Status=resp.StatusCode;inspectHeaders(&p,resp.Header,request.URL);if deep{p.Compatibility=analyzeCompatibility(s,p,resp)}}
+ trace.start = time.Now()
+ resp,e := client.Do(request)
+ elapsed := time.Since(trace.start)
+ p := Probe{Service:s.ID,DurationMS:elapsed.Milliseconds(),FrameOptions:"unknown"}
+ if deep { p.Timings = trace.timings(elapsed) }
+ if e != nil {
+  p.Error = errorClass(e)
+  p.ErrorStage = trace.stage()
+  if p.Error == "tls_certificate" {
+   p.TLSProblem = tlsCertificateProblem(e)
+   p.TLSNameShape = tlsNameShape(e)
+  }
+  if p.ErrorStage == "tcp_connect" { p.TCPResult = tcpFailureResult(e) }
+ } else {
+  defer resp.Body.Close()
+  p.Status = resp.StatusCode
+  inspectHeaders(&p,resp.Header,request.URL)
+  if deep {
+   // Slow or streaming HTML must not hold a successful response until
+   // the request deadline. Keep the original deadline and byte limit.
+   timer := time.AfterFunc(750*time.Millisecond, cancel)
+   p.Compatibility = analyzeCompatibility(s,p,resp)
+   timer.Stop()
+  }
+ }
  if tcpTimeout(p){
   evidence:=unknownTCPConnectEvidence()
   p.TCPConnect=&evidence
