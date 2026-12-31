@@ -205,7 +205,7 @@ func (n *Notifier) recordDelivery(v Notice, status int, ok bool, detail string) 
 // Store only a fingerprint of the target. Device labels and layout changes
 // should not reopen an incident. Each webhook has its own queue directory.
 func incidentKey(s Service) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(s.ID+"\x00"+s.URL)))
+	return contentRevision([]byte(s.ID+"\x00"+s.URL))
 }
 func (n *Notifier) restoreIncidents(results map[string]monitorEntry) {
 	n.active = make(map[string]incident)
@@ -327,8 +327,7 @@ func (a *App) notificationSummaryLocked() map[string]any {
 	return map[string]any{"enabled": true, "format": n.format, "queued": pending, "sent": n.sent, "failed": n.failed, "dropped": n.dropped, "durable": n.spoolDir != ""}
 }
 func (a *App) testNotification(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" || !a.sameOrigin(r) {
-		http.Error(w, "Forbidden", 403)
+	if !a.requirePost(w, r) {
 		return
 	}
 	a.notifyMu.RLock()

@@ -35,7 +35,7 @@ func (a *App) bookmarkNote(w http.ResponseWriter, r *http.Request) {
 		Ref            string
 		Note, Previous *string
 	}
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 48<<10), &in) || len(in.Ref) != 34 || in.Note != nil && (in.Previous == nil || !validBookmarkNote(*in.Note)) {
+	if !isJSON(r) || !decodeBody(w, r, 48<<10, &in) || len(in.Ref) != 34 || in.Note != nil && (in.Previous == nil || !validBookmarkNote(*in.Note)) {
 		w.WriteHeader(400)
 		return
 	}

@@ -46,9 +46,7 @@ func (a *App) applyIKuaiTLS(next []Service, i int, enable bool) bool {
 }
 
 func (a *App) preflightIKuai(w http.ResponseWriter, r *http.Request, req devicePinChange) bool {
-	a.mu.RLock()
-	ss := append([]Service(nil), a.services...)
-	a.mu.RUnlock()
+	ss := a.serviceSnapshot()
 	for i, s := range ss {
 		if s.ID != req.ID || s.URL != req.URL || !a.applyIKuaiTLS(ss, i, true) {
 			continue

@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -33,7 +32,7 @@ func (c lanHTTPSettings) parse() (netip.Addr, int, netip.Prefix, bool) {
 }
 
 func (a *App) appLANPath() string {
-	return filepath.Join(filepath.Dir(a.file), "lan-http.json")
+	return a.dataPath("lan-http.json")
 }
 
 func (a *App) appLANSettings() lanHTTPSettings {
@@ -56,23 +55,7 @@ func (a *App) setAppLAN(c lanHTTPSettings, write bool) error {
 	a.runtimeMu.Lock()
 	defer a.runtimeMu.Unlock()
 	if write {
-		f, err := os.CreateTemp(filepath.Dir(a.file), ".lan-http-")
-		if err != nil {
-			return err
-		}
-		defer os.Remove(f.Name())
-		if err = json.NewEncoder(f).Encode(c); err != nil {
-			f.Close()
-			return err
-		}
-		if err = f.Sync(); err != nil {
-			f.Close()
-			return err
-		}
-		if err = f.Close(); err != nil {
-			return err
-		}
-		if err = os.Rename(f.Name(), a.appLANPath()); err != nil {
+		if err := writePrivateJSON(a.appLANPath(), ".lan-http-", c); err != nil {
 			return err
 		}
 	}
@@ -225,8 +208,7 @@ func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(out)
 		return
 	}
-	if r.Method != "POST" || !a.sameOrigin(r) {
-		http.Error(w, "Forbidden", 403)
+	if !a.requirePost(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)

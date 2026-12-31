@@ -503,11 +503,10 @@ func (a *App) historyAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct{ Action, ID string }
 	if r.Method != "GET" {
-		if r.Method != "POST" || !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			w.WriteHeader(403)
+		if !a.requireJSONPost(w, r) {
 			return
 		}
-		if !decodeSettings(http.MaxBytesReader(w, r.Body, 512), &in) {
+		if !decodeBody(w, r, 512, &in) {
 			w.WriteHeader(400)
 			return
 		}

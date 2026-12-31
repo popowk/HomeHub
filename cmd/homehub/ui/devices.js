@@ -17,7 +17,7 @@ function openDevice(s,event,newTab=false){
 }
 let metricsLimit=16;
 function select(id){
- const s=services.find(x=>x.id===id);
+ const s=serviceById(id);
  if(nativePanel){nativePanel.select(s);if(s)return}
  if(s){
   if(localAssistant(s)||preferDirect(s)){location.assign(s.url);return}
@@ -41,11 +41,11 @@ function select(id){
  const returning=!!active&&!s;
  active=id;document.querySelector('.bar').classList.toggle('is-overview',!s);if(!s||secondary===id)secondary='';$('overview').hidden=!!s;if(typeof widgets!=='undefined')widgets.refresh();
  if(returning&&configLoaded)pollOverview();
- const dedicated=!!s?.route||navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(services.find(device=>device.id===key))));
+ const dedicated=!!s?.route||navSettings.inline_workspace===true&&(inlineWorkspace(s)||[...frames.keys()].some(key=>inlineWorkspace(serviceById(key))));
  if(dedicated){secondary='';discardExcept(id)}
- ensureFrame(s);ensureFrame(services.find(x=>x.id===secondary));
+ ensureFrame(s);ensureFrame(serviceById(secondary));
  for(const [k,f] of frames){if(releaseBackground&&k!==id&&k!==secondary){f.remove();frames.delete(k);continue}f.hidden=k!==id&&k!==secondary;f.style.order=k===id?'0':'1'}
- deviceTabs.changed();$('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;$('split').textContent=secondary?'退出分屏':'分屏';
+ deviceTabs.changed();$('workspace').classList.toggle('split-view',!!secondary);$('closeBackground').hidden=![...frames.keys()].some(k=>k!==active&&k!==secondary);$('split').hidden=!s||inlineWorkspace(s)||services.filter(x=>legacyFrame(x)&&canFrame(x)).length<2;setText('split',secondary?'退出分屏':'分屏');
  $('external').hidden=!s;if(s)$('external').href=address(s);
  $('remote').hidden=!s||s.mode==='browser'||!services.some(x=>x.mode==='browser'&&canFrame(x));
  fitTabs();for(const b of $('tabs').children){const selected=b.dataset.id===id;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
@@ -80,10 +80,10 @@ function render(keepNative,links,previous=new Map()){
  const adaptive=!nativePanel&&services.find(s=>['adapt','auto'].includes(s.mode)&&actualRoute(s)!=='direct');
  const block=adaptiveLaunchBlock(adaptive);
  $('adaptiveNotice').hidden=!adaptive||sharedProxyDisabled||!block;
- $('adaptiveSummary').textContent=block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理';
- $('adaptiveAdvice').textContent=adaptiveSetupAdvice(adaptiveProxyStatus);
+ setText('adaptiveSummary',block?'网页代理暂不可用：'+block:'已启用局域网 HTTP 代理');
+ setText('adaptiveAdvice',adaptiveSetupAdvice(adaptiveProxyStatus));
  for(const [id,frame] of frames){
-  const service=services.find(s=>s.id===id);
+  const service=serviceById(id);
   if(!service||previous.get(id)!==frameBinding(service))discardFrame(id,frame);
   else frame.title=service.name
  }
@@ -96,18 +96,17 @@ function render(keepNative,links,previous=new Map()){
  for(const [group,items] of groups){
   const h=adminNode('h3',group,'group-title');h.append(adminNode('small',items.length));cards.append(h);
   for(const s of items){
-   const tile=document.createElement('article');tile.className='service-tile';tile.dataset.cardRef='d:'+s.id;
-   const head=document.createElement('div');head.className='tile-head';
-   const icon=document.createElement('span');icon.className='tile-icon';icon.append(deviceLogo(s));icon.setAttribute('aria-hidden','true');
-   const name=document.createElement('span');name.className='tile-name';name.textContent=name.title=s.name;head.append(icon,name);
-   const addr=document.createElement('div');addr.className='tile-address';addr.textContent=addr.title=s.url;
+   const tile=adminNode('article','','service-tile');tile.dataset.cardRef='d:'+s.id;
+   const head=adminNode('div','','tile-head'),icon=adminNode('span','','tile-icon');
+   icon.append(deviceLogo(s));icon.setAttribute('aria-hidden','true');
+   const name=adminNode('span',s.name,'tile-name'),addr=adminNode('div',s.url,'tile-address');
+   name.title=s.name;addr.title=s.url;head.append(icon,name);
    const state=adminAction('未检测',()=>testDevice(s.id),'tile-state');
    state.dataset.statusId=s.id;state.setAttribute('aria-label','测试连接');head.append(state);
-   const metric=document.createElement('div');metric.className='tile-metrics';metric.dataset.metricsId=s.id;
-   const actions=document.createElement('div');actions.className='tile-actions';
-   const route=actualRoute(s);
-   const external=document.createElement('a');external.className='action';external.target='_blank';external.rel='noopener noreferrer';
-   const open=document.createElement('button');open.type='button';open.className='open-device';open.textContent='打开设备';open.onclick=e=>openDevice(s,e);
+   const metric=adminNode('div','','tile-metrics');metric.dataset.metricsId=s.id;
+   const actions=adminNode('div','','tile-actions'),route=actualRoute(s);
+   const external=adminNode('a','','action');external.target='_blank';external.rel='noopener noreferrer';
+   const open=adminAction('打开设备',e=>openDevice(s,e),'open-device');
    if(nativePanel)nativePanel.actions(s,actions,open,external);else{
    const setup=canSetupLAN(s);
    if(setup){
@@ -119,17 +118,14 @@ function render(keepNative,links,previous=new Map()){
     if(!setup)external.classList.add('open-device');external.textContent='新标签页直连';directLink(external,s);actions.append(external)
    }else if(!setup)actions.append(open);
    if(route==='blocked'&&!setup){
-    const hint=document.createElement('p');hint.className='tile-pilot-hint';hint.textContent='当前入口暂不能打开该设备。';actions.append(hint)
+    actions.append(adminNode('p','当前入口暂不能打开该设备。','tile-pilot-hint'))
    }
    if(s.route&&route==='proxy'){
     external.href='/?device='+encodeURIComponent(s.id);
     if(shouldFill(s))external.onclick=e=>openDevice(s,e,true);external.textContent='↗';external.title='新标签页';external.setAttribute('aria-label','新标签页');actions.append(external);
     if(directAvailable(s)&&/^home[ _-]?assistant$/i.test(s.name.trim())){
-     const direct=document.createElement('a');direct.className='action';direct.textContent='本页直连';directLink(direct,s);actions.append(direct)
+     const direct=adminNode('a','本页直连','action');directLink(direct,s);actions.append(direct)
     }
-   }
-   if(s.id==='ikuai'){
-    const fix=ikuaiButton(s);fix.dataset.ikuaiId=s.id;fix.className='setup-proxy';fix.hidden=true;actions.append(fix)
    }
    }
    // Stretch the original control, preserving trusted clicks, keyboard use and prefill.
@@ -156,7 +152,7 @@ function render(keepNative,links,previous=new Map()){
  watchSymbols($('tabs'));watchSymbols($('cards'),$('overview'))
 }
 let configLoaded=false,loadingConfig=false;
-function showConnection(message,login=false){$('connectionMessage').textContent=message;$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
+function showConnection(message,login=false){setText('connectionMessage',message);$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
 function clearConnection(){statusFailures=0;statusRetryAt=0;$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
 async function load(){
  if(loadingConfig)return;
@@ -176,7 +172,7 @@ async function load(){
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
   setCapture(d.verbose_proxy===true);
-  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';$('version').textContent=d.version;$('proxyPolicy').hidden=!sharedProxyDisabled;
+  services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';setText('version',d.version);$('proxyPolicy').hidden=!sharedProxyDisabled;
   metrics=d.device_metrics;metricsLimit=d.metrics_limit||16;
   hasStatus=Array.isArray(d.device_status);
   statusMap=new Map(hasStatus?d.device_status.map(x=>[x.id,x]):[]);

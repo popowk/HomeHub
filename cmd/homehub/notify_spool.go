@@ -49,12 +49,7 @@ func (n *Notifier) pendingCount()int{
  return len(n.spoolFiles())
 }
 func writeNotice(path string,v queuedNotice)error{
- f,e:=os.CreateTemp(filepath.Dir(path),".notice-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(v);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e}
- if e=f.Close();e!=nil{return e}
- return os.Rename(f.Name(),path)
+ return writePrivateJSON(path,".notice-",v)
 }
 func readNotice(path string)(queuedNotice,error){
  var v queuedNotice

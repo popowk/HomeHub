@@ -33,7 +33,7 @@ func probeState(p Probe)string{
  return "unknown"
 }
 func (a *App) monitorSnapshot() []serviceState{
- a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ ss:=a.serviceSnapshot()
  return a.statusForServices(ss)
 }
 func (a *App) statusForServices(ss []Service) []serviceState{
@@ -106,7 +106,7 @@ func (a *App) monitorLoop(){
  }
 }
 func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  w.Header().Set("Content-Type","application/json")
  if r.Header.Get("X-HomeHub-View")=="hub"{
   a.mu.RLock()
@@ -117,14 +117,14 @@ func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){
  }
  _=json.NewEncoder(w).Encode(a.monitorSnapshot())
 }
-func (a *App) backupDir()string{return filepath.Join(filepath.Dir(a.file),"backups")}
+func (a *App) backupDir()string{return a.dataPath("backups")}
 func (a *App) backupCount()int{
  if a.file==""{return 0}
  rows,_:=a.snapshots("global")
  return len(rows)
 }
 func (a *App) exportConfig(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  a.mu.RLock();defer a.mu.RUnlock()
  w.Header().Set("Content-Type","application/json")
  w.Header().Set("Content-Disposition","attachment; filename=homehub-services.json")
@@ -132,12 +132,12 @@ func (a *App) exportConfig(w http.ResponseWriter,r *http.Request){
 }
 func (a *App) manualUpdateSupported()bool{
  if a.file==""{return false}
- b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","manual-capable"));return e==nil&&strings.TrimSpace(string(b))=="1"
+ b,e:=os.ReadFile(filepath.Join(a.dataPath("update"), "manual-capable"));return e==nil&&strings.TrimSpace(string(b))=="1"
 }
 func (a *App) requestUpdate(w http.ResponseWriter,r *http.Request){
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  if !a.manualUpdateSupported(){http.Error(w,"Online updater unavailable",409);return}
- dir:=filepath.Join(filepath.Dir(a.file),"update")
+ dir:=a.dataPath("update")
  f,e:=os.OpenFile(filepath.Join(dir,"request"),os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
  if e==nil{e=f.Close()}else if errors.Is(e,os.ErrExist){e=nil}
  if e!=nil{http.Error(w,"Unable to queue update",500);return}

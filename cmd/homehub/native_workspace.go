@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -212,9 +211,7 @@ func (a *App) loadNativeWorkspace(c nativeHTTPSConfig) (*nativeWorkspace, error)
 	if origin != c.Origin {
 		return nil, errors.New("native workspace: configured origin no longer matches")
 	}
-	a.mu.RLock()
-	serviceList := append([]Service(nil), a.services...)
-	a.mu.RUnlock()
+	serviceList := a.serviceSnapshot()
 	records := make(map[string]nativeWorkspaceDevice)
 	boot := make(map[string]isolatedBoot)
 	used := map[netip.AddrPort]bool{}
@@ -346,20 +343,7 @@ func (nw *nativeWorkspace) serve(w http.ResponseWriter, raw *http.Request) {
 			http.Error(w, "来源不匹配", 403)
 			return
 		}
-		ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || ct != "application/x-www-form-urlencoded" {
-			http.Error(w, "表单格式无效", 415)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		if r.ParseForm() != nil || len(r.PostForm["device"]) != 1 {
-			http.Error(w, "操作字段无效", 400)
-			return
-		}
-		device = r.PostForm.Get("device")
-		r.PostForm.Del("device")
-		if !nativePortalFields(r.PostForm) {
-			http.Error(w, "操作字段无效", 400)
+		if !parsePortalForm(w, r, &device) {
 			return
 		}
 	}

@@ -269,15 +269,7 @@ func (a *App) serveDeviceWorkspace(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	a.mu.RLock()
-	var s Service
-	for _, entry := range a.services {
-		if entry.ID == id {
-			s = entry
-			break
-		}
-	}
-	a.mu.RUnlock()
+	s := a.serviceByID(id)
 	if !a.workspaceProfile(s) || !a.wantsTopNav(s) {
 		http.NotFound(w, r)
 		return

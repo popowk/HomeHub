@@ -174,15 +174,7 @@ func (a *App) deviceIcon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	a.mu.RLock()
-	var s Service
-	for _, d := range a.services {
-		if d.ID == id {
-			s = d
-			break
-		}
-	}
-	a.mu.RUnlock()
+	s := a.serviceByID(id)
 	if s.ID == "" || validate([]Service{s}) != nil {
 		http.NotFound(w, r)
 		return

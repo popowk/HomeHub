@@ -1,3 +1,4 @@
+function serviceById(id){return services.find(s=>s.id===id)}
 const $=s=>document.getElementById(s);let services=[],active='',frames=new Map(),statusMap=new Map(),lanEntry=false,loopbackLANSetup=false,lanManaged=false,secondary='',releaseBackground=false,sharedProxyDisabled=false,adaptiveProxyStatus='unknown';
 let nativePanel=null;
 /*native-panel*/
@@ -87,20 +88,6 @@ function adaptiveSetupAdvice(status){
  if(status==='lan_http_unavailable')return '核对浏览器是否直接访问配置的内网地址，以及客户端和入口是否在获准网段。不要把公网反代加入白名单。';
  if(status==='lan_http_ready')return 'HTTP 不加密密码和会话。只允许在没有公网入口的可信局域网使用。';
  return '请使用已配置的 HTTPS 入口，并核对反向代理转发的主机和端口。';
-}
-function offerIKuai(s,d){
- if(s?.id!=='ikuai'||s.tls_pin||s.ikuai_tls_target||d?.error!=='tls_certificate'||d.tls_problem!=='address_mismatch'||d.tls_name_shape!=='dns_san_only')return false;
- try{
-  const u=new URL(s.url);
-  return u.protocol==='https:'&&!u.port&&localAddress(u.hostname)&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password
- }catch{return false}
-}
-function probeActionAdvice(d,s){
- if(offerIKuai(s,d))return '爱快证书不含内网 IP。可改按爱快域名验证，仍连接原地址。';
- if(d.error==='tls_certificate'&&d.tls_problem==='pin_mismatch')return '已拒绝连接。请通过可信渠道核对设备是否换证，再确认新证书和指纹。';
- if(d.error==='tls_certificate'&&d.tls_problem==='address_mismatch'&&d.tls_name_shape==='dns_san_only')return '证书仅包含域名。请更换包含设备 IP 的证书，或在 HOMEHUB_DEVICE_TLS_NAMES 配置与证书匹配的域名。';
- if(d.error==='timeout'&&d.error_stage==='tcp_connect'&&d.route?.selection==='selected')return '主机已选到出口，未能建立连接。请对比宿主机与容器访问结果，再核对设备防火墙。仅凭超时不能确认拦截位置。';
- return '';
 }
 function inlineWorkspace(s){
  if(s?.route)return actualRoute(s)==='proxy';

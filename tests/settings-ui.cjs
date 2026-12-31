@@ -21,7 +21,11 @@ async function checkConnectionReport(page){
   const probe={error:'tls_certificate',error_stage:'tls_handshake',tls_problem:'address_mismatch'};
   statusMap.set('nas',{state:'unreachable',probe});paintStatus();
   const tile=document.querySelector('[data-status-id=nas]');
-  if(tile.dataset.state!=='tcp'||tile.textContent!=='端口已通')throw Error('certificate notice');
+  if(tile.dataset.state!=='tcp'||tile.textContent!=='已连通')throw Error('certificate notice');
+  for(const reason of ['untrusted_issuer','certificate_time','other']){
+   probe.tls_problem=reason;paintStatus();
+   if(tile.textContent!=='已连通'||!tile.title.includes('网页未验证'))throw Error('TCP label '+reason)
+  }
   probe.tls_problem='pin_mismatch';paintStatus();
   if(tile.dataset.state!=='unreachable')throw Error('pin change must remain visible');
   statusMap.set('nas',old);paintStatus()
@@ -39,7 +43,7 @@ async function checkConnectionReport(page){
  assert.match(summary,/HTTP 404/);assert.doesNotMatch(summary,/192\.168|nas|https?:/i);
  reply={error:'tls_certificate',error_stage:'tls_handshake',tls_problem:'untrusted_issuer',duration_ms:8,timings:{tcp_ms:1,tls_ms:7}};
  await retry.click();
- await advice.filter({hasText:'TCP 端口已连通'}).waitFor();
+ await advice.filter({hasText:'TCP 已连通'}).waitFor();
  assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','未通过验证','未执行']);
  assert.equal(await page.locator('#probeCertificate').isVisible(),false);
  await page.locator('#probeDetails summary').click();
@@ -635,6 +639,25 @@ async function checkSettings(browser){
   await page.getByRole('button',{name:'设备资源指标',exact:true}).click();await page.locator('#metricsDialog').waitFor();
   await page.locator('#resourceSummary').filter({hasText:'进程内存 2.0 MiB'}).waitFor({state:'attached'});
   await page.locator('#metricsClose').click();assert.equal(await page.locator('#runtimeDialog').isVisible(),true);
+  // Resolve the first request after a second open and an edit in the new dialog.
+  await page.evaluate(async()=>{
+   const original=window.fetchJSON;
+   let release;
+   try{
+    window.fetchJSON=(path,...args)=>path==='/api/device-metrics/settings'
+     ?new Promise(resolve=>{release=resolve}):original(path,...args);
+    const first=$('menuMetrics').onclick();
+    $('metricsClose').click();
+    window.fetchJSON=original;
+    await $('menuMetrics').onclick();
+    const selector='[data-metric-service=nas]';
+    document.querySelector(selector).value='current';
+    release({nas:'stale'});await first;
+    if(document.querySelectorAll(selector).length!==1||document.querySelector(selector).value!=='current'||$('metricsSave').disabled)
+     throw Error('late response overwrote the reopened dialog');
+    $('metricsClose').click()
+   }finally{window.fetchJSON=original}
+  });
   await page.locator('#notifySummary').filter({hasText:'Webhook 已启用'}).waitFor();
   assert.equal(await page.locator('#notifySecret').isVisible(),false);
   await page.locator('#notifyDetails summary').click();await page.locator('#notifySecret').waitFor();

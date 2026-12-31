@@ -76,7 +76,7 @@ func(a *App) authRequestDiagnostic(r *http.Request,reason string){
  case strings.HasPrefix(r.URL.Path,"/p/"):
   scope="proxy"
   id:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)[0]
-  a.mu.RLock();for _,s:=range a.services{if s.ID==id{service=id;break}};a.mu.RUnlock()
+  service=a.serviceByID(id).ID
  }
  method:="other";switch r.Method{case "GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS":method=r.Method}
  site:="unknown";switch s:=r.Header.Get("Sec-Fetch-Site");s{case "same-origin","same-site","cross-site","none":site=s}
@@ -97,10 +97,30 @@ func(a *App) authRequestDiagnostic(r *http.Request,reason string){
  }
  // One bounded contextual event per rejection. Avoid duplicating each denial.
  key:="request:"+reason+":"+scope+":"+method+":"+site+":"+dest
- a.authDiagMu.Lock()
- if a.authDiag==nil{a.authDiag=map[string]time.Time{}}
- if len(a.authDiag)>1024{for k,t:=range a.authDiag{if strings.HasPrefix(k,"request:")&&time.Since(t)>time.Minute{delete(a.authDiag,k)}}}
- if len(a.authDiag)>1024||time.Since(a.authDiag[key])<5*time.Second{a.authDiagMu.Unlock();return}
- a.authDiag[key]=time.Now();a.authDiagMu.Unlock()
+ if !a.allowDiagnostic(key,5*time.Second){return}
  a.event("auth_request_rejected",service,403,0,detail)
+}
+
+func (a *App) allowDiagnostic(key string, interval time.Duration) bool {
+	a.authDiagMu.Lock()
+	defer a.authDiagMu.Unlock()
+	if a.authDiag == nil {
+		a.authDiag = make(map[string]time.Time)
+	}
+	now := time.Now()
+	if len(a.authDiag) > 1024 && strings.HasPrefix(key, "request:") {
+		for k, t := range a.authDiag {
+			if strings.HasPrefix(k, "request:") && now.Sub(t) > time.Minute {
+				delete(a.authDiag, k)
+			}
+		}
+		if len(a.authDiag) > 1024 {
+			return false
+		}
+	}
+	if now.Sub(a.authDiag[key]) < interval {
+		return false
+	}
+	a.authDiag[key] = now
+	return true
 }

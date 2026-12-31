@@ -2,12 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
-	"mime"
 	"net/http"
-	"strconv"
 )
 
 // This compatibility rule targets the observed iKuai 4.0.318 login bundle.
@@ -63,29 +58,10 @@ func (a *App) adaptVerifiedIKuaiBundle(resp *http.Response, r *http.Request, s S
 }
 
 func adaptIKuaiLoginBundle(resp *http.Response, expected, sessionCookie string, secure bool) error {
-	if resp.Request == nil || resp.Request.URL == nil || resp.Request.URL.RawPath != "" || resp.Request.Method != http.MethodGet || resp.Request.URL.Path != ikuaiKnownLoginAsset ||
-		resp.StatusCode != http.StatusOK || resp.Body == nil || resp.ContentLength > maxIKuaiLoginJS ||
-		noTransform(resp.Header) || resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Disposition") != "" ||
-		resp.Header.Get("Content-Range") != "" {
-		return nil
-	}
-	mt, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || (mt != "text/javascript" && mt != "application/javascript") {
-		return nil
-	}
-	body := resp.Body
-	b, err := io.ReadAll(io.LimitReader(body, maxIKuaiLoginJS+1))
-	if err != nil {
+	asset := workspaceAsset{path: ikuaiKnownLoginAsset, mime: "js", digest: expected}
+	b, err := verifiedAsset(resp, asset, maxIKuaiLoginJS, false)
+	if err != nil || b == nil {
 		return err
-	}
-	if len(b) > maxIKuaiLoginJS {
-		resp.Body = preservedProxyBody{io.MultiReader(bytes.NewReader(b), body), body}
-		return nil
-	}
-	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != expected {
-		resp.Body = preservedProxyBody{bytes.NewReader(b), body}
-		return nil
 	}
 	next := b
 	// Vite resolves lazy CSS and module preloads from the origin root by
@@ -116,16 +92,11 @@ func adaptIKuaiLoginBundle(resp *http.Response, expected, sessionCookie string, 
 		next = bytes.ReplaceAll(next, []byte(`f.set("sess_key",Z)`), []byte(`f.set("sess_key",Z,`+opt+`)`))
 		next = bytes.ReplaceAll(next, []byte(`"sess_key"`), []byte(`"`+sessionCookie+`"`))
 	}
-	resp.Body = preservedProxyBody{bytes.NewReader(next), body}
-	if bytes.Equal(b, next) {
+	changed := !bytes.Equal(b, next)
+	replaceAsset(resp, next, changed)
+	if !changed {
 		return nil
 	}
-	resp.ContentLength = int64(len(next))
-	resp.TransferEncoding = nil
-	for _, h := range []string{"Transfer-Encoding", "ETag", "Content-MD5", "Digest", "Content-Digest", "Repr-Digest", "Last-Modified", "Accept-Ranges"} {
-		resp.Header.Del(h)
-	}
-	resp.Header.Set("Content-Length", strconv.Itoa(len(next)))
 	resp.Header.Set("Cache-Control", "no-store")
 	return nil
 }

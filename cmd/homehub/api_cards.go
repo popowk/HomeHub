@@ -247,7 +247,7 @@ func (a *App) cardSettings(w http.ResponseWriter, r *http.Request) {
 			Action, Revision string
 			Card             apiCard
 		}
-		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || !decodeSettings(http.MaxBytesReader(w, r.Body, 64<<10), &req) {
+		if !isJSON(r) || !decodeBody(w, r, 64<<10, &req) {
 			fail(400, "请求格式无效")
 			return
 		}

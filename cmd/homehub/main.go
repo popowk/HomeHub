@@ -34,6 +34,59 @@ var version = "dev"
 var idRE = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
 const cookieName = "homehub_session"
 
+func (a *App) serviceByID(id string) Service {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.serviceLocked(id)
+}
+
+func (a *App) serviceLocked(id string) Service {
+	for i := range a.services {
+		if a.services[i].ID == id {
+			return a.services[i]
+		}
+	}
+	return Service{}
+}
+
+func (a *App) serviceSnapshot() []Service {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return append([]Service(nil), a.services...)
+}
+
+func requireGet(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet {
+		return true
+	}
+	http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	return false
+}
+
+func (a *App) requirePost(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodPost && a.sameOrigin(r) {
+		return true
+	}
+	http.Error(w, "Forbidden", http.StatusForbidden)
+	return false
+}
+
+func isJSON(r *http.Request) bool {
+	return strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
+}
+
+func (a *App) requireJSONPost(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodPost && a.sameOrigin(r) && isJSON(r) {
+		return true
+	}
+	w.WriteHeader(http.StatusForbidden)
+	return false
+}
+
+func decodeBody(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	return decodeSettings(http.MaxBytesReader(w, r.Body, limit), dst)
+}
+
 func writeJSON(w http.ResponseWriter, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
@@ -202,7 +255,7 @@ func (a *App) proxyDevice(w http.ResponseWriter,r *http.Request,tag string,thumb
  if !a.sameOrigin(r){http.Error(w,"Cross-origin request denied",403);return}
  p:=strings.SplitN(strings.TrimPrefix(r.URL.Path,"/p/"),"/",2)
  if len(p)!=2||!idRE.MatchString(p[0]){http.NotFound(w,r);return}
- a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==p[0]{s=v;break}};a.mu.RUnlock()
+ s := a.serviceByID(p[0])
  if tag!=""&&!hmac.Equal([]byte(tag),[]byte(a.routeLabel(r,s))){http.Error(w,"Device changed",403);return}
  if s.ID==""||s.Mode=="direct"{http.NotFound(w,r);return}
  if adaptiveDeviceMode(s.Mode){
@@ -378,7 +431,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case nativeWorkspacePath:
   if nw==nil{http.NotFound(w,r);return};nw.serve(w,r)
  case "/hub":
-  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+  if !requireGet(w,r){return}
   a.serveHubPage(w,r,nw!=nil)
  case deviceTopNavJSPath:a.serveDeviceTopNavJS(w,r)
  case deviceTopNavCSSPath:
@@ -436,7 +489,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if err!=nil{http.Error(w,"配置生成失败",500);return}
    writeConfigResponse(w,r,append(data,'\n'));return
   }
-  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  if !a.requirePost(w,r){return}
   var rev string
   if values:=r.Header.Values(serviceRevisionHeader);len(values)>0{
    if len(values)!=1||!validServiceRevision(values[0]){http.Error(w,"服务清单版本无效。",400);return}
@@ -452,7 +505,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
-  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+  if !a.requirePost(w,r){return}
   e:=a.revokeSession(r);a.expireCookie(w,r);if e!=nil{http.Error(w,"会话已在当前进程注销，但磁盘保存失败，请检查数据目录。",500);return};a.event("logout","",200,0,"")
   http.Redirect(w,r,"/",303)
  default:http.NotFound(w,r)

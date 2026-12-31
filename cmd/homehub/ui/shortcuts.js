@@ -42,8 +42,8 @@ async function showQuickSearch(){
  if(!configLoaded||document.querySelector('dialog[open]'))return;
  quickInput.value='';quickDialog.showModal();quickInput.focus();
  if(typeof listDevices!=='function'){
-  $('quickStatus').textContent='加载中…';
-  try{await loadUIBundle('search')}catch(e){$('quickStatus').textContent=e.message;return}
+  setText('quickStatus','加载中…');
+  try{await loadUIBundle('search')}catch(e){setText('quickStatus',e.message);return}
  }
  if(quickDialog.open)resetQuickSearch()
 }

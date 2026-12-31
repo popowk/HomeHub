@@ -4,19 +4,12 @@ import (
  "encoding/json"
  "io"
  "net/http"
- "os"
- "path/filepath"
 )
 
 func (m *DeviceMetrics) saveTargets(targets map[string]string)error{
  // Serialize disk writes and map replacement; the polling loop reads immutable maps.
  m.mu.Lock();defer m.mu.Unlock()
- f,e:=os.CreateTemp(filepath.Dir(m.a.file),".device-metrics-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(targets);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e}
- if e=f.Close();e!=nil{return e}
- if e=os.Rename(f.Name(),filepath.Join(filepath.Dir(m.a.file),"device-metrics.json"));e!=nil{return e}
+ if e:=writePrivateJSON(m.a.dataPath("device-metrics.json"),".device-metrics-",targets);e!=nil{return e}
  m.targets=targets;m.generation++;m.snapshot=map[string]DeviceMetric{};m.snapshotServices=nil
  select{case m.wake<-struct{}{}:default:}
  return nil
@@ -29,7 +22,7 @@ func (a *App) deviceMetricsSettings(w http.ResponseWriter,r *http.Request){
   m.mu.RLock();defer m.mu.RUnlock()
   _=json.NewEncoder(w).Encode(m.targets);return
  }
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  r.Body=http.MaxBytesReader(w,r.Body,16384)
  raw,e:=io.ReadAll(r.Body);if e!=nil{http.Error(w,"Invalid metrics settings",400);return}
  targets,e:=parseMetricsTargets(string(raw));if e!=nil||len(raw)==0{http.Error(w,"Invalid metrics settings",400);return}

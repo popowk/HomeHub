@@ -45,16 +45,11 @@ func readUpdateNetwork(dir string)(UpdateNetwork,error){
 }
 func writeUpdateNetwork(dir string,c UpdateNetwork)error{
  if !c.valid(){return errors.New("invalid update network config")}
- f,e:=os.CreateTemp(dir,".update-network-");if e!=nil{return e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(c);e!=nil{f.Close();return e}
- if e=f.Sync();e!=nil{f.Close();return e}
- if e=f.Close();e!=nil{return e}
- return os.Rename(f.Name(),filepath.Join(dir,"update-network.json"))
+ return writePrivateJSON(filepath.Join(dir,"update-network.json"),".update-network-",c)
 }
 func (a *App) updateNetworkSupported()bool{
  if a.file==""{return false}
- b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","network-capable"))
+ b,e:=os.ReadFile(filepath.Join(a.dataPath("update"), "network-capable"))
  return e==nil&&strings.TrimSpace(string(b))=="1"
 }
 func (a *App) updateNetworkSettings(w http.ResponseWriter,r *http.Request){
@@ -64,7 +59,7 @@ func (a *App) updateNetworkSettings(w http.ResponseWriter,r *http.Request){
   c,e:=readUpdateNetwork(dir)
   _=json.NewEncoder(w).Encode(map[string]any{"proxy":c.Proxy,"mirror":c.Mirror,"supervisor_supported":a.updateNetworkSupported(),"invalid":e!=nil});return
  }
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
  var c UpdateNetwork
@@ -78,7 +73,7 @@ func (a *App) updateNetworkSummary()map[string]any{
  c,e:=readUpdateNetwork(filepath.Dir(a.file))
  out:=map[string]any{"proxy_configured":c.Proxy!="","mirror_configured":c.Mirror!="","supervisor_supported":a.updateNetworkSupported(),"config_invalid":e!=nil}
  if a.file!=""{
-  b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","network-status.json"))
+  b,e:=os.ReadFile(filepath.Join(a.dataPath("update"), "network-status.json"))
   if e==nil&&len(b)<2048{
    var x struct{Route string;State string;Time string}
    if json.Unmarshal(b,&x)==nil{

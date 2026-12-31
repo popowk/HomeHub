@@ -5,20 +5,27 @@ async function refreshResources(){
   if(typeof d.process_rss_bytes==='number')parts.push('进程内存 '+mib(d.process_rss_bytes));
   if(d.container_memory_bytes>0)parts.push('容器内存 '+mib(d.container_memory_bytes));
   if(typeof d.data_filesystem_free_bytes==='number')parts.push('数据盘剩余 '+(d.data_filesystem_free_bytes/1073741824).toFixed(1)+' GiB');
-  $('resourceSummary').textContent=parts.join(' · ')
- }catch{$('resourceSummary').textContent='资源状态暂不可用'}
+  setText('resourceSummary',parts.join(' · '))
+ }catch{setText('resourceSummary','资源状态暂不可用')}
+}
+async function patchRuntime(changes){
+ const path='/api/runtime';
+ return fetchJSON(path,jsonPost({...await fetchJSON(path),...changes}))
 }
 $('menuRuntime').onclick=async()=>{
  const dialog=$('runtimeDialog');if(currentPane===dialog)return;adminPage('menuRuntime');refreshResources();$('notifyDetails').open=false;readNotify();
- $('runtimeMessage').textContent='读取中…';$('runtimeSave').disabled=true;
- try{const d=await fetchJSON('/api/runtime');if(!dialog.open)return;$('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;$('monitorSeconds').disabled=!d.monitor_enabled;$('runtimeMessage').textContent='';$('runtimeSave').disabled=false}catch(e){$('runtimeMessage').textContent=e.message}
+ await readSettings('runtime','/api/runtime',d=>{
+  $('monitorEnabled').checked=d.monitor_enabled;$('monitorSeconds').value=d.monitor_seconds;
+  $('monitorSeconds').disabled=!d.monitor_enabled
+ })
 };
 $('monitorEnabled').onchange=()=>{$('monitorSeconds').disabled=!$('monitorEnabled').checked};
 let notifyTicket=0;
+function notifyCounts(n){return 'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 待发送 '+n.queued}
 function renderNotify(n){
  const form=$('notifyForm');
  form.reset();form.hidden=!!n.managed;
- $('notifySummary').textContent=(n.enabled?'Webhook 已启用 · 成功 '+n.sent+' · 失败 '+n.failed+' · 待发送 '+n.queued:n.configured?'通知已暂停':'未配置')+(n.managed?' · 环境变量管理':'');
+ setText('notifySummary',(n.enabled?notifyCounts(n):n.configured?'通知已暂停':'未配置')+(n.managed?' · 环境变量管理':''));
  $('notifyThreshold').value=String(n.threshold||(n.configured?1:2));
  $('notifyEnabled').checked=!!n.enabled;$('notifyRestricted').checked=!!n.restricted;
  $('notifyEndpoint').placeholder=n.configured?'已保存，留空保留原地址':'https://open.feishu.cn/open-apis/bot/v2/hook/…';
@@ -27,18 +34,18 @@ function renderNotify(n){
  $('testNotify').hidden=!n.enabled
 }
 function closeNotify(){
- notifyTicket++;$('notifyForm').reset();$('notifyForm').hidden=true;$('testNotify').hidden=true;$('notifyResult').textContent=''
+ notifyTicket++;$('notifyForm').reset();$('notifyForm').hidden=true;$('testNotify').hidden=true;setText('notifyResult','')
 }
 $('runtimeDialog').addEventListener('close',()=>{if(!$('runtimeDialog').open)closeNotify()});
 async function readNotify(){
  closeNotify();
- const id=notifyTicket;$('notifySummary').textContent='读取中…';
+ const id=notifyTicket;setText('notifySummary','读取中…');
  try{const n=await fetchJSON('/api/notify');if(id===notifyTicket&&$('runtimeDialog').open)renderNotify(n)}
- catch{if(id===notifyTicket)$('notifySummary').textContent='读取失败，请重新打开'}
+ catch{if(id===notifyTicket)setText('notifySummary','读取失败，请重新打开')}
 }
 async function submitNotify(remove=false){
  const status=$('notifyResult'),panel=$('notifyDetails'),id=notifyTicket;
- const data={threshold:Number($('notifyThreshold').value),enabled:$('notifyEnabled').checked,endpoint:$('notifyEndpoint').value.trim(),secret:$('notifySecret').value.trim(),restricted:$('notifyRestricted').checked,clearSecret:$('clearSign').checked,remove};
+ const data={threshold:Number($('notifyThreshold').value),enabled:$('notifyEnabled').checked,endpoint:trimmed('notifyEndpoint'),secret:trimmed('notifySecret'),restricted:$('notifyRestricted').checked,clearSecret:$('clearSign').checked,remove};
  if(!remove&&data.enabled&&!$('monitorEnabled').checked){status.textContent='请先启用并保存定时检测。';return}
  panel.inert=true;status.textContent='保存中…';
  try{
@@ -58,18 +65,16 @@ $('testNotify').onclick=async()=>{
   if(id===notifyTicket){
    status.textContent=result.delivered?'测试通知已送达':result.temporary?'暂未送达，请检查网络或稍后重试。':'发送失败，请检查机器人地址、签名和关键词。';
    const current=await fetchJSON('/api/notify').catch(()=>null);
-   if(current&&id===notifyTicket)$('notifySummary').textContent='Webhook 已启用 · 成功 '+current.sent+' · 失败 '+current.failed+' · 待发送 '+current.queued
+   if(current&&id===notifyTicket)setText('notifySummary',notifyCounts(current))
   }
  }catch(e){if(id===notifyTicket)status.textContent=e.message}
  finally{$('testNotify').disabled=false}
 };
 $('runtimeSave').onclick=async()=>{
- const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){$('runtimeMessage').textContent='请输入30–3600秒';return}
+ const n=Number($('monitorSeconds').value);if(!Number.isInteger(n)||n<30||n>3600){setText('runtimeMessage','请输入30–3600秒');return}
  const enabled=$('monitorEnabled').checked;$('runtimeSave').disabled=true;
  try{
-  // Preserve both diagnostic options when updating the monitor.
-  const d=await fetchJSON('/api/runtime');
-  await fetchJSON('/api/runtime',jsonPost({...d,monitor_enabled:enabled,monitor_seconds:n}));
+  await patchRuntime({monitor_enabled:enabled,monitor_seconds:n});
   $('runtimeDialog').close();refreshStatus()
- }catch(e){$('runtimeMessage').textContent=e.message}finally{$('runtimeSave').disabled=false}
+ }catch(e){setText('runtimeMessage',e.message)}finally{$('runtimeSave').disabled=false}
 };

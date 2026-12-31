@@ -121,8 +121,8 @@ func (a *App) subscriptions(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "GET":
 	case "POST":
-		if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") ||
-			!decodeSettings(http.MaxBytesReader(w, r.Body, 64<<10), &in) || in.Items == nil || !validSubscriptions(in.Items) {
+		if !a.sameOrigin(r) || !isJSON(r) ||
+			!decodeBody(w, r, 64<<10, &in) || in.Items == nil || !validSubscriptions(in.Items) {
 			http.Error(w, "订阅数据无效", 400)
 			return
 		}

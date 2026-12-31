@@ -27,7 +27,7 @@ func (a *App) getRuntimeConfig()RuntimeConfig{
  if !a.runtimeReady{return defaultRuntime()}
  return a.runtimeConfig
 }
-func (a *App) runtimePath()string{return filepath.Join(filepath.Dir(a.file),"runtime.json")}
+func (a *App) runtimePath()string{return a.dataPath("runtime.json")}
 func (a *App) loadRuntime()error{
  b,e:=os.ReadFile(a.runtimePath())
  if os.IsNotExist(e){return nil}
@@ -51,7 +51,7 @@ func (a *App) saveRuntime(c RuntimeConfig)error{
 func (a *App) runtimeSettings(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json")
  if r.Method=="GET"{_=json.NewEncoder(w).Encode(a.getRuntimeConfig());return}
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
  previous:=a.getRuntimeConfig().LogDays
@@ -84,7 +84,7 @@ func (a *App) recordProxy(id string,status int,d time.Duration,transport bool){
  a.proxyStats[id]=x
 }
 func (a *App) proxySnapshot()map[string]ProxyCounter{
- a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ ss:=a.serviceSnapshot()
  a.proxyMu.Lock();defer a.proxyMu.Unlock()
  out:=make(map[string]ProxyCounter,len(ss))
  for _,s:=range ss{if x,ok:=a.proxyStats[s.ID];ok{out[s.ID]=x}}
@@ -115,6 +115,6 @@ func (a *App) resourceSnapshot()map[string]any{
  return out
 }
 func (a *App) resources(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  writeJSON(w, a.resourceSnapshot())
 }

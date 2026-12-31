@@ -12,7 +12,6 @@ import (
  "net/netip"
  "net/url"
  "os"
- "path/filepath"
  "strconv"
  "strings"
  "sync"
@@ -65,7 +64,7 @@ func parseMetricsTargets(raw string)(map[string]string,error){
 func newDeviceMetrics(a *App)*DeviceMetrics{
  raw:=os.Getenv("HOMEHUB_METRICS_TARGETS")
  if a.file!=""{
-  f,e:=os.Open(filepath.Join(filepath.Dir(a.file),"device-metrics.json"))
+  f,e:=os.Open(a.dataPath("device-metrics.json"))
   if e==nil{b,err:=io.ReadAll(io.LimitReader(f,16385));f.Close();if err!=nil{raw="invalid"}else{raw=string(b)}}else if !os.IsNotExist(e){raw="invalid"}
  }
  targets,e:=parseMetricsTargets(raw)
@@ -130,7 +129,7 @@ func (m *DeviceMetrics) round(ctx context.Context){
  tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,TLSHandshakeTimeout:3*time.Second,DisableKeepAlives:true}
  defer tr.CloseIdleConnections()
  client:=&http.Client{Transport:tr,Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- m.a.mu.RLock();services:=append([]Service(nil),m.a.services...);m.a.mu.RUnlock()
+ services:=m.a.serviceSnapshot()
  m.mu.RLock();targets:=m.targets;gen:=m.generation;m.mu.RUnlock()
  next:=map[string]DeviceMetric{}
  identities:=map[string]string{}
@@ -184,7 +183,7 @@ func (a *App) metricsSnapshotLocked()map[string]DeviceMetric{
  return out
 }
 func (a *App) deviceMetrics(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  writeJSON(w, a.metricsSnapshot())
 }
 

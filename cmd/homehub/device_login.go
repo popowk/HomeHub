@@ -84,7 +84,7 @@ func (a *App) fillAvailability() map[string]bool {
 }
 
 func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+	if r.Method != "POST" || !isJSON(r) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
@@ -92,7 +92,7 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 		ID, URL, Mode, User, Password string
 		Remove                        bool
 	}
-	if !decodeSettings(http.MaxBytesReader(w, r.Body, 32768), &in) || !idRE.MatchString(in.ID) {
+	if !decodeBody(w, r, 32768, &in) || !idRE.MatchString(in.ID) {
 		http.Error(w, "Invalid settings", 400)
 		return
 	}
@@ -175,13 +175,7 @@ func (a *App) deviceFill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.RLock()
-	var s Service
-	for _, item := range a.services {
-		if item.ID == id {
-			s = item
-			break
-		}
-	}
+	s := a.serviceLocked(id)
 	a.fillMu.Lock()
 	data, ok := a.savedLogin(s)
 	a.fillMu.Unlock()

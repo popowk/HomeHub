@@ -15,7 +15,7 @@ function editLifetime(){
  const field=$('sessionValue'),unit=Number($('sessionUnit').value);
  field.max=String(720/unit);
  $('saveSession').disabled=!field.validity.valid||field.valueAsNumber*unit===savedHours;
- $('sessionHint').textContent=field.validity.valid?sessionHint:unit===24?'请输入 1 至 30 的整数天数':'请输入 1 至 720 的整数小时数'
+ setText('sessionHint',field.validity.valid?sessionHint:unit===24?'请输入 1 至 30 的整数天数':'请输入 1 至 720 的整数小时数')
 }
 $('sessionValue').oninput=$('sessionUnit').onchange=editLifetime;
 $('sessionPolicy').onsubmit=async e=>{
@@ -28,16 +28,16 @@ $('sessionPolicy').onsubmit=async e=>{
   const d=await fetchJSON('/api/security/session',jsonPost({hours}));
   if(!settingsCurrent(view))return;
   if(d.hours!==hours)throw Error('请重新打开设置确认');
-  savedHours=hours;$('sessionHint').textContent='已保存，下次登录生效'
+  savedHours=hours;setText('sessionHint','已保存，下次登录生效')
  }catch(err){
-  if(settingsCurrent(view)){$('sessionHint').textContent='保存失败，'+err.message;save.disabled=false}
+  if(settingsCurrent(view)){setText('sessionHint','保存失败，'+err.message);save.disabled=false}
  }finally{if(settingsCurrent(view))input.disabled=unit.disabled=false}
 };
 async function showSettings(){
  $('sessionPolicy').hidden=true;$('sessionValue').disabled=$('sessionUnit').disabled=false;
  const view=++settingsView;clearPasswordFields();$('passwordDetails').open=false;
- $('passwordForm').hidden=true;$('passwordSignIn').hidden=true;$('passwordMessage').textContent='';
- $('passwordAvailability').textContent='正在读取登录设置…';$('securitySummary').textContent='正在读取会话状态…';
+ $('passwordForm').hidden=true;$('passwordSignIn').hidden=true;setText('passwordMessage','');
+ setText('passwordAvailability','正在读取登录设置…');setText('securitySummary','正在读取会话状态…');
  $('settingsMenu').showModal();$('filterBook').value='';readBooks();
  try{
   const d=await fetchJSON('/api/security');if(!settingsCurrent(view))return;
@@ -48,9 +48,9 @@ async function showSettings(){
   }
   if(Number.isInteger(d.session_lifetime_hours))showLifetime(d.session_lifetime_hours);
   $('passwordOTPRow').hidden=!d.totp_enabled;$('passwordOTP').disabled=!d.totp_enabled;$('passwordOTP').required=d.totp_enabled;
-  $('passwordAvailability').textContent=d.web_password_supported?'':'当前部署不支持网页改密。';
+  setText('passwordAvailability',d.web_password_supported?'':'当前部署不支持网页改密。');
   $('passwordForm').hidden=!d.web_password_supported;
- }catch(e){if(settingsCurrent(view)){$('passwordAvailability').textContent=e.message;$('securitySummary').textContent=e.message;$('passwordSignIn').hidden=e.status!==401}}
+ }catch(e){if(settingsCurrent(view)){setText('passwordAvailability',e.message);setText('securitySummary',e.message);$('passwordSignIn').hidden=e.status!==401}}
 }
 $('settingsMenu').addEventListener('close',()=>{adminPage();settingsView++;clearPasswordFields();clearCatalog();$('adminBody').scrollTop=0});
 $('passwordDetails').ontoggle=()=>{if(!$('passwordDetails').open)clearPasswordFields()};
@@ -61,7 +61,7 @@ $('settingsMenu').oncancel=e=>{
  const review=$('backupPage').querySelector('.versionActions [aria-expanded=true],#cleanLegacy[aria-expanded=true]');
  if(review){e.preventDefault();closeReview();review.focus()}
 };
-for(const id of ['nextPassword','confirmPassword'])$(id).oninput=()=>{$('confirmPassword').setCustomValidity('');$('passwordMessage').textContent=''};
+for(const id of ['nextPassword','confirmPassword'])$(id).oninput=()=>{$('confirmPassword').setCustomValidity('');setText('passwordMessage','')};
 $('passwordForm').onsubmit=async e=>{
  e.preventDefault();const form=$('passwordForm'),button=$('changePassword'),msg=$('passwordMessage');
  if(form.hidden||passwordSaving||!form.reportValidity())return;
@@ -83,14 +83,52 @@ $('passwordForm').onsubmit=async e=>{
   else{msg.textContent='未能确认改密结果：'+err.message+'。'}
  }finally{passwordSaving=false;button.disabled=false;$('closeSettings').disabled=false;form.removeAttribute('aria-busy')}
 };
-$('logoutAll').onclick=async()=>{if(!confirm('注销所有设备上的 HomeHub 登录？'))return;try{await fetchJSON('/api/security/logout-all',{method:'POST'});location.href='/login'}catch(e){$('securitySummary').textContent=e.message}};
+$('logoutAll').onclick=async()=>{if(!confirm('注销所有设备上的 HomeHub 登录？'))return;try{await fetchJSON('/api/security/logout-all',{method:'POST'});location.href='/login'}catch(e){setText('securitySummary',e.message)}};
 
-$('remote').onclick=()=>{const s=services.find(x=>x.id===active);if(!s)return;$('remoteTarget').value=s.url;const g=$('remoteGateway');g.replaceChildren();for(const b of services.filter(x=>x.mode==='browser'&&canFrame(x))){const o=document.createElement('option');o.value=b.id;o.textContent=b.name;g.append(o)}$('remoteNotice').textContent='';$('remoteDialog').showModal()};
-$('copyTarget').onclick=async()=>{try{await navigator.clipboard.writeText($('remoteTarget').value);$('remoteNotice').textContent='已复制，请在远程浏览器中粘贴。'}catch(e){$('remoteTarget').select();$('remoteNotice').textContent='请手动复制所选地址。'}};
-$('openBrowser').onclick=async()=>{const b=services.find(s=>s.mode==='browser'&&s.id===$('remoteGateway').value);if(!b)return;try{await navigator.clipboard.writeText($('remoteTarget').value)}catch(e){$('remoteNotice').textContent='自动复制失败，请先手动复制地址，再打开浏览器。';return}$('remoteDialog').close();$('settingsMenu').close();select(b.id)};
-$('openBrowserOnly').onclick=()=>{const b=services.find(s=>s.mode==='browser'&&s.id===$('remoteGateway').value);$('remoteDialog').close();if(b){$('settingsMenu').close();select(b.id)}};
+$('remote').onclick=()=>{
+ const s=serviceById(active);if(!s)return;
+ $('remoteTarget').value=s.url;
+ $('remoteGateway').replaceChildren(...services.filter(x=>x.mode==='browser'&&canFrame(x)).map(b=>new Option(b.name,b.id)));
+ setText('remoteNotice','');$('remoteDialog').showModal()
+};
+async function copyTarget(){
+ const field=$('remoteTarget');
+ try{await navigator.clipboard.writeText(field.value);setText('remoteNotice','已复制，请在远程浏览器中粘贴。');return true}
+ catch{field.select();setText('remoteNotice','请手动复制所选地址，再打开浏览器。');return false}
+}
+async function openRemote(copy){
+ const b=serviceById($('remoteGateway').value);
+ if(b?.mode!=='browser'){if(!copy)$('remoteDialog').close();return}
+ if(copy&&!await copyTarget())return;
+ $('remoteDialog').close();$('settingsMenu').close();select(b.id)
+}
+$('copyTarget').onclick=copyTarget;
+$('openBrowser').onclick=()=>openRemote(true);
+$('openBrowserOnly').onclick=()=>openRemote(false);
 $('closeRemote').onclick=()=>$('remoteDialog').close();
 
-$('menuMetrics').onclick=async()=>{$('metricsDialog').showModal();$('metricsRows').replaceChildren();$('metricsMessage').textContent='读取中…';$('metricsSave').disabled=true;try{const d=await fetchJSON('/api/device-metrics/settings');for(const s of services){const row=document.createElement('div');row.className='service-edit';const label=document.createElement('label');label.className='wide';label.textContent=s.name;const input=document.createElement('input');input.dataset.metricService=s.id;input.placeholder='http://设备内网IP:9100/metrics';input.value=d[s.id]||'';label.append(input);row.append(label);$('metricsRows').append(row)}$('metricsMessage').textContent=services.length?'':'请先添加服务';$('metricsSave').disabled=false}catch(e){$('metricsMessage').textContent=e.message}};
+const metricsAPI='/api/device-metrics/settings';
+$('menuMetrics').onclick=()=>{
+ const rows=$('metricsRows');
+ $('metricsDialog').showModal();rows.replaceChildren();
+ return readSettings('metrics',metricsAPI,d=>{
+  rows.replaceChildren(...services.map(s=>{
+   const row=adminNode('div','','service-edit'),label=adminNode('label',s.name,'wide'),input=document.createElement('input');
+   input.dataset.metricService=s.id;input.placeholder='http://设备内网IP:9100/metrics';input.value=d[s.id]||'';
+   label.append(input);row.append(label);return row
+  }));
+  return services.length?'':'请先添加服务'
+ })
+};
 $('metricsClose').onclick=()=>$('metricsDialog').close();
-$('metricsSave').onclick=async()=>{const targets=Object.create(null);for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){const value=input.value.trim();if(value)targets[input.dataset.metricService]=value}if(Object.keys(targets).length>metricsLimit){$('metricsMessage').textContent='最多 '+metricsLimit+' 台设备';return}$('metricsSave').disabled=true;try{await fetchJSON('/api/device-metrics/settings',jsonPost(targets));$('metricsDialog').close();refreshDeviceMetrics()}catch(e){$('metricsMessage').textContent='保存失败：'+e.message}finally{$('metricsSave').disabled=false}};
+$('metricsSave').onclick=async()=>{
+ const targets=Object.create(null),msg=$('metricsMessage'),save=$('metricsSave');
+ for(const input of $('metricsRows').querySelectorAll('[data-metric-service]')){
+  const value=input.value.trim();if(value)targets[input.dataset.metricService]=value
+ }
+ if(Object.keys(targets).length>metricsLimit){msg.textContent='最多 '+metricsLimit+' 台设备';return}
+ save.disabled=true;
+ try{await fetchJSON(metricsAPI,jsonPost(targets));$('metricsDialog').close();refreshDeviceMetrics()}
+ catch(e){msg.textContent='保存失败：'+e.message}
+ finally{save.disabled=false}
+};

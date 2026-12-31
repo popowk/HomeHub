@@ -41,7 +41,7 @@ func (a *App) event(kind,id string,status int,duration time.Duration,detail stri
  e:=Event{time.Now().UTC().Format(time.RFC3339Nano),kind,id,status,duration.Milliseconds(),detail}
  b,err:=json.Marshal(e);if err!=nil||len(b)+1>diagLimit{return}
  diagMu.Lock();defer diagMu.Unlock()
- path:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ path:=a.dataPath("diagnostics.jsonl")
  if st,err:=os.Stat(path);err==nil&&st.Size()+int64(len(b))+1>diagLimit {
   if err=os.Rename(path,path+".1");err!=nil{return}
  }
@@ -56,7 +56,7 @@ func (a *App) clearDiagnostics(w http.ResponseWriter,r *http.Request){
  if a.file==""{http.Error(w,"Diagnostics unavailable",503);return}
  diagMu.Lock()
  defer diagMu.Unlock()
- base:=filepath.Join(filepath.Dir(a.file),"diagnostics.jsonl")
+ base:=a.dataPath("diagnostics.jsonl")
  a.logFeed=diagnosticFeed{}
  // Remove the rotated history first; never touch an arbitrary client path.
  for _,p:=range []string{base+".1",base}{
@@ -111,11 +111,11 @@ func inspectHeaders(p *Probe,h http.Header,target *url.URL){
  }
 }
 func (a *App) probe(w http.ResponseWriter,r *http.Request){
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  var req struct{ID string `json:"id"`}
  if json.NewDecoder(r.Body).Decode(&req)!=nil||!idRE.MatchString(req.ID){http.Error(w,"Invalid service",400);return}
- a.mu.RLock();var s Service;for _,v:=range a.services{if v.ID==req.ID{s=v;break}};a.mu.RUnlock()
+ s := a.serviceByID(req.ID)
  if s.ID==""{http.NotFound(w,r);return}
  start:=time.Now();p:=a.probeDevice(r.Context(),s,true)
  detail:=p.Error;if detail==""{detail="frame="+p.FrameOptions;if p.CSPFrameAncestors{detail+=";csp_frame_ancestors"};if p.Redirect!=""{detail+=";redirect="+p.Redirect};if p.AuthChallenge{detail+=";auth_challenge"}}
@@ -278,7 +278,7 @@ func runProbeObserved(parent context.Context,s Service,deep bool,trust *tls.Conf
  return p
 }
 func (a *App) diagnosticReport() map[string]any{
- a.mu.RLock();ss:=append([]Service(nil),a.services...);a.mu.RUnlock()
+ ss:=a.serviceSnapshot()
  safe:=[]map[string]any{}
  for _,s:=range ss{
   u,e:=url.Parse(s.URL);if e!=nil{continue}
@@ -290,7 +290,7 @@ func (a *App) diagnosticReport() map[string]any{
  interval,e:=strconv.Atoi(os.Getenv("HOMEHUB_UPDATE_INTERVAL"));if e!=nil{interval=1800};if interval<300{interval=300}
  update:=map[string]any{"auto_update":os.Getenv("HOMEHUB_AUTO_UPDATE")==""||os.Getenv("HOMEHUB_AUTO_UPDATE")=="1","interval_seconds":interval,"previous_binary":false}
  if a.file!=""{
-  d:=filepath.Join(filepath.Dir(a.file),"update")
+  d:=a.dataPath("update")
   if _,e:=os.Stat(filepath.Join(d,"previous"));e==nil{update["previous_binary"]=true}
   if b,e:=os.ReadFile(filepath.Join(d,"retry-interval"));e==nil&&len(b)<32{if n,e:=strconv.Atoi(strings.TrimSpace(string(b)));e==nil&&n>=60&&n<=interval{update["next_check_interval_seconds"]=n}}
   if b,e:=os.ReadFile(filepath.Join(d,"rejected"));e==nil{tag:=strings.TrimSpace(string(b));if validRelease(tag){update["rejected_version"]=tag}}
@@ -306,7 +306,7 @@ func (a *App) diagnosticReport() map[string]any{
   }
  }
  if a.file!=""{
-  p:=filepath.Join(filepath.Dir(a.file),"update","startup-health.json")
+  p:=filepath.Join(a.dataPath("update"), "startup-health.json")
   if b,e:=os.ReadFile(p);e==nil&&len(b)<1024{
    var h struct{State string;Attempts int;Time string}
    if json.Unmarshal(b,&h)==nil&&h.Attempts>=0&&h.Attempts<=20{
@@ -334,7 +334,7 @@ func validRelease(s string)bool{
  n,e:=strconv.Atoi(strings.TrimPrefix(s,"v0.1."));return e==nil&&n>0
 }
 func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
- if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
+ if !requireGet(w,r){return}
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{http.Error(w,"Forbidden",403);return}
  report:=a.diagnosticReport();adaptive:=a.adaptiveDiagnostic(r);report["adaptive_proxy"]=adaptive
  if nativeRequestOrigin(r)!=""{adaptive["ingress"]="native_https";report["secure_cookie"]=true;report["configured_origin"]=true;if auth,ok:=report["authentication"].(map[string]any);ok{markNativeAuthSummary(auth,r)}}
@@ -354,7 +354,7 @@ func (a *App) diagnostics(w http.ResponseWriter,r *http.Request){
  _,_=w.Write(buf.Bytes())
 }
 func (a *App) checkRelease(w http.ResponseWriter,r *http.Request){
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  ctx,cancel:=context.WithTimeout(r.Context(),26*time.Second);defer cancel()
  c,configErr:=readUpdateNetwork(filepath.Dir(a.file))
  start:=time.Now();resp,route,e:=updateMetadata(ctx,c);status:=0

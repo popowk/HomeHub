@@ -76,18 +76,36 @@ func contentRevision(raw []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-// Always publish a complete file, never a partially written settings update.
 func writePrivate(path string, content []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".settings-*")
+	return writeBytes(path, ".settings-*", content)
+}
+
+func writeBytes(path, pattern string, content []byte) error {
+	return atomicWrite(path, pattern, func(f *os.File) error {
+		_, err := f.Write(content)
+		return err
+	})
+}
+
+func writePrivateJSON(path, pattern string, value any) error {
+	return atomicWrite(path, pattern, func(f *os.File) error {
+		return json.NewEncoder(f).Encode(value)
+	})
+}
+
+// Publish only complete private files. Callers that also sync the directory
+// handle a sync failure after the rename separately.
+func atomicWrite(path, pattern string, write func(*os.File) error) error {
+	f, err := os.CreateTemp(filepath.Dir(path), pattern)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if _, err = f.Write(content); err == nil {
+	if err = write(f); err == nil {
 		err = f.Sync()
 	}
-	if e := f.Close(); err == nil {
-		err = e
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
 	if err != nil {
 		return err
@@ -361,7 +379,7 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	if !a.sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+	if !a.sameOrigin(r) || !isJSON(r) {
 		w.WriteHeader(403)
 		return
 	}
@@ -370,7 +388,7 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		From *int   `json:"from"`
 		To   *int   `json:"to"`
 	}
-	if !decodeSettings(http.MaxBytesReader(w, r.Body, 512), &move) || move.From == nil || move.To == nil {
+	if !decodeBody(w, r, 512, &move) || move.From == nil || move.To == nil {
 		w.WriteHeader(400)
 		return
 	}
@@ -555,7 +573,7 @@ func (a *App) bookmarkTitle(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL string `json:"url"`
 	}
-	if !decodeSettings(http.MaxBytesReader(w, r.Body, 8192), &in) || !publicLink(in.URL) {
+	if !decodeBody(w, r, 8192, &in) || !publicLink(in.URL) {
 		http.Error(w, "需要公开网址", 400)
 		return
 	}

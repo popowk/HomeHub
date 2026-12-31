@@ -11,7 +11,7 @@ function applySite(info,logoChanged=false){
  if(typeof loadLayouts==='function')loadLayouts(siteInfo);else applyHub(siteInfo.hub);
  const brand=$('hubBrand'),title=siteInfo.hubTitle||'我的书签';
  brand.querySelector('span').textContent=title;brand.title=title+' · 返回书签页';
- $('settingsTitle').textContent=title;
+ setText('settingsTitle',title);
  const img=brand.querySelector('img'),svg=brand.querySelector('svg');
  img.hidden=!siteInfo.hasLogo;svg.toggleAttribute('hidden',!!siteInfo.hasLogo);
  img.onerror=()=>{img.hidden=true;svg.removeAttribute('hidden')};
@@ -22,7 +22,7 @@ function applySite(info,logoChanged=false){
   if(!favicon){favicon=document.createElement('link');favicon.rel='icon';document.head.append(favicon)}
   favicon.href=src
  }else{img.removeAttribute('src');favicon?.remove()}
- const device=services.find(s=>s.id===active);
+ const device=serviceById(active);
  document.title=device?device.name+' · '+title:title
 }
 

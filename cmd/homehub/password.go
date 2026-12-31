@@ -30,7 +30,7 @@ func derivePassword(password string,salt []byte,rounds int)[]byte{
  for i:=1;i<rounds;i++{h.Reset();h.Write(u);u=h.Sum(u[:0]);for j:=range out{out[j]^=u[j]}}
  return out
 }
-func (a *App) passwordPath()string{return filepath.Join(filepath.Dir(a.file),"password.json")}
+func (a *App) passwordPath()string{return a.dataPath("password.json")}
 func (p PasswordRecord) decode()([]byte,[]byte,bool){
  salt,e:=base64.RawStdEncoding.DecodeString(p.Salt);sum,e2:=base64.RawStdEncoding.DecodeString(p.Hash)
  return salt,sum,p.Version==1&&e==nil&&e2==nil&&len(salt)==32&&len(sum)==32
@@ -58,7 +58,7 @@ func standalonePasswordEnabled(standalone, loopback string) bool {
 func (a *App) webPasswordSupported()bool{
  if a.file==""{return false}
  if a.standaloneWebPassword{return true}
- b,e:=os.ReadFile(filepath.Join(filepath.Dir(a.file),"update","password-capable"))
+ b,e:=os.ReadFile(filepath.Join(a.dataPath("update"), "password-capable"))
  return e==nil&&strings.TrimSpace(string(b))=="1"
 }
 // The first result distinguishes a failed write from a successful rename whose
@@ -69,16 +69,11 @@ func (a *App) persistPassword(password string)(bool,error){
  p:=PasswordRecord{1,base64.RawStdEncoding.EncodeToString(salt[:]),base64.RawStdEncoding.EncodeToString(derivePassword(password,salt[:],passwordRounds))}
  dir:=filepath.Dir(a.file)
  df,e:=os.Open(dir);if e!=nil{return false,e};defer df.Close()
- f,e:=os.CreateTemp(dir,".password-");if e!=nil{return false,e}
- defer os.Remove(f.Name())
- if e=json.NewEncoder(f).Encode(p);e!=nil{f.Close();return false,e}
- if e=f.Sync();e!=nil{f.Close();return false,e}
- if e=f.Close();e!=nil{return false,e}
- if e=os.Rename(f.Name(),a.passwordPath());e!=nil{return false,e}
+ if e=writePrivateJSON(a.passwordPath(),".password-",p);e!=nil{return false,e}
  a.storedPassword=&p;return true,df.Sync()
 }
 func (a *App) changePassword(w http.ResponseWriter,r *http.Request){
- if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
+ if !a.requirePost(w,r){return}
  if !a.webPasswordSupported(){http.Error(w,"Update container supervisor before changing password",409);return}
  r.Body=http.MaxBytesReader(w,r.Body,8192)
  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

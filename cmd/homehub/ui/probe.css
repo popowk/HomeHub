@@ -10,7 +10,7 @@
 .probe-headline{color:var(--tone);font-size:16px;font-variant-numeric:tabular-nums}
 .probe-headline span{font-size:14px;font-weight:600}
 .probe-verdict p,.probe-caption{margin:6px 0 0}
-.probe-verdict button{margin-top:10px}
+#probeCertificate button{display:block;margin-top:8px}
 .probe-steps{list-style:none;margin:12px 0 8px;padding:0;font-size:13px}
 .probe-steps li{display:grid;grid-template-columns:8px minmax(5em,1fr) auto minmax(5em,auto);align-items:center;gap:9px;padding:9px 3px;border-bottom:1px solid var(--line)}
 .probe-steps li:before{content:"";width:7px;height:7px;background:var(--tone);border-radius:50%}
