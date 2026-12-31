@@ -194,7 +194,7 @@ async function checkWallpaper(page){
    const state=page.locator('[data-status-id=openwrt]');
    await state.waitFor({state:'attached'});
    assert.equal(await page.locator('#probeStyle').textContent(),'');
-   await state.evaluate(el=>el.click());
+   await state.click();
    await page.locator('#probeAdvice').filter({hasText:'已连通，需要登录'}).waitFor();
    assert.equal(await page.locator('.probe-steps li').count(),2);
    assert.ok(await page.locator('#probeStyle').evaluate(el=>el.sheet.cssRules.length>0));

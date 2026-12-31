@@ -15,7 +15,8 @@ async function checkConnectionReport(page){
  await page.route('**/api/probe',handler);
  const dialog=page.locator('#probeDialog'),advice=page.locator('#probeAdvice');
  const retry=page.locator('#probeRetry');
- await page.locator('[data-status-id=nas]').evaluate(el=>el.click());
+ const state=page.locator('[data-status-id=nas]');
+ await state.click();
  await advice.filter({hasText:'已连通，未找到页面'}).waitFor();
  assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','已完成','HTTP 404']);
  assert.match(await advice.textContent(),/<1 ms/);
@@ -51,6 +52,24 @@ async function checkConnectionReport(page){
  assert.equal(await page.locator('#probeCopy').isVisible(),false);
  await page.keyboard.press('Escape');
  await dialog.waitFor({state:'hidden'});
+ // Compact cards still have a reachable target separate from the stretched link.
+ const compact=await page.locator('body').getAttribute('data-compact');
+ await page.evaluate(()=>document.body.dataset.compact='true');
+ reply={status:200,duration_ms:4,timings:{tcp_ms:1,tls_ms:2,http_ms:1}};
+ for(const width of [320,1024]){
+  await page.setViewportSize({width,height:780});
+  const box=await state.boundingBox();
+  assert.ok(box&&box.width>=30&&box.height>=30,'compact connection test hit area');
+  assert.equal(await state.evaluate(el=>getComputedStyle(el).fontSize),'0px');
+  assert.ok(await state.evaluate(el=>el.parentElement.scrollWidth<=el.parentElement.clientWidth+6));
+  await state.click();
+  await advice.filter({hasText:'设备响应正常'}).waitFor();
+  await page.locator('#probeClose').click()
+ }
+ await page.evaluate(value=>{
+  if(value===null)delete document.body.dataset.compact;else document.body.dataset.compact=value
+ },compact);
+ await page.setViewportSize({width:390,height:780});
  await page.unroute('**/api/probe',handler)
 }
 
