@@ -5,6 +5,17 @@
 <style>
 /*ui/hub.css*/
 </style>
+<style id="accessStyle">
+#devicePinDialog{width:min(490px,94vw)}
+#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}
+#pinDevice{overflow-wrap:anywhere}
+#pinMessage{color:var(--bad)}
+#lanHTTPSettings{width:min(460px,94vw)}
+#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}
+#lanHTTPSettings p{line-height:1.55}
+#appLANHint,#appLANCode{color:var(--muted)}
+#appLANCode{font-size:12px;overflow-wrap:anywhere}
+</style>
 <style id="adminStyle">
 /*ui/admin.css*/
 /*ui/maintenance.css*/
@@ -21,9 +32,13 @@
 /*ui/sky.css*/
 </style>
 <style id="toolStyle">
-/*ui/tools.css*/
 /*ui/book-notes.css*/
+</style>
+<style id="cardsStyle">
 /*ui/card-view.css*/
+</style>
+<style id="toolsStyle">
+/*ui/tools.css*/
 </style></head><body>
 <script>backdrop.refresh();
 /*ui/sky.js*/
@@ -48,6 +63,7 @@ restoreSky();
     <button id="networkToggle" type="button" aria-expanded="false" aria-controls="utilityShelf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></svg>网络</button>
    </div>
   </div>
+<!--tools-fragment-->
   <div id="utilityShelf" hidden>
    <div id="toolHead"><strong id="toolTitle"></strong><span id="toolInfo"></span><button id="costAdd" type="button" hidden>＋ 添加订阅</button><button id="toolClose" type="button" aria-label="收起">×</button></div>
    <div id="toolMessage" role="status"></div>
@@ -77,6 +93,7 @@ restoreSky();
     </form>
    </div>
   </div>
+<!--/tools-fragment-->
   <div id="monthPanel" role="region" aria-labelledby="monthLabel" hidden>
    <div class="month-controls"><strong id="monthLabel" aria-live="polite"></strong><button type="button" id="monthToday">今天</button><button type="button" aria-label="上个月" id="monthBack">‹</button><button type="button" aria-label="下个月" id="monthNext">›</button></div>
    <div id="monthGrid"></div>
@@ -137,6 +154,7 @@ restoreSky();
 <div id="bookList"></div>
 <!--/admin-fragment-->
 </div><dialog id="securityPage">
+<!--admin-fragment-->
  <section class="admin-block session-row">
   <div id="securitySummary" role="status"></div>
   <button id="logoutAll" class="danger" type="button">注销所有会话</button>
@@ -164,8 +182,10 @@ restoreSky();
   </form>
   <p id="passwordMessage" role="status"></p><a id="passwordSignIn" class="action" href="/login?reason=session" hidden>重新登录</a>
  </details>
+<!--/admin-fragment-->
  <div id="lanAccessRow" class="admin-block access-row" hidden><strong>局域网网页代理</strong><button id="appLANManage" type="button" aria-label="配置局域网网页代理">配置</button></div>
 </dialog></div></div></div></dialog>
+<!--access-fragment-->
 <dialog id="devicePinDialog">
  <h2 id="pinHeading">恢复默认验证</h2><p id="pinDevice"></p><p id="pinHelp"></p>
  <p><label>管理密码<input id="pinPassword" type="password" autocomplete="off"></label>
@@ -173,6 +193,7 @@ restoreSky();
  <div class="diagactions"><button id="pinRemove">解除固定</button><button id="pinCancel">取消</button></div>
  <p id="pinMessage" role="status"></p>
 </dialog>
+<!--/access-fragment-->
 <!--admin-fragment-->
 <dialog id="sitePanel">
 <section id="hubLayout" aria-label="页面布局">
@@ -300,6 +321,7 @@ restoreSky();
  <div class="quick-head"><input type="search" id="deviceQuery" placeholder="搜索设备、书签和网站" autocomplete="off" spellcheck="false" aria-label="搜索设备、书签和网站" aria-controls="deviceChoices"><button id="closeDevices" aria-label="关闭">×</button></div>
  <div id="deviceChoices"></div><div id="quickStatus" role="status"></div>
 </dialog>
+<!--admin-fragment-->
 <dialog id="editor">
 <div id="deviceTools"><div class="device-tools">
 <div class="device-search"><input type="search" id="filterDevices" aria-label="搜索设备、分组或地址" placeholder="搜索设备">
@@ -309,7 +331,6 @@ restoreSky();
 <div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
 <details id="deviceBackup"><summary>导入与导出</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
-<!--admin-fragment-->
 <dialog id="batchPanel" aria-labelledby="batchHeading">
 <div class="admin-head"><h2 id="batchHeading">批量添加设备</h2><button id="batchCancel" aria-label="关闭批量添加" type="button">×</button></div>
 <label>每行一个内网地址，可在前面加名称和空格<textarea id="batchServices" rows="5" maxlength="24576" spellcheck="false" autocomplete="off" placeholder="媒体服务 http://192.168.1.20:8096/&#10;https://192.168.1.1/" aria-describedby="batchServiceStatus"></textarea></label>
@@ -320,6 +341,7 @@ restoreSky();
 </dialog>
 <dialog id="metricsDialog" aria-labelledby="metricsTitle"><h2 id="metricsTitle">设备资源指标</h2><p class="help">最多 8 个私网 Node Exporter /metrics 地址，留空停用。请限制指标端口仅供 HomeHub 访问。</p><div id="metricsRows"></div><p id="metricsMessage" role="status"></p><div class="diagactions"><button data-primary id="metricsSave">保存</button><button id="metricsClose">关闭</button></div></dialog>
 <!--/admin-fragment-->
+<!--access-fragment-->
 <dialog id="lanHTTPSettings" aria-labelledby="appLANHeading">
  <h2 id="appLANHeading">局域网网页代理</h2>
  <div id="appLANFields" hidden>
@@ -337,6 +359,7 @@ restoreSky();
  <p id="appLANCode" hidden></p>
  <div class="diagactions"><a id="appLANEntry" class="action" hidden>打开局域网入口</a><button data-primary id="appLANSave" hidden>保存</button><button id="appLANClose">关闭</button></div>
 </dialog>
+<!--/access-fragment-->
 <dialog id="runtimeDialog" aria-labelledby="runtimeTitle">
  <h2 id="runtimeTitle">运行与监控</h2>
  <p id="resourceSummary" class="resource-strip" role="status"></p>
@@ -407,7 +430,6 @@ restoreSky();
    </div>
   </div>
  </section>
-<!--/admin-fragment-->
  <section class="admin-block">
   <div class="diagactions">
    <strong>诊断日志</strong><span id="logsState" role="status" title="最多 500 条，文件合计上限 512 KiB"></span>
@@ -424,6 +446,7 @@ restoreSky();
   <div class="log-filters"><select id="logFilter" aria-label="日志类型"><option value="all">全部事件</option><option value="browser">浏览器</option><option value="auth">登录 / 来源校验</option><option value="proxy">代理</option><option value="error">仅异常</option></select><select id="logService" aria-label="服务"><option value="">全部设备</option></select><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="log-table-wrap"><table class="log-table"><thead><tr><th>北京时间</th><th>服务</th><th>事件</th><th>状态</th><th>详细信息</th></tr></thead><tbody id="logsData"></tbody></table></div>
   <button id="moreLogs" type="button" aria-controls="logsData" hidden>查看更多</button>
  </section>
+<!--/admin-fragment-->
 </section>
 <!--admin-fragment-->
 <dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><p class="help">留空直连 GitHub。支持 HTTP、HTTPS、SOCKS5 代理及可信的 HTTPS 镜像，仅用于更新。</p><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
@@ -433,7 +456,7 @@ restoreSky();
 <dialog id="probeDialog" aria-labelledby="probeHeading">
  <h2 id="probeHeading">连接测试</h2>
  <div id="probeAdvice" role="status"></div>
- <details class="help" id="probeDetails" hidden><summary>原始 JSON</summary><pre class="diagpre" id="probeResult"></pre></details>
+ <details class="help" id="probeDetails" hidden><summary>原始 JSON</summary><p id="probeCertificate" hidden></p><pre class="diagpre" id="probeResult"></pre></details>
  <span id="probeCopyStatus" role="status"></span>
  <textarea id="probeCopyText" aria-label="检测摘要" readonly hidden></textarea>
  <div class="diagactions">
@@ -445,20 +468,32 @@ restoreSky();
 </dialog>
 <script id="hubUI">
 /*ui/workspace.js*/
-/*ui/holidays.js*/
-/*ui/almanac.js*/
-/*ui/tools.js*/
-/*ui/widgets.js*/
 /*ui/device-tabs.js*/
 /*ui/icons.js*/
 /*ui/devices.js*/
 /*ui/monitor.js*/
 /*ui/connection.js*/
-/*ui/assist.js*/
 /*ui/book-notes.js*/
-/*ui/card-view.js*/
 /*ui/shortcuts.js*/
 /*ui/admin-loader.js*/
+/*access-start*/
+/*ui/access.js*/
+/*access-end*/
+/*search-start*/
+/*ui/assist.js*/
+/*ui/finder.js*/
+/*search-end*/
+/*tools-start*/
+/*ui/tools.js*/
+/*tools-end*/
+/*widget-start*/
+/*ui/holidays.js*/
+/*ui/almanac.js*/
+/*ui/widgets.js*/
+/*widget-end*/
+/*cards-start*/
+/*ui/card-view.js*/
+/*cards-end*/
 /*probe-start*/
 /*ui/probe.js*/
 /*probe-end*/

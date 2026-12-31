@@ -80,7 +80,7 @@ func TestConfigResponseCompression(t *testing.T) {
 }
 
 func TestLazyHubResources(t *testing.T) {
-	shell, admin := hubScript.shell, string(adminScript.source)
+	shell, admin := hubScript.shell, string(hubModules["admin"].source)
 	if strings.Index(shell, hubScript.path) < 0 || strings.Index(shell, hubScript.path) > strings.Index(shell, "<style>") {
 		t.Fatal("late script discovery")
 	}

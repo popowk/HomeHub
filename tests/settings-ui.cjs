@@ -16,6 +16,16 @@ async function checkConnectionReport(page){
  const dialog=page.locator('#probeDialog'),advice=page.locator('#probeAdvice');
  const retry=page.locator('#probeRetry');
  const state=page.locator('[data-status-id=nas]');
+ await page.evaluate(()=>{
+  const old=statusMap.get('nas');
+  const probe={error:'tls_certificate',error_stage:'tls_handshake',tls_problem:'address_mismatch'};
+  statusMap.set('nas',{state:'unreachable',probe});paintStatus();
+  const tile=document.querySelector('[data-status-id=nas]');
+  if(tile.dataset.state!=='tcp'||tile.textContent!=='端口已通')throw Error('certificate notice');
+  probe.tls_problem='pin_mismatch';paintStatus();
+  if(tile.dataset.state!=='unreachable')throw Error('pin change must remain visible');
+  statusMap.set('nas',old);paintStatus()
+ });
  await state.click();
  await advice.filter({hasText:'已连通，未找到页面'}).waitFor();
  assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','已完成','HTTP 404']);
@@ -29,7 +39,14 @@ async function checkConnectionReport(page){
  assert.match(summary,/HTTP 404/);assert.doesNotMatch(summary,/192\.168|nas|https?:/i);
  reply={error:'tls_certificate',error_stage:'tls_handshake',tls_problem:'untrusted_issuer',duration_ms:8,timings:{tcp_ms:1,tls_ms:7}};
  await retry.click();
- await advice.filter({hasText:'设备证书颁发者不受信任'}).waitFor();
+ await advice.filter({hasText:'TCP 端口已连通'}).waitFor();
+ assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','未通过验证','未执行']);
+ assert.equal(await page.locator('#probeCertificate').isVisible(),false);
+ await page.locator('#probeDetails summary').click();
+ await page.locator('#probeCertificate').filter({hasText:'设备证书颁发者不受信任'}).waitFor();
+ reply={...reply,tls_problem:'pin_mismatch'};
+ await retry.click();
+ await advice.filter({hasText:'设备证书指纹不匹配'}).waitFor();
  assert.deepEqual(await page.locator('.probe-steps b').allTextContents(),['已建立','证书异常','未执行']);
  assert.equal(await page.locator('#probeResult').isVisible(),false);
  assert.equal(await page.locator('#probeCopyText').inputValue(),'');

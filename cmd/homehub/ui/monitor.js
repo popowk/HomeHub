@@ -29,19 +29,20 @@ $('statusFilters').onclick=e=>{
  statusFilter=b.dataset.filter;filterHubCards()
 };
 function paintStatus(){
- const labels={reachable:'可连接',restricted:'访问受限',degraded:'服务异常',unreachable:'连接失败',unknown:'未检测',disabled:'监控关闭'};
+ const labels={tcp:'端口已通',reachable:'可连接',restricted:'访问受限',degraded:'服务异常',unreachable:'连接失败',unknown:'未检测',disabled:'监控关闭'};
  const counts={all:services.length,online:0,issue:0,unknown:0};
  for(const node of document.querySelectorAll('[data-status-id]')){
-  const x=statusMap.get(node.dataset.statusId),state=x?.state||'unknown',probe=x?.probe;
-  const category=state==='reachable'?'online':['restricted','degraded','unreachable'].includes(state)?'issue':'unknown';
+  const x=statusMap.get(node.dataset.statusId),probe=x?.probe;
+  const state=x?.state==='unreachable'&&portOnly(probe)?'tcp':x?.state||'unknown';
+  const category=state==='reachable'||state==='tcp'?'online':['restricted','degraded','unreachable'].includes(state)?'issue':'unknown';
   const tile=node.closest('article');
   if(tile.dataset.category!==category)tile.dataset.category=category;
   counts[category]++;
   const code=probe?.status,ms=Number.isFinite(probe?.duration_ms)?probe.duration_ms+' ms':'';
   const label=code===401?'需认证':code===403?'禁止访问':code>=400?'探测 '+code:labels[state]||'未检测';
   if(node.dataset.state!==state)node.dataset.state=state;
-  updateText(node,category==='online'&&ms?ms:label);
-  const title=['测试连接',code?'主机探测 HTTP '+code:label,probe?.error&&probeFailure(probe),ms,x?.checked_at&&new Date(x.checked_at).toLocaleTimeString()].filter(Boolean).join(' · ');
+  updateText(node,state==='reachable'&&ms?ms:label);
+  const title=['测试连接',code?'主机探测 HTTP '+code:label,state==='tcp'?'网页未验证':probe?.error&&probeFailure(probe),ms,x?.checked_at&&new Date(x.checked_at).toLocaleTimeString()].filter(Boolean).join(' · ');
   if(node.title!==title){node.title=title;node.setAttribute('aria-description',title)}
   const primary=tile.querySelector('.card-target');
   if(primary&&!nativePanel){

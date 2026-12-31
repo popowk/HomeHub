@@ -136,8 +136,7 @@ func (a *App) networkInfo(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(struct {
+	writeJSON(w, struct {
 		networkExit
 		Updated time.Time `json:"updated"`
 		Stale   bool      `json:"stale,omitempty"`
@@ -436,6 +435,5 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cache.snapshot(time.Now()))
+	writeJSON(w, cache.snapshot(time.Now()))
 }

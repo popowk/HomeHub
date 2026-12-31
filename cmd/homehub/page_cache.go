@@ -161,6 +161,15 @@ func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool
 		if isolated {
 			return []byte(site.hubPage(true)), nil
 		}
-		return []byte(site.brandHub(hubScript.shell, key.sky)), nil
+		shell := hubScript.shell
+		// Start the enabled day strip alongside the core script and config.
+		// Disabled widgets must cost no additional request.
+		v := site.Widgets
+		if v.Calendar || v.Weather || v.Trends || v.Costs || v.Network {
+			part := hubModules["widget"]
+			preload := `<link rel="preload" as="script" href="` + part.path + `" integrity="` + part.integrity() + `">`
+			shell = strings.Replace(shell, "<style>", preload+"<style>", 1)
+		}
+		return []byte(site.brandHub(shell, key.sky)), nil
 	})
 }

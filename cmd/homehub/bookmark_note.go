@@ -73,6 +73,5 @@ func (a *App) bookmarkNote(w http.ResponseWriter, r *http.Request) {
 			note = next
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"note": note})
+	writeJSON(w, map[string]string{"note": note})
 }

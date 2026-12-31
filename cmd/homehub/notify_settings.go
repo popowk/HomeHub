@@ -159,8 +159,7 @@ func (a *App) notifySettings(w http.ResponseWriter, r *http.Request) {
 	if cfg.Endpoint == "" && !managed {
 		out["threshold"] = 2
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	writeJSON(w, out)
 }
 
 func (n *Notifier) start() {

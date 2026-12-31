@@ -5,7 +5,6 @@ import (
  "crypto/sha1"
  "encoding/base32"
  "encoding/binary"
- "encoding/json"
  "errors"
  "fmt"
  "net/http"
@@ -67,7 +66,7 @@ func (a *App) authSummary()map[string]any{
 func (a *App) securityStatus(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
  s:=a.authSummary();markNativeAuthSummary(s,r)
- w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(s)
+ writeJSON(w, s)
 }
 func (a *App) logoutAll(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"||!a.sameOrigin(r){http.Error(w,"Forbidden",403);return}

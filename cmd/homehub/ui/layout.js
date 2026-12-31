@@ -50,7 +50,7 @@ function initLayouts(){
   $('layoutHint').textContent='保存中…';
   const update=async()=>{
    try{
-    const value=await fetchJSON('/api/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const value=await fetchJSON('/api/layout',jsonPost(body));
     siteInfo[page]=value;
     if(savedPages[page]===body&&picker.value===page)$('layoutHint').textContent='已保存，所有浏览器刷新后生效'
    }catch{

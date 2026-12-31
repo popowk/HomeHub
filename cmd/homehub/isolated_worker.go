@@ -265,8 +265,7 @@ func (c *isolatedChild) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := c.run(r.Context(), call)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	writeJSON(w, out)
 }
 func (c *isolatedChild) run(ctx context.Context, call isolatedCall) isolatedResult {
 	bad := isolatedResult{Status: 400, Note: "操作参数无效"}

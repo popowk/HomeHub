@@ -341,6 +341,5 @@ func (a *App) testNotification(w http.ResponseWriter, r *http.Request) {
 	notice := Notice{Service: "homehub", State: "test", Time: time.Now().UTC().Format(time.RFC3339)}
 	ok, status, retry := n.deliver(n.client(), notice)
 	n.recordDelivery(notice, status, ok, "test_failed")
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"delivered": ok, "status": status, "temporary": retry})
+	writeJSON(w, map[string]any{"delivered": ok, "status": status, "temporary": retry})
 }

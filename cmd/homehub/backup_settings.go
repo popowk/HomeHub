@@ -104,8 +104,7 @@ func (a *App) backupSettingsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		p = next
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(a.backupSummary(p))
+	writeJSON(w, a.backupSummary(p))
 }
 
 func (a *App) backupSummary(p backupSettings) map[string]any {

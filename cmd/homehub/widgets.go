@@ -115,8 +115,7 @@ func (a *App) citySearch(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(502)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(data.Results)
+	writeJSON(w, data.Results)
 }
 
 func getForecast(ctx context.Context, lat, lon float64) (*forecast, error) {
@@ -182,6 +181,5 @@ func (a *App) weather(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"city": s.City, "current": data, "updated": updated, "stale": stale})
+	writeJSON(w, map[string]any{"city": s.City, "current": data, "updated": updated, "stale": stale})
 }

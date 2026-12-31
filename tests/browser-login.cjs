@@ -201,6 +201,8 @@ async function checkWallpaper(page){
    assert.equal(await page.locator('#adminStyle').textContent(),'');
    await page.locator('#probeClose').click();
    await page.unroute('**/api/probe',answerProbe);
+   step('deferred calendar, cards and tools');
+   await require('./loading.cjs').checkModules(page);
    // Navigation is a device setting, not a grant of HTTP proxy access.
    await page.locator('#openSettings').click();await page.locator('#menuServices').click();
    const navigation=page.locator('#serviceRows [data-field="top_nav"]').first();
@@ -333,6 +335,14 @@ async function checkWallpaper(page){
    await page.route(localHub+'api/**',route=>route.fulfill({json:{}}));
    await page.route(localHub+scriptPath.slice(1),route=>route.fulfill({contentType:'text/javascript',body:scriptBody}));
    await page.route(localHub+adminPath.slice(1),route=>{adminReads++;return route.fulfill({contentType:'text/javascript',body:adminBody})});
+   for(const name of ['access','search']){
+    const path=await page.locator('#hubUI').getAttribute('data-'+name);
+    assert.ok(path&&portalHTML.includes(path));
+    const asset=await context.request.get(url+path);
+    assert.equal(asset.status(),200);
+    const body=await asset.body();
+    await page.route(localHub+path.slice(1),route=>route.fulfill({contentType:'text/javascript',body}))
+   }
    await page.route(localHub+'api/config',mockDeviceConfig);
    await page.goto(localHub);
    await direct.waitFor();

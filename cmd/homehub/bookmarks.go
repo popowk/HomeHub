@@ -412,8 +412,7 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"revision": contentRevision(raw)})
+	writeJSON(w, map[string]string{"revision": contentRevision(raw)})
 }
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 	a.configMu.Lock()
@@ -590,6 +589,5 @@ func (a *App) bookmarkTitle(w http.ResponseWriter, r *http.Request) {
 			title = readPageTitle(resp.Body)
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"title": title})
+	writeJSON(w, map[string]string{"title": title})
 }

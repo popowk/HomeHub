@@ -17,7 +17,15 @@ type hubBundle struct {
 	cache       pageSlot
 }
 
-var hubScript, adminScript, probeScript = newHubBundle(index)
+var hubScript, hubModules = newHubBundle(index)
+
+var hubAssets = func() map[string]*hubBundle {
+	assets := map[string]*hubBundle{hubScript.path: hubScript}
+	for _, part := range hubModules {
+		assets[part.path] = part
+	}
+	return assets
+}()
 
 func bundleFor(script string) *hubBundle {
 	digest := sha256.Sum256([]byte(script))
@@ -46,20 +54,21 @@ func bundleStyle(shell *string, id string) string {
 // Only compile explicitly marked, static markup from the embedded source.
 // No user-provided data, logos or page substitutions enter these fragments.
 // Keep the original inline form for prefill posts and isolated workspaces.
-func adminFragments(shell *string) string {
+func bundleFragments(shell *string, name string) string {
+	marker := name + "-fragment-->"
 	var setup, page strings.Builder
 	rest := *shell
 	for i := 0; ; i++ {
-		head, tail, ok := strings.Cut(rest, "<!--admin-fragment-->")
+		head, tail, ok := strings.Cut(rest, "<!--"+marker)
 		page.WriteString(head)
 		if !ok {
 			break
 		}
-		content, after, end := strings.Cut(tail, "<!--/admin-fragment-->")
+		content, after, end := strings.Cut(tail, "<!--/"+marker)
 		if !end || strings.Contains(content, "<!--") || strings.Contains(content, "<script") || strings.Contains(content, "{{") {
-			panic("invalid admin fragment")
+			panic("invalid fragment for " + name)
 		}
-		id := "adminFragment" + strconv.Itoa(i)
+		id := name + "Fragment" + strconv.Itoa(i)
 		page.WriteString(`<template id="` + id + `"></template>`)
 		setup.WriteString(`document.getElementById("` + id + `").outerHTML=` + strconv.Quote(content) + ";\n")
 		rest = after
@@ -68,36 +77,39 @@ func adminFragments(shell *string) string {
 	return setup.String()
 }
 
-func newHubBundle(page string) (*hubBundle, *hubBundle, *hubBundle) {
+// The full template runs unchanged for native workspaces and prefill POSTs.
+// The ordinary /hub shell only references static, authenticated modules.
+func newHubBundle(page string) (*hubBundle, map[string]*hubBundle) {
 	before, tail, ok := strings.Cut(page, `<script id="hubUI">`)
 	script, after, closed := strings.Cut(tail, "</script>")
 	if !ok || !closed || script == "" {
 		panic("missing hub UI script")
 	}
-	core, tail, ok := strings.Cut(script, "/*admin-start*/")
-	admin, boot, end := strings.Cut(tail, "/*admin-end*/")
-	if !ok || !end || admin == "" {
-		panic("missing admin UI script")
+	parts := make(map[string]*hubBundle)
+	var attrs strings.Builder
+	for _, name := range []string{"access", "search", "tools", "widget", "cards", "probe", "admin"} {
+		head, tail, start := strings.Cut(script, "/*"+name+"-start*/")
+		js, rest, end := strings.Cut(tail, "/*"+name+"-end*/")
+		if !start || !end || js == "" {
+			panic("missing UI module " + name)
+		}
+		script = head + rest
+		var css string
+		if strings.Contains(before, `<style id="`+name+`Style">`) {
+			css = bundleStyle(&before, name+"Style")
+		}
+		part := bundleFor(css + bundleFragments(&before, name) + js)
+		parts[name] = part
+		attrs.WriteString(` data-` + name + `="` + part.path + `" data-` + name + `-integrity="` + part.integrity() + `"`)
 	}
-	core, tail, ok = strings.Cut(core, "/*probe-start*/")
-	probe, rest, end := strings.Cut(tail, "/*probe-end*/")
-	if !ok || !end || probe == "" || strings.TrimSpace(rest) != "" {
-		panic("missing connection test UI script")
-	}
-	report := bundleFor(bundleStyle(&before, "probeStyle") + probe)
-	settingsCSS := bundleStyle(&before, "adminStyle")
-	widgetsCSS := bundleStyle(&before, "widgetStyle")
-	toolsCSS := bundleStyle(&before, "toolStyle")
-	forms := adminFragments(&before)
-	hub := bundleFor(widgetsCSS + toolsCSS + core + boot)
-	settings := bundleFor(settingsCSS + forms + admin)
-	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `" data-admin="` + settings.path + `" data-integrity="` + settings.integrity() + `" data-probe="` + report.path + `" data-probe-integrity="` + report.integrity() + `" onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
+	hub := bundleFor(bundleStyle(&before, "toolStyle") + script)
+	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity() + `"` + attrs.String() + ` onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`
 	fallback := `<p hidden id="hubLoadError" role="alert">页面资源加载失败，<a href="/hub">重新加载</a></p>`
 	// Discover the deferred script before the inline CSS, right after the
 	// wallpaper hint and early config fetch.
 	shell := strings.Replace(before+fallback+after, "<style>", tag+"<style>", 1)
 	hub.shell = shell
-	return hub, settings, report
+	return hub, parts
 }
 
 func (b *hubBundle) serve(w http.ResponseWriter, r *http.Request) {

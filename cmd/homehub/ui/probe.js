@@ -20,6 +20,7 @@ function probeVerdict(d,s){
    else if(d.route?.selection==='unreachable'||d.error==='unreachable')tip='检查 HomeHub 所在网络到设备网段的路由。';
    else tip='检查设备是否在线，再核对管理端口和 HomeHub 所在网络的访问权限。'
   }
+  if(portOnly(d))return ['muted','TCP 端口已连通','',probeFailure(d)+'。'+tip];
   return ['bad',probeFailure(d),tip]
  }
  const status=d.status;
@@ -48,10 +49,12 @@ function probeSteps(d,https){
    tone='muted';value=d.error==='invalid_target'?'未执行':'未知'
   }else if(i>stopped){
    tone='muted';value='未执行'
+  }else if(i===stopped&&portOnly(d)){
+   tone='muted';value='未通过验证'
   }else if(i===stopped){
    tone='bad';value=d.error==='timeout'?'超时':d.error==='tls_certificate'?'证书异常':stage==='http_send'?'发送失败':'失败'
   }else if(i===2&&d.status>=400)tone='warn';
-  steps.push({label,tone,value,ms:tone==='muted'?'':probeTime(ms)})
+  steps.push({label,tone,value,ms:i<=stopped||!d.error?probeTime(ms):''})
  });
  return steps
 }
@@ -106,7 +109,7 @@ function enableProbeCopy(summary){
 }
 
 function showProbeReport(d,s){
- const [tone,title,tip]=probeVerdict(d,s);
+ const [tone,title,tip,certificate]=probeVerdict(d,s);
  const locationLabel={direct:'浏览器直连',proxy:'网页代理',blocked:'入口不可用'}[actualRoute(s)];
  const device=adminNode('div','', 'probe-device');
  device.append(adminNode('strong',s.name),adminNode('span',locationLabel));
@@ -136,12 +139,15 @@ function showProbeReport(d,s){
   for(const note of notes)ul.append(adminNode('li',note));
   root.append(ul)
  }
- const scope=d.error?'从 HomeHub 主机发起，耗时计至失败。':'从 HomeHub 主机发起，耗时计至收到响应头。未验证登录。';
+ const scope=certificate?'HomeHub 已连接设备端口，尚未验证网页。':d.error?'从 HomeHub 主机发起，耗时计至失败。':'从 HomeHub 主机发起，耗时计至收到响应头。未验证登录。';
  root.append(adminNode('p',scope,'probe-caption'));
  if(elapsed&&d.error!=='invalid_target')lines.push('主机检测 · '+elapsed);
  if(tip)lines.push(tip);
  lines.push(...notes,scope);
  directLink($('probeDirect'),nativePanel&&!nativePanel.canLink(s)?null:s);
- $('probeResult').textContent=JSON.stringify(d,null,2);$('probeDetails').hidden=false;
+ const details=$('probeDetails'),note=$('probeCertificate');
+ details.querySelector('summary').textContent=certificate?'证书详情与原始 JSON':'原始 JSON';
+ note.hidden=!certificate;note.textContent=certificate||'';
+ $('probeResult').textContent=JSON.stringify(d,null,2);details.hidden=false;
  enableProbeCopy(lines.join('\n'))
 }

@@ -5,7 +5,7 @@ const widgetForm=(()=>{
  function preview(){
   sample.hidden=!effect.checked||!weather.checked;
   sample.dataset.tone=tone.value;
-  paintSky(sample,sample.hidden?'':demo.value||widgets.sky()||'sun')
+  paintSky(sample,sample.hidden?'':demo.value||(typeof widgets!=='undefined'&&widgets.sky())||'sun')
  }
  effect.onchange=demo.onchange=tone.onchange=preview;
  function options(rows){
@@ -30,7 +30,7 @@ const widgetForm=(()=>{
   if(Array.from(name).length<2){msg.textContent='请输入至少两个字';return}
   const id=++ticket;msg.textContent='查找中…';
   try{
-   const data=await fetchJSON('/api/weather/cities',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+   const data=await fetchJSON('/api/weather/cities',jsonPost({name}));
    if(ticket!==id)return;
    options(data||[]);msg.textContent=results.length?'':'未找到城市，请尝试拼音或去掉「市」';
    if(results.length)list.focus()

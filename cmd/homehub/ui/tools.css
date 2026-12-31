@@ -1,9 +1,6 @@
-#toolTabs,#toolTabs button,#toolHead,.trend-actions,#trendTabs,.net-actions,.trend-recovery,#trendOfficial,#costButtons,#deleteCostLine{display:flex;align-items:center;gap:8px}
-.day-line{flex-wrap:wrap;gap:4px 10px}
-#toolTabs{margin-left:auto;gap:3px;flex-wrap:wrap;max-width:100%}
-#toolTabs button,#toolClose,#trendTabs button,.cost-row button{border:none;background:none;color:var(--muted);font-size:13px;min-height:30px;padding:5px 9px;gap:5px}
-#toolTabs svg{width:15px;height:15px;color:inherit}
-#toolTabs button:is(:hover,[aria-expanded=true]),#trendTabs button:is(:hover,[aria-pressed=true]),#toolClose:hover,.cost-row button:hover{color:var(--accent);background:var(--soft)}
+#toolHead,.trend-actions,#trendTabs,.net-actions,.trend-recovery,#trendOfficial,#costButtons,#deleteCostLine{display:flex;align-items:center;gap:8px}
+#toolClose,#trendTabs button,.cost-row button{border:none;background:none;color:var(--muted);font-size:13px;min-height:30px;padding:5px 9px;gap:5px}
+#trendTabs button:is(:hover,[aria-pressed=true]),#toolClose:hover,.cost-row button:hover{color:var(--accent);background:var(--soft)}
 #utilityShelf{background:var(--panel);border:1px solid var(--line);border-radius:11px;margin-top:7px;padding:10px 15px 14px;min-width:0;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
 #toolHead{margin-bottom:8px;gap:9px}#toolHead strong{flex:none;font-size:14px}
 #toolInfo{min-width:0;overflow-wrap:anywhere}
@@ -68,12 +65,9 @@
 @container(max-width:850px){
  #costFields{grid-template-columns:repeat(3,minmax(0,1fr))}
  #costFields label:first-child{grid-column:span 2}
- #toolTabs:not([hidden]){margin-inline:auto}
 }
 @container(max-width:620px){
  #utilityShelf{padding-inline:10px}
- #toolTabs{width:100%;justify-content:space-evenly}
- #toolTabs button{font-size:12px;padding:6px}
  #utilityShelf #trendFilter{max-width:100%}
  #costFields{grid-template-columns:repeat(2,minmax(0,1fr))}
  #costFields label:first-child{grid-column:1/-1}

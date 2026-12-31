@@ -12,9 +12,14 @@ import (
 
 func TestBookmarkWidgets(t *testing.T) {
 	a, c := navFixture(t)
-	for _, path := range []string{"/api/weather", "/api/weather/cities", adminScript.path, probeScript.path} {
+	for _, path := range []string{"/api/weather", "/api/weather/cities"} {
 		if w := navRequest(a, nil, path, "", ""); w.Code != 401 {
 			t.Fatalf("public %s: %d", path, w.Code)
+		}
+	}
+	for path := range hubAssets {
+		if w := navRequest(a, nil, path, "", ""); w.Code != 401 {
+			t.Fatalf("public asset %s: %d", path, w.Code)
 		}
 	}
 	if w := navRequest(a, c, "/api/weather", "", ""); w.Code != 404 {
@@ -36,10 +41,13 @@ func TestBookmarkWidgets(t *testing.T) {
 	if strings.Contains(navRequest(a, nil, "/", "", "").Body.String(), s.City) {
 		t.Fatal("public city leak")
 	}
+	if page := navRequest(a, c, "/hub", "", "").Body.String(); !strings.Contains(page, `rel="preload" as="script" href="`+hubModules["widget"].path+`"`) {
+		t.Fatal("enabled widgets should load alongside the hub")
+	}
 	if save(`,"widgets":{}`) != 200 || a.site().Widgets.Weather {
 		t.Fatal("disable failed")
 	}
-	if strings.Contains(string(hubScript.source), "function editBook(") || !strings.Contains(string(adminScript.source), "function editBook(") {
+	if strings.Contains(string(hubScript.source), "function editBook(") || !strings.Contains(string(hubModules["admin"].source), "function editBook(") {
 		t.Fatal("admin bundle")
 	}
 	req := httptest.NewRequest("GET", a.origin+"/api/status", nil)

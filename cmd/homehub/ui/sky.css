@@ -54,13 +54,3 @@ body:has(dialog[open])>.weather-sky i{animation-play-state:paused}
 @keyframes sky-snow{0%{transform:translate(0,0)}50%{transform:translate(13px,98px)}100%{transform:translate(0,196px)}}
 @media(prefers-reduced-motion:reduce){[data-weather]>.weather-sky i:nth-child(n){animation:none!important}}
 @media print{.weather-sky{display:none}}
-
-#sceneSample{position:relative;isolation:isolate;border-radius:12px;min-height:136px;display:grid;place-items:center;gap:12px;padding:14px;background:var(--bg);color:var(--ink);overflow:hidden}
-#sceneSample>.weather-sky{position:absolute}
-.scene-controls{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-#sceneSample select{width:auto;max-width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
-.scene-card{width:min(100%,234px);display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;box-shadow:var(--card-shadow)}
-.scene-card svg{width:32px;height:32px;padding:6px;border-radius:9px;color:var(--accent);background:var(--soft);stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;fill:none;stroke-width:1.7}
-.scene-card b{font-weight:580}
-.scene-caption{margin-left:auto;color:var(--muted);font-size:12px}
-#weatherSettings .widget-credit a{color:inherit}

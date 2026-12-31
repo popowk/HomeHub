@@ -33,8 +33,7 @@ func (a *App) listBackups(w http.ResponseWriter, r *http.Request) {
 			out = append(out, backupInfo{entry.ID, entry.Created, entry.Size})
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	writeJSON(w, out)
 }
 func (a *App) readBackup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
@@ -58,6 +57,5 @@ func (a *App) readBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid backup", 422)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(ss)
+	writeJSON(w, ss)
 }

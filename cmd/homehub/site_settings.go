@@ -117,8 +117,7 @@ func (a *App) layoutAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "布局保存失败", 500)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(in.pageLayout)
+	writeJSON(w, in.pageLayout)
 }
 
 // Render the first paint before the configuration request completes.
@@ -219,8 +218,7 @@ func (s siteSettings) validText() bool {
 func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "GET":
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(a.site().summary())
+		writeJSON(w, a.site().summary())
 	case "POST":
 		var in struct {
 			siteSettings
@@ -287,8 +285,7 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "站点设置保存失败", 500)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(s.summary())
+		writeJSON(w, s.summary())
 	default:
 		w.WriteHeader(405)
 	}
@@ -394,8 +391,7 @@ func (a *App) quickSites(w http.ResponseWriter, r *http.Request) {
 			sites = append(sites, b)
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(sites)
+	writeJSON(w, sites)
 }
 
 func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
@@ -413,8 +409,7 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/direct-links" {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(index.sections)
+		writeJSON(w, index.sections)
 		return
 	}
 	prefix, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")

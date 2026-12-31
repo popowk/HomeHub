@@ -116,6 +116,5 @@ func (a *App) resourceSnapshot()map[string]any{
 }
 func (a *App) resources(w http.ResponseWriter,r *http.Request){
  if r.Method!="GET"{http.Error(w,"Method not allowed",405);return}
- w.Header().Set("Content-Type","application/json")
- _=json.NewEncoder(w).Encode(a.resourceSnapshot())
+ writeJSON(w, a.resourceSnapshot())
 }

@@ -54,7 +54,7 @@ policyForm.onsubmit=async e=>{
  const data={frequency:$('backupFrequency').value,clock:$('backupTime').value.slice(0,5),keep:policyForm.elements.namedItem('keep').valueAsNumber};
  savingSnapshot=true;$('settingsMenu').inert=true;
  try{
-  backupPolicy=await fetchJSON('/api/history/settings',{method:'POST',headers:{'Content-Type':'application/json','If-Match':backupPolicy.revision},body:JSON.stringify(data)});
+  backupPolicy=await fetchJSON('/api/history/settings',jsonPost(data,{'If-Match':backupPolicy.revision}));
   showPolicy();backupStatus('备份设置已保存','success')
  }catch(e){
   if(e.status===409)await refreshBackups('其他页面已更改设置，请重新核对。','error');
@@ -138,9 +138,7 @@ async function refreshBackups(message='',tone='success'){
  }
 }
 function historyRequest(action,id='',revision){
- const headers={'Content-Type':'application/json'};
- if(revision)headers['If-Match']=revision;
- return fetchJSON('/api/history',{method:'POST',headers,body:JSON.stringify({action,id})})
+ return fetchJSON('/api/history',jsonPost({action,id},revision?{'If-Match':revision}:undefined))
 }
 function closeReview(){
  backupView++;

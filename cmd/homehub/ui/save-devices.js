@@ -26,13 +26,13 @@ $('save').onclick=async()=>{
  let saved=false;
  try{
   if(changed){
-   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json',...(draftRevision?{'X-HomeHub-Services-Revision':draftRevision}:{})},body:JSON.stringify(rows)});
+   const r=await fetch('/api/config',jsonPost(rows,draftRevision?{'X-HomeHub-Services-Revision':draftRevision}:undefined));
    if(r.status===412)throw Error('其他页面已修改设备列表。当前草稿未写入，请复制需要保留的内容后刷新页面。');
    if(!r.ok)throw Error(await r.text())
   }
   saved=true;
   for(const {s,data} of pending){
-   await fetchJSON('/api/device-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   await fetchJSON('/api/device-login',jsonPost(data));
    accountEdits.delete(s)
   }
   $('editor').close();

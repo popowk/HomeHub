@@ -218,8 +218,7 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 				reason = "verified"
 			}
 			a.event("device_name_changed", s.ID, 200, 0, reason)
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{"ikuai_tls_target": next[i].IKuaiTLSTarget})
+			writeJSON(w, map[string]string{"ikuai_tls_target": next[i].IKuaiTLSTarget})
 			return
 		}
 		if s.IKuaiTLSTarget != "" {
@@ -243,8 +242,7 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		a.failures = 0
 		a.event("device_pin_changed", s.ID, 200, 0, reason)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"tls_pin": digest, "tls_pin_target": next[i].TLSPinTarget})
+		writeJSON(w, map[string]string{"tls_pin": digest, "tls_pin_target": next[i].TLSPinTarget})
 		return
 	}
 	http.Error(w, "设备地址或验证方式已变化，请刷新后重试", 409)

@@ -124,8 +124,7 @@ $('applyImport').onclick=async()=>{
  const ticket=catalogRead;
  writing=true;$('settingsMenu').inert=true;importSummary.textContent='正在导入…';
  try{
-  await fetchJSON('/api/bookmarks',{method:'POST',headers:{'Content-Type':'application/json','If-Match':revision},
-   body:JSON.stringify({items:books.concat(items),groups:categories.concat(groups)})});
+  await fetchJSON('/api/bookmarks',jsonPost({items:books.concat(items),groups:categories.concat(groups)},{'If-Match':revision}));
   if(ticket!==catalogRead)return;
   $('filterBook').value='';await readBooks();loadDirectLinks();
   if(revision)$('catalogMessage').textContent='已导入 '+items.length+' 个网站'

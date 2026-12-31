@@ -115,15 +115,6 @@ dialog{padding:15px}}
 .help p{font-size:12px;margin:6px 0 10px}
 dialog [role=status]:empty{display:none}
 .bar.is-overview{display:none}
-#devicePinDialog{width:min(490px,94vw)}
-#devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}
-#pinDevice{overflow-wrap:anywhere}
-#pinMessage{color:var(--bad)}
-#lanHTTPSettings{width:min(460px,94vw)}
-#lanHTTPSettings input:not([type=checkbox]){display:block;width:100%;margin-top:5px}
-#lanHTTPSettings p{line-height:1.55}
-#appLANHint,#appLANCode{color:var(--muted)}
-#appLANCode{font-size:12px;overflow-wrap:anywhere}
 .tile-actions .setup-proxy{flex-basis:100%}
 header #tabs,header .bar{border:none;gap:3px;padding:0}
 header #tabs{flex-shrink:1}
@@ -167,3 +158,17 @@ dialog summary::marker{color:var(--muted)}
 dialog [role=status]{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:600px){dialog :is(input:not([type=checkbox],[type=range]),select,textarea){font-size:16px}.tile-address{font-size:11px}.service-tile{gap:5px}}
 #fillStatus:not(:empty){position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:6;max-width:90vw;padding:7px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;pointer-events:none;box-shadow:0 4px 20px #172b4f15}
+.hide-address .tile-address{display:none}
+body[data-compact=true] .service-tile .tile-head{display:flex;min-width:0}
+body[data-compact=true] .tile-head .tile-name{font-weight:550}
+body[data-compact=true] .tile-head a:not(.card-target){display:none}
+body[data-compact=true] .tile-head .tile-state{order:1;display:flex;align-items:center;justify-content:center;flex:0 0 32px;min-height:32px;margin:-2px -5px -2px -2px;padding:0;font-size:0}
+body[data-compact=true] .tile-state:before{width:9px;height:9px;margin:0;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 13%,transparent)}
+@media(pointer:coarse){body[data-compact=true] .tile-head .tile-state{flex-basis:36px;min-height:36px}}
+@container (max-width:155px){body[data-compact=true] .tile-head:has(a:not(.card-target)) .tile-icon{display:none}}
+body[data-compact=true] .tile-head .card-target{min-height:27px}
+body[data-compact=true] .service-tile:is(:hover,:focus-within) .tile-head a:not(.card-target){display:grid}
+@media(hover:none){body[data-compact=true] .tile-head a:not(.card-target){display:grid}}
+@container (max-width:185px){body[data-compact=true] .tile-head{gap:5px}}
+body[data-compact=true] .direct-site{font-size:13px}
+body[data-compact=true] .direct-site b{font-weight:550}
