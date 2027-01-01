@@ -53,32 +53,32 @@ exports.hub=async (page,name)=>{
  assert.equal(await page.locator('#calendarToggle,#monthPanel,#weatherTile,#toolTabs,#probeDetails,#probeCopy,#splitDialog,#remoteDialog,#manageCards').count(),0);
  assert.equal(await page.locator('#skyStyle').textContent(),'');
  await page.locator('#openSettings:not([disabled])').waitFor();
- const seen=[];
- const status=route=>{
-  seen.push(route.request().headers()['if-none-match']||'');
-  if(seen.length===2)return route.fulfill({status:304,headers:{etag:'W/"a"'}});
-  return route.fulfill({headers:{etag:'W/"a"'},json:{device_status:[{id:'box',state:'reachable'}],device_metrics:{}}})
- };
- await page.route('**/api/status',status);
- try{
-  const result=await page.evaluate(async()=>{
-   await refreshStatus();
-   const initial=statusMap;
+ // Exercise a real conditional GET. WebKit cannot synthesize a 304 via routing.
+ const result=await page.evaluate(async()=>{
+  invalidateStatus();
+  await refreshStatus();
+  let unchanged=false;
+  // A real monitor round can finish between the two requests.
+  for(let i=0;i<3&&!unchanged;i++){
+   const before=statusMap,tag=statusTag;
    showConnection('offline');
    await refreshStatus();
-   const unchanged=initial===statusMap&&$('connectionNotice').hidden;
-   watchVisibility();pollOverview();
-   clearTimeout(statusTimer);statusTimer=undefined;statusDue=0;
-   const stale=pollOverview();
-   invalidateStatus();
-   await stale;
-   const skipped=initial===statusMap&&statusTimer!==undefined;
-   await refreshStatus();
-   return [unchanged,skipped,initial!==statusMap]
-  });
-  assert.deepEqual(result,[true,true,true]);
-  assert.deepEqual(seen,['','W/"a"','W/"a"',''])
- }finally{await page.unroute('**/api/status',status)}
+   unchanged=!!tag&&tag===statusTag&&before===statusMap&&$('connectionNotice').hidden
+  }
+  const initial=statusMap;
+  watchVisibility();pollOverview();
+  const quiet=!polling;
+  clearTimeout(statusTimer);statusTimer=undefined;statusDue=0;
+  invalidateStatus();
+  const stale=pollOverview();
+  invalidateStatus();
+  await stale;
+  const skipped=initial===statusMap&&statusTimer!==undefined&&!statusTag;
+  await refreshStatus();
+  const reloaded=!!statusTag&&initial!==statusMap&&$('connectionNotice').hidden;
+  return {unchanged,quiet,skipped,reloaded}
+ });
+ assert.deepEqual(result,{unchanged:true,quiet:true,skipped:true,reloaded:true});
  if(name!=='chromium')return;
  const response=await page.request.get(new URL('/hub',page.url()).href);
  assert.equal(response.status(),200);
