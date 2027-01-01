@@ -1,6 +1,33 @@
 const { chromium, firefox, webkit }=require('playwright');
 const assert=require('node:assert/strict');
 const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
+async function checkHubEntry(context,signed){
+ const page=await context.newPage();
+ try{
+  await page.setViewportSize({width:320,height:640});
+  const source='http://localhost:18097/links';
+  const target=url+'/hub?device=external-test';
+  await page.route(source,r=>r.fulfill({contentType:'text/html',body:'<a href="'+target+'">Open</a>'}));
+  // Some engines omit Fetch Metadata on HTTP loopback. Reproduce the
+  // HTTPS navigation headers only on that first request, never on continue.
+  await page.route(target,async route=>{
+   const h=route.request().headers();
+   if(h['sec-fetch-site']==='cross-site'&&h['sec-fetch-mode']==='navigate'&&h['sec-fetch-dest']==='document')return route.continue();
+   const response=await route.fetch({maxRedirects:0,headers:{'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'}});
+   await route.fulfill({response})
+  });
+  await page.goto(source);
+  await page.locator('a').click();
+  const enter=page.getByRole('link',{name:'继续打开书签'});
+  await enter.waitFor({timeout:8000});
+  assert.equal(await enter.getAttribute('href'),'/hub');
+  assert.equal(await page.locator('form,script').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await Promise.all([page.waitForURL(url+(signed?'/hub':'/login'),{timeout:10000}),enter.click()]);
+  if(signed)await page.locator('#openSettings:enabled').waitFor({timeout:8000});
+  else await page.locator('input[name=password]').waitFor({timeout:8000})
+ }finally{await page.close()}
+}
 async function cancelDeviceEditor(page){
  await page.locator('#cancel').click();
  if(await page.locator('#deviceGuard').isVisible())await page.locator('#leaveDraft').click();
@@ -50,6 +77,7 @@ async function checkWallpaper(page){
    step('navigation and login');
    const context=await browser.newContext();
    await require('./loading.cjs').navigation(context,url,name);
+   await checkHubEntry(context,false);
    const page=await context.newPage();
    await page.route('**/site-icon/*',route=>route.abort());
    await page.goto(url+'/');
@@ -106,6 +134,8 @@ async function checkWallpaper(page){
    assert.notEqual(formOrigin,'null','Native login form sent opaque Origin');
    const cookies=await context.cookies();
    assert(cookies.some(c=>c.name==='homehub_session'&&c.httpOnly&&!c.secure));
+   await checkHubEntry(context,true);
+   step('mobile cross-site entry, guest and signed session passed');
    await page.goto(url+'/login');
    await page.waitForURL(url+'/');
    const positions=new Map();

@@ -388,7 +388,17 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  }
  if r.URL.Path=="/healthz"{w.Header().Set("Content-Type","text/plain");fmt.Fprintln(w,"ok");return}
  if r.URL.Path=="/login"{a.login(w,r);return}
- if reason:=a.originFailure(r);reason!=""&&!isHomeNavigation(r){a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason);http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return}
+ if reason:=a.originFailure(r);reason!=""{
+  external:=reason=="cross_site"&&isDocumentEntry(r)
+  if external&&nw==nil&&r.URL.Path=="/hub"{
+   // Never serve a private page on the external request, even with a cookie.
+   renderLogin(w,http.StatusOK,loginView{Title:"HomeHub",Continue:true});return
+  }
+  if !external||r.URL.Path!="/"{
+   a.authRequestDiagnostic(r,reason);w.Header().Set("X-HomeHub-Auth-Reason",reason)
+   http.Error(w,"HomeHub 请求来源校验失败（"+reason+"）。请在浏览器地址栏直接打开 HomeHub。",403);return
+  }
+ }
  reason:=a.cookieFailure(r)
  if r.URL.Path=="/"&&r.Method=="GET"{a.navigation(w,r,reason=="");return}
  if r.URL.Path=="/site-wallpaper"{a.wallpaper(w,r);return}

@@ -86,6 +86,13 @@ func TestTopLevelNavigationAndAuthDiagnostics(t *testing.T){
   {"/","GET","document","",200},
   {"/","GET","iframe","",403},
   {"/","GET","document","null",403},
+  {"/hub","POST","document","",403},
+  {"/hub","HEAD","document","",403},
+  {"/hub","GET","iframe","",403},
+  {"/hub","GET","image","",403},
+  {"/hub","GET","document","null",403},
+  {"/hub","GET","document","https://other.invalid",403},
+  {"/api/config","POST","document","",403},
   {"/api/config","GET","document","",403},
   {"/p/nas/","GET","document","",403},
   {"/","POST","document","",403},
@@ -100,4 +107,51 @@ func TestTopLevelNavigationAndAuthDiagnostics(t *testing.T){
  if w.Code!=403||w.Header().Get("X-HomeHub-Auth-Reason")!="origin_null"{t.Fatal(w.Code,w.Header())}
  w=httptest.NewRecorder();a.ServeHTTP(w,httptest.NewRequest("GET",base+"/healthz",nil))
  if w.Code!=200||w.Header().Get("X-HomeHub-Version")!=version{t.Fatal("health version missing")}
+}
+
+func TestHubExternalEntry(t *testing.T) {
+	a, cookie := navFixture(t)
+	get := func(path, site, mode string, c *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", a.origin+path, nil)
+		r.Header.Set("Sec-Fetch-Site", site)
+		r.Header.Set("Sec-Fetch-Mode", mode)
+		r.Header.Set("Sec-Fetch-Dest", "document")
+		if c != nil {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	var entry string
+	for _, c := range []*http.Cookie{nil, cookie, {Name: cookie.Name, Value: "expired"}} {
+		w := get("/hub?device=box&next=https://other.invalid", "cross-site", "navigate", c)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, `href="/hub"`) || strings.Count(body, "href=") != 1 ||
+			w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Cache-Control") != "no-store" ||
+			w.Header().Get("Set-Cookie") != "" || w.Header().Get("Location") != "" || w.Header().Get("X-HomeHub-Auth-Reason") != "" {
+			t.Fatal("invalid entry response", w.Code, w.Header())
+		}
+		for _, token := range []string{"<form", "<script", "PrivateBox", "other.invalid", "device=", "hubUI", cookie.Value} {
+			if strings.Contains(body, token) {
+				t.Fatal("unexpected active content or private data")
+			}
+		}
+		if entry != "" && entry != body {
+			t.Fatal("external entry reveals login state")
+		}
+		entry = body
+	}
+	if get("/hub", "cross-site", "cors", cookie).Code != 403 {
+		t.Fatal("non-navigation request accepted")
+	}
+	for _, site := range []string{"same-origin", "none"} {
+		w := get("/hub", site, "navigate", cookie)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "hubUI") {
+			t.Fatal("valid session not reused", site, w.Code)
+		}
+	}
+	if w := get("/hub", "same-origin", "navigate", nil); w.Code != 303 || w.Header().Get("Location") != "/login" {
+		t.Fatal("guest must still log in")
+	}
 }

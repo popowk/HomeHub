@@ -83,10 +83,9 @@ func(a *App) originFailure(r *http.Request)string{
  if site=="same-origin"&&expected!=""&&normalizedOrigin(strings.SplitN(expected,"://",2)[0]+"://"+r.Host,false)==expected{return ""}
  return "origin_missing"
 }
-// Top-level read-only navigation to the portal is safe; all API and
-// proxy requests and all mutations retain the normal origin policy.
-func isHomeNavigation(r *http.Request)bool{
- return r.Method=="GET"&&r.URL.Path=="/"&&r.Header.Get("Origin")==""&&r.Header.Get("Sec-Fetch-Site")=="cross-site"&&r.Header.Get("Sec-Fetch-Mode")=="navigate"&&r.Header.Get("Sec-Fetch-Dest")=="document"
+// Only an ordinary top-level GET may reach the public entry pages.
+func isDocumentEntry(r *http.Request)bool{
+ return r.Method=="GET"&&len(r.Header.Values("Origin"))==0&&r.Header.Get("Sec-Fetch-Mode")=="navigate"&&r.Header.Get("Sec-Fetch-Dest")=="document"
 }
 func(a *App) sameOrigin(r *http.Request)bool{return a.originFailure(r)==""}
 func(a *App) authDiagnostic(kind,reason string,status int){
@@ -99,20 +98,31 @@ func(a *App) authDiagnostic(kind,reason string,status int){
 var loginHTML string
 var loginTemplate = template.Must(template.New("login").Parse(loginHTML))
 
+type loginView struct{
+ Title,Message string
+ Logo,OTP,Native,Secure,InvalidOrigin,Continue bool
+}
+
 func(a *App) loginPage(w http.ResponseWriter,r *http.Request,status int,message string){
+ native:=nativeRequestOrigin(r)!=""
+ site:=a.site()
+ renderLogin(w,status,loginView{
+  Title:site.Title,Message:message,Logo:!native&&len(site.Logo)>0,OTP:len(a.totpSecret)>0,Native:native,
+  Secure:native||r.TLS!=nil||a.requestUsesSecureCookies(r),InvalidOrigin:!native&&a.origin!=""&&normalizedOrigin(a.origin,false)=="",
+ })
+}
+func renderLogin(w http.ResponseWriter,status int,view loginView){
  w.Header().Set("Content-Type","text/html; charset=utf-8")
  w.Header().Set("Content-Security-Policy","default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
  w.Header().Set("Referrer-Policy","same-origin")
  w.Header().Set("X-Frame-Options","DENY")
- native:=nativeRequestOrigin(r)!=""
- site:=a.site()
- w.WriteHeader(status)
- if err:=loginTemplate.Execute(w,struct{
-  Title,Message string
-  Logo,OTP,Native,Secure,InvalidOrigin bool
- }{site.Title,message,!native&&len(site.Logo)>0,len(a.totpSecret)>0,native,native||r.TLS!=nil||a.requestUsesSecureCookies(r),!native&&a.origin!=""&&normalizedOrigin(a.origin,false)==""});err!=nil{
-  log.Print("HomeHub: login page rendering interrupted")
+ if view.Continue{
+  // Discard the original query and prevent the referring window from controlling this one.
+  w.Header().Set("Referrer-Policy","no-referrer")
+  w.Header().Set("Cross-Origin-Opener-Policy","same-origin")
  }
+ w.WriteHeader(status)
+ if err:=loginTemplate.Execute(w,view);err!=nil{log.Print("HomeHub: login page rendering interrupted")}
 }
 func(a *App) login(w http.ResponseWriter,r *http.Request){
  if r.Method=="GET"{

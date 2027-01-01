@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>登录 · {{.Title}}</title>
+<title>{{if .Continue}}打开书签{{else}}登录{{end}} · {{.Title}}</title>
 {{if .Logo}}<link rel="icon" href="/site-logo">{{end}}
 <style>
 :root{color-scheme:light dark;--bg:#f5f7fc;--surface:#fff;--ink:#1b283f;--muted:#586881;--line:#d9e1ed;--blue:#315ecc;--tint:#e6eeff;--error:#b52b35}
@@ -28,6 +28,11 @@ a{width:fit-content;color:var(--muted);margin:18px auto 0;text-decoration:none;g
 a:hover{color:var(--blue)}
 p{margin:0;font-size:13px;overflow-wrap:anywhere;color:var(--error)}
 small{display:block;text-align:center;margin-top:12px;color:var(--muted);font-size:12px}
+{{if .Continue}}
+main p{margin-top:18px;font-size:15px;line-height:1.65;color:var(--muted)}
+#continueHub{justify-content:center;width:100%;min-height:46px;border-radius:10px;background:#315ecc;color:white;font-weight:600}
+#continueHub:hover{background:#284fb1}
+{{end}}
 </style>
 </head>
 <body>
@@ -38,6 +43,11 @@ small{display:block;text-align:center;margin-top:12px;color:var(--muted);font-si
 {{end}}
 <h1>{{.Title}}</h1>
 </header>
+{{if .Continue}}
+<p>你从外部链接进入了 HomeHub。继续后会检查当前浏览器的登录状态。</p>
+<a id="continueHub" href="/hub">继续打开书签</a>
+<small>如果你在其他浏览器登录过，请用那个浏览器打开。</small>
+{{else}}
 <form method="post" action="/login" autocomplete="on">
 <label>用户名<input id="login-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
 <label>管理密码<input id="login-password" type="password" name="password" required autocomplete="current-password"></label>
@@ -48,6 +58,7 @@ small{display:block;text-align:center;margin-top:12px;color:var(--muted);font-si
 </form>
 {{if not .Secure}}<small>局域网 HTTP · 仅可信网络</small>{{end}}
 {{if not .Native}}<a href="/"><span aria-hidden="true">←</span>返回导航</a>{{end}}
+{{end}}
 </main>
 </body>
 </html>
