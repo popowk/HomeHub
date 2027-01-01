@@ -35,9 +35,7 @@ func readUpdateNetwork(dir string)(UpdateNetwork,error){
  f,e:=os.Open(filepath.Join(dir,"update-network.json"))
  if e==nil{
   defer f.Close()
-  d:=json.NewDecoder(io.LimitReader(f,4097));d.DisallowUnknownFields()
-  if e=d.Decode(&c);e!=nil{return UpdateNetwork{},errors.New("invalid update network config")}
-  var trailing any;if d.Decode(&trailing)!=io.EOF{return UpdateNetwork{},errors.New("invalid update network config")}
+  if !decodeSettings(io.LimitReader(f,4097),&c){return UpdateNetwork{},errors.New("invalid update network config")}
  }else if !os.IsNotExist(e){return UpdateNetwork{},errors.New("cannot read update network config")}
  if !c.valid(){return UpdateNetwork{},errors.New("invalid update network config")}
  c.Mirror=strings.TrimRight(c.Mirror,"/")

@@ -84,6 +84,13 @@ func newHubBundle(page string) (*hubBundle, map[string]*hubBundle) {
 	}
 	parts := make(map[string]*hubBundle)
 	var attrs strings.Builder
+	add := func(name, source string) {
+		part := bundleFor(source)
+		parts[name] = part
+		attrs.WriteString(` data-` + name + `="` + part.path + `" data-` + name + `-integrity="` + part.integrity + `"`)
+	}
+	// The live preview can enable a scene without reloading the page.
+	add("sky", bundleStyle(&before, "skyStyle"))
 	for _, name := range []string{"access", "search", "tools", "widget", "cards", "probe", "admin"} {
 		head, tail, start := strings.Cut(script, "/*"+name+"-start*/")
 		js, rest, end := strings.Cut(tail, "/*"+name+"-end*/")
@@ -95,9 +102,7 @@ func newHubBundle(page string) (*hubBundle, map[string]*hubBundle) {
 		if strings.Contains(before, `<style id="`+name+`Style">`) {
 			css = bundleStyle(&before, name+"Style")
 		}
-		part := bundleFor(css + bundleFragments(&before, name) + js)
-		parts[name] = part
-		attrs.WriteString(` data-` + name + `="` + part.path + `" data-` + name + `-integrity="` + part.integrity + `"`)
+		add(name, css+bundleFragments(&before, name)+js)
 	}
 	hub := bundleFor(bundleStyle(&before, "toolStyle") + script)
 	tag := `<script id="hubUI" defer src="` + hub.path + `" integrity="` + hub.integrity + `"` + attrs.String() + ` onerror="addEventListener('DOMContentLoaded',()=>document.getElementById('hubLoadError').hidden=false,{once:true})"></script>`

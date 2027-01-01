@@ -72,15 +72,9 @@ func (a *App) loadAppLAN() error {
 		return err
 	}
 	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 4096))
-	d.DisallowUnknownFields()
 	var c lanHTTPSettings
-	if err = d.Decode(&c); err != nil {
+	if err := decodeOne(io.LimitReader(f, 4096), &c, "invalid LAN HTTP settings"); err != nil {
 		return err
-	}
-	var trailing any
-	if d.Decode(&trailing) != io.EOF {
-		return errors.New("invalid LAN HTTP settings")
 	}
 	return a.setAppLAN(c, false)
 }
@@ -211,17 +205,13 @@ func (a *App) appLANHTTPSettings(w http.ResponseWriter, r *http.Request) {
 	if !a.requirePost(w, r) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
 	var req struct {
 		Settings lanHTTPSettings `json:"settings"`
 		Password string          `json:"password"`
 		OTP      string          `json:"otp"`
 		LANOnly  bool            `json:"lan_only"`
 	}
-	var trailing any
-	if d.Decode(&req) != nil || d.Decode(&trailing) != io.EOF || len(req.Password) > 1024 {
+	if !decodeBody(w, r, 4096, &req) || len(req.Password) > 1024 {
 		http.Error(w, "Invalid settings", 400)
 		return
 	}

@@ -139,7 +139,7 @@ async function changeDeviceCertificate(){
    else {delete row.tls_pin;delete row.tls_pin_target}
   }
   $('devicePinDialog').close();
-  statusMap.delete(saved.id);paintStatus();
+  invalidateStatus();statusMap.delete(saved.id);paintStatus();
   if(draftRow){editRows(draftRow);setText('message','已恢复默认验证')}
   else testDevice(saved.id)
  }catch(e){setText('pinMessage',e.message)}

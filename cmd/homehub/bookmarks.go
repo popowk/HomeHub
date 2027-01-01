@@ -114,9 +114,19 @@ func atomicWrite(path, pattern string, write func(*os.File) error) error {
 }
 
 func decodeSettings(r io.Reader, dst any) bool {
+	return decodeOne(r, dst, "unexpected trailing JSON") == nil
+}
+
+func decodeOne(r io.Reader, dst any, trailing string) error {
 	d := json.NewDecoder(r)
 	d.DisallowUnknownFields()
-	return d.Decode(dst) == nil && d.Decode(new(any)) == io.EOF
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New(trailing)
+	}
+	return nil
 }
 
 func publicLink(raw string) bool {

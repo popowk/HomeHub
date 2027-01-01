@@ -5,7 +5,6 @@ import(
  "crypto/rand"
  "crypto/sha256"
  "encoding/base64"
- "encoding/json"
  "errors"
  "io"
  "os"
@@ -43,9 +42,7 @@ func(a *App) initSessionState()error{
  if e==nil{
   info,err:=f.Stat()
   if err!=nil||!info.Mode().IsRegular()||info.Mode().Perm()&0077!=0{f.Close();return errors.New("unsafe session file")}
-  dec:=json.NewDecoder(io.LimitReader(f,32769));dec.DisallowUnknownFields()
-  e=dec.Decode(&d);var trailing any
-  if e==nil&&dec.Decode(&trailing)!=io.EOF{e=errors.New("invalid session file")}
+  e=decodeOne(io.LimitReader(f,32769),&d,"invalid session file")
   f.Close()
   if e!=nil{return e}
  }else if !os.IsNotExist(e){return e}

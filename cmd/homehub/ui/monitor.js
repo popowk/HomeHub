@@ -67,19 +67,40 @@ function paintStatus(){
  if(redundant||!counts[statusFilter])statusFilter='all';
  filterHubCards();
 }
-let polling=false,statusFailures=0,statusRetryAt=0;
+let polling=false,statusFailures=0,statusTag='',statusEpoch=0;
+function invalidateStatus(){statusTag='';statusEpoch++}
 function pollOverview(){
- if(document.hidden||Date.now()<statusRetryAt)return;
- if($('settingsMenu').open&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
- if(configLoaded&&$('overview').hidden&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
- refreshStatus()
+ if(document.hidden||Date.now()<statusDue)return scheduleStatus();
+ clearTimeout(statusTimer);statusTimer=setTimeout(pollOverview,30000);
+ if(($('settingsMenu').open||configLoaded&&$('overview').hidden)&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
+ return refreshStatus()
 }
 function statusFailed(){
  statusFailures=Math.min(statusFailures+1,5);
- statusRetryAt=Date.now()+Math.min(300000,30000*2**(statusFailures-1))
+ scheduleStatus(Math.min(300000,30000*2**(statusFailures-1)))
 }
-async function refreshStatus(){if(polling||document.hidden)return;if(!configLoaded){await load();return}polling=true;try{const data=await fetchJSON('/api/status',{headers:{'X-HomeHub-View':'hub'}});statusMap=new Map((data.device_status??data).map(x=>[x.id,x]));paintStatus();clearConnection();if($('runtimeDialog').open)refreshResources();refreshDeviceMetrics(data.device_metrics)}catch(e){statusFailed();showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)}finally{polling=false}}
-$('retryConnection').onclick=()=>{if(configLoaded)refreshStatus();else load()};
+async function refreshStatus(){
+ if(polling||document.hidden)return;
+ if(!configLoaded)return load();
+ polling=true;
+ const epoch=statusEpoch,headers={'X-HomeHub-View':'hub'};
+ if(statusTag)headers['If-None-Match']=statusTag;
+ try{
+  let tag;
+  const data=await fetchJSON('/api/status',{headers},h=>{tag=h.get('ETag')});
+  if(epoch!==statusEpoch)return;
+  if(data!==undefined){
+   statusMap=new Map((data.device_status??data).map(x=>[x.id,x]));
+   statusEpoch++;paintStatus();refreshDeviceMetrics(data.device_metrics);statusTag=tag
+  }
+  clearConnection();
+  if($('runtimeDialog').open)refreshResources()
+ }catch(e){
+  if(epoch!==statusEpoch)return;
+  statusFailed();showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)
+ }finally{polling=false}
+}
+$('retryConnection').onclick=refreshStatus;
 window.addEventListener('online',refreshStatus);
 const metricErrors={pending:'等待设备指标采集',unsupported:'设备未返回支持的指标',invalid_response:'指标响应异常或过大',tls_certificate:'指标证书校验失败',timeout:'指标采集超时',http_error:'指标 HTTP 请求失败',unreachable:'指标端点无法连接'};
 function metricText(d){
@@ -93,21 +114,21 @@ function metricText(d){
  return values.join(' · ')||'指标在线'
 }
 async function refreshDeviceMetrics(snapshot){
+ const epoch=statusEpoch;
  let metrics;
  try{metrics=snapshot??await fetchJSON('/api/device-metrics')}catch{}
+ if(epoch!==statusEpoch)return;
  for(const node of document.querySelectorAll('[data-metrics-id]')){
   updateText(node,metricText(metrics?.[node.dataset.metricsId]))
  }
 }
-let statusTimer;
-function watchVisibility(){
- clearInterval(statusTimer);
- syncCaptureTimer();
- if(document.hidden)return;
- statusTimer=setInterval(pollOverview,30000);
+let statusTimer,statusDue=Date.now()+30000;
+function scheduleStatus(delay){
+ clearTimeout(statusTimer);
+ if(delay)statusDue=Date.now()+delay;
+ if(!document.hidden)statusTimer=setTimeout(pollOverview,Math.max(0,statusDue-Date.now()))
 }
-document.addEventListener('visibilitychange',()=>{
- watchVisibility();
- if(document.hidden)return;
- pollOverview();
-});
+function watchVisibility(){
+ syncCaptureTimer();scheduleStatus()
+}
+document.addEventListener('visibilitychange',watchVisibility);

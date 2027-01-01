@@ -29,8 +29,8 @@
 </style>
 <style>
 /*ui/appearance.css*/
-/*ui/sky.css*/
 </style>
+<style id="skyStyle">/*ui/sky.css*/</style>
 <style id="toolStyle">
 /*ui/book-notes.css*/
 </style>
@@ -51,6 +51,7 @@ restoreSky();
 <!--device-prefill-->
 <main id="workspace"><section id="overview" class="overview" aria-label="设备" hidden>
  <div class="hub-content" id="dayStrip" hidden>
+<!--widget-fragment-->
   <div class="day-line">
    <button id="calendarToggle" type="button" aria-expanded="false" aria-controls="monthPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2"/></svg><span id="todayLabel"></span><span id="todayLunar" hidden></span><span id="dayBadge" hidden></span><svg class="chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
    <div id="weatherTile" role="group" aria-label="当前天气" aria-description="天气数据来源 Open-Meteo">
@@ -63,6 +64,7 @@ restoreSky();
     <button id="networkToggle" type="button" aria-expanded="false" aria-controls="utilityShelf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></svg>网络</button>
    </div>
   </div>
+<!--/widget-fragment-->
 <!--tools-fragment-->
   <div id="utilityShelf" hidden>
    <div id="toolHead"><strong id="toolTitle"></strong><span id="toolInfo"></span><button id="costAdd" type="button" hidden>＋ 添加订阅</button><button id="toolClose" type="button" aria-label="收起">×</button></div>
@@ -94,12 +96,14 @@ restoreSky();
    </div>
   </div>
 <!--/tools-fragment-->
+<!--widget-fragment-->
   <div id="monthPanel" role="region" aria-labelledby="monthLabel" hidden>
    <div class="month-controls"><strong id="monthLabel" aria-live="polite"></strong><button type="button" id="monthToday">今天</button><button type="button" aria-label="上个月" id="monthBack">‹</button><button type="button" aria-label="下个月" id="monthNext">›</button></div>
    <div id="monthGrid"></div>
    <div id="monthNotes"></div>
    <button id="nextHoliday" type="button" hidden></button>
   </div>
+<!--/widget-fragment-->
  </div>
  <div class="hub-content hub-toolbar" hidden>
   <div id="statusFilters" role="group" aria-label="按设备状态筛选">
@@ -129,10 +133,10 @@ restoreSky();
 <div class="admin-page">
 <div class="admin-head"><h2 id="adminTitle">网站与分类</h2><button id="closeSettings" type="button">关闭</button></div>
 <div class="admin-body" id="adminBody">
+<!--admin-fragment-->
 <div id="adminPanels"><dialog id="dnsView"></dialog></div>
 <div id="catalogPage">
 <div class="catalog-actions"><button data-primary id="manageBookmarks">＋ 添加网站</button><button id="quickLink" type="button">＋ 私密书签</button><button id="manageCards" type="button">API 卡片</button><button id="newGroup">＋ 添加分类</button><button id="openImport" type="button" aria-expanded="false" aria-controls="importPanel" disabled>导入书签</button><button id="bulkMode" type="button">批量管理</button><button id="showChecks" type="button" aria-expanded="false" aria-controls="healthBar">网站检测</button></div>
-<!--admin-fragment-->
 <section id="importPanel" class="admin-block" hidden>
  <div class="import-tools">
   <label class="import-file">选择书签 HTML<input type="file" accept=".html,.htm,text/html" id="importFile"></label>
@@ -152,8 +156,9 @@ restoreSky();
 <select id="bulkTarget" aria-label="目标分类"></select><button id="moveSites">移动</button><button id="hideSites">隐藏</button><button id="removeSites">删除</button><span id="bulkNote"></span></div>
 <p id="catalogMessage" role="status"></p>
 <div id="bookList"></div>
+</div>
 <!--/admin-fragment-->
-</div><dialog id="securityPage">
+<dialog id="securityPage">
 <!--admin-fragment-->
  <section class="admin-block session-row">
   <div id="securitySummary" role="status"></div>
@@ -361,10 +366,12 @@ restoreSky();
 </dialog>
 <!--/access-fragment-->
 <dialog id="runtimeDialog" aria-labelledby="runtimeTitle">
+<!--admin-fragment-->
  <h2 id="runtimeTitle">运行与监控</h2>
  <p id="resourceSummary" class="resource-strip" role="status"></p>
  <label><input id="monitorEnabled" type="checkbox"> 定时检测设备</label>
  <p><label>检测间隔（秒） <input id="monitorSeconds" type="number" min="30" max="3600" step="1"></label></p>
+<!--/admin-fragment-->
  <div class="settings-actions"><button id="remote" hidden>远程浏览器</button><button id="split" hidden>分屏</button><button id="closeBackground" hidden>关闭后台页面</button><button id="autoClose" title="切换服务时释放未显示页面（可能丢失未保存操作）">后台保留</button><button id="menuMetrics" type="button">设备资源指标</button></div>
 <!--admin-fragment-->
  <details id="notifyDetails" class="settings-section">
@@ -450,18 +457,22 @@ restoreSky();
 </section>
 <!--admin-fragment-->
 <dialog id="networkDialog"><h2>下载加速</h2><p><label>更新代理 <input id="updateProxy" placeholder="http://proxy.local:1080" style="width:100%"></label></p><p><label>下载镜像前缀 <input id="updateMirror" placeholder="https://mirror.example.com" style="width:100%"></label></p><p class="help">留空直连 GitHub。支持 HTTP、HTTPS、SOCKS5 代理及可信的 HTTPS 镜像，仅用于更新。</p><p id="networkMessage" role="status"></p><div class="diagactions"><button data-primary id="networkSave">保存</button><button id="networkClose">关闭</button></div></dialog>
-<!--/admin-fragment-->
 <dialog id="splitDialog"><h2>选择设备</h2><div id="splitChoices" class="diagactions"></div><button id="splitClose">关闭</button></dialog>
 <dialog id="remoteDialog"><h2>远程浏览器</h2><p class="help">将地址复制到远程浏览器。共享管理员工作区，请勿在公共电脑保存会话。</p><p><label>远程浏览器 <select id="remoteGateway"></select></label></p><input id="remoteTarget" readonly style="width:100%;padding:10px"><p id="remoteNotice" role="status"></p><div class="diagactions"><button id="copyTarget">复制地址</button><button id="openBrowser">复制并打开浏览器</button><button id="openBrowserOnly">仅打开浏览器</button><button id="closeRemote">取消</button></div></dialog>
+<!--/admin-fragment-->
 <dialog id="probeDialog" aria-labelledby="probeHeading">
  <h2 id="probeHeading">连接测试</h2>
  <div id="probeAdvice" role="status"></div>
+<!--probe-fragment-->
  <details class="help" id="probeDetails" hidden><summary>原始 JSON</summary><p id="probeCertificate" hidden></p><pre class="diagpre" id="probeResult"></pre></details>
  <span id="probeCopyStatus" role="status"></span>
  <textarea id="probeCopyText" aria-label="检测摘要" readonly hidden></textarea>
+<!--/probe-fragment-->
  <div class="diagactions">
   <a class="action" id="probeDirect" target="_blank" rel="noopener noreferrer" hidden>直接访问设备</a>
+<!--probe-fragment-->
   <button id="probeCopy" hidden>复制摘要</button>
+<!--/probe-fragment-->
   <button id="probeRetry" data-primary disabled>重新检测</button>
   <button id="probeClose" autofocus>关闭</button>
  </div>

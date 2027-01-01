@@ -100,7 +100,7 @@ func writeBody(w http.ResponseWriter, data []byte, compressed bool) {
 	w.Write(data)
 }
 
-func writeConfigResponse(w http.ResponseWriter, r *http.Request, body []byte) {
+func writeHubResponse(w http.ResponseWriter, r *http.Request, body []byte) {
 	w.Header().Add("Vary", "Accept-Encoding, X-HomeHub-View")
 	if len(body) >= 2048 && r.Header.Get("X-HomeHub-View") == "hub" && wantsGzip(r.Header) {
 		if data, err := gzipBody(&configWriters, body); err == nil && len(data) < len(body) {
@@ -146,6 +146,8 @@ func (p *pageSlot) serve(w http.ResponseWriter, r *http.Request, key pageKey, re
 	writeBody(w, data, compressed)
 }
 
+var skyStyle = assembleUI("/*ui/sky.css*/")
+
 func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool) {
 	hubHeaders(w, isolated)
 	slot := &a.pages.hub
@@ -165,6 +167,11 @@ func (a *App) serveHubPage(w http.ResponseWriter, r *http.Request, isolated bool
 		// Start the enabled day strip alongside the core script and config.
 		// Disabled widgets must cost no additional request.
 		v := site.Widgets
+		if v.Weather && v.WeatherScene {
+			// Keep an enabled scene in the first paint, even before the UI runs.
+			const tag = `<style id="skyStyle">`
+			shell = strings.Replace(shell, tag, tag+skyStyle, 1)
+		}
 		if v.Calendar || v.Weather || v.Trends || v.Costs || v.Network {
 			part := hubModules["widget"]
 			preload := `<link rel="preload" as="script" href="` + part.path + `" integrity="` + part.integrity + `">`

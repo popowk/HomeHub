@@ -9,7 +9,7 @@ const backdrop=(()=>{
  }
  function restore(body,slot,key){
   try{
-   const [id,r,g,b,light]=JSON.parse(sessionStorage.getItem('homehub.tint.'+slot));
+   const [id,r,g,b,light]=JSON.parse(sessionStorage.getItem('homehub.tint.'+slot))??[];
    if(id!==key||![r,g,b].every(v=>Number.isInteger(v)&&v>=0&&v<=255)||!Number.isFinite(light)||light<0||light>1)return false;
    tint(body,r,g,b,light);return true
   }catch{return false}

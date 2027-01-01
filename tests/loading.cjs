@@ -50,6 +50,35 @@ exports.hub=async (page,name)=>{
  }
  assert.equal(await page.locator('#appLANPassword,#pinPassword,#passwordForm,#serviceRows,#costForm').count(),0);
  assert.ok(shell.includes('adminFragment0'));
+ assert.equal(await page.locator('#calendarToggle,#monthPanel,#weatherTile,#toolTabs,#probeDetails,#probeCopy,#splitDialog,#remoteDialog,#manageCards').count(),0);
+ assert.equal(await page.locator('#skyStyle').textContent(),'');
+ await page.locator('#openSettings:not([disabled])').waitFor();
+ // Exercise a real conditional GET. WebKit cannot synthesize a 304 via routing.
+ const result=await page.evaluate(async()=>{
+  invalidateStatus();
+  await refreshStatus();
+  let unchanged=false;
+  // A real monitor round can finish between the two requests.
+  for(let i=0;i<3&&!unchanged;i++){
+   const before=statusMap,tag=statusTag;
+   showConnection('offline');
+   await refreshStatus();
+   unchanged=!!tag&&tag===statusTag&&before===statusMap&&$('connectionNotice').hidden
+  }
+  const initial=statusMap;
+  watchVisibility();pollOverview();
+  const quiet=!polling;
+  clearTimeout(statusTimer);statusTimer=undefined;statusDue=0;
+  invalidateStatus();
+  const stale=pollOverview();
+  invalidateStatus();
+  await stale;
+  const skipped=initial===statusMap&&statusTimer!==undefined&&!statusTag;
+  await refreshStatus();
+  const reloaded=!!statusTag&&initial!==statusMap&&$('connectionNotice').hidden;
+  return {unchanged,quiet,skipped,reloaded}
+ });
+ assert.deepEqual(result,{unchanged:true,quiet:true,skipped:true,reloaded:true});
  if(name!=='chromium')return;
  const response=await page.request.get(new URL('/hub',page.url()).href);
  assert.equal(response.status(),200);
@@ -73,7 +102,7 @@ exports.hub=async (page,name)=>{
  const inline=Buffer.byteLength(inlineScripts.join(''));
  console.log('Hub core asset '+early.length+' B, inline scripts '+inline+' B; enabled widget and card modules measured separately');
  assert.ok(early.length<=115088/2,'core script must fit half the v0.1.261 size');
- assert.ok(total<171401&&compressed<56735,'default first load must shrink, raw and gzip');
+ assert.ok(total<96284&&compressed<33047,'default first load must stay below v0.1.268, raw and gzip');
  const sizes=await Promise.all(['widget','cards'].map(async name=>{
   const asset=await page.request.get(new URL(await page.locator('#hubUI').getAttribute('data-'+name),page.url()).href);
   assert.equal(asset.status(),200);
@@ -82,7 +111,11 @@ exports.hub=async (page,name)=>{
  }));
  const extended=total+sizes[0][0]+sizes[1][0],extendedGzip=compressed+sizes[0][1]+sizes[1][1];
  console.log('Hub plus widget and API card scripts: '+extended+' B, '+extendedGzip+' B gzipped');
- assert.ok(extended<171401&&extendedGzip<56735);
+ assert.ok(extended<119837&&extendedGzip<42140);
+ const sky=full.match(/<style id="skyStyle">[\s\S]*?<\/style>/)[0];
+ const weather=html.replace('<style id="skyStyle"></style>',()=>sky);
+ assert.ok(weather.length>html.length);
+ console.log('Hub with weather scene, widgets and API cards: '+(extended+Buffer.byteLength(weather)-Buffer.byteLength(html))+' B, '+(extendedGzip+gzipSync(weather).length-gzipSync(html).length)+' B gzipped');
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));
  assert.ok(Buffer.byteLength(html)<Buffer.byteLength(full)*.70);
@@ -91,7 +124,8 @@ exports.hub=async (page,name)=>{
 
 exports.checkModules=async page=>{
  const trends=route=>route.fulfill({json:{groups:[{source:'ithome',items:[{title:'Test story',url:'https://example.com/fixture'}]}]}});
- const cards=route=>route.fulfill({json:{values:[{label:'Count',value:'46'}]}});
+ let reads=0;
+ const cards=route=>{reads++;return route.fulfill({json:{values:[{label:'Count',value:'46'}]}})};
  await page.route('**/api/trends',trends);
  await page.route('**/api/card-values',cards);
  await page.evaluate(()=>{
@@ -99,6 +133,13 @@ exports.checkModules=async page=>{
   showCards([{id:'fixture',title:'Fixture',interval:300}])
  });
  await page.locator('#apiCards .api-row').filter({hasText:'46'}).waitFor();
+ const kept=await page.evaluate(async()=>{
+  const root=$('apiCards').firstElementChild;
+  await loadDirectLinks();
+  return root===$('apiCards').firstElementChild&&root.textContent.includes('46')
+ });
+ assert.ok(kept);
+ assert.equal(reads,1);
  await page.locator('#calendarToggle').click();
  await page.locator('#monthGrid .day-number').first().waitFor();
  assert.equal(await page.locator('#costForm').count(),0);
@@ -108,6 +149,13 @@ exports.checkModules=async page=>{
  assert.ok(await page.locator('#toolsStyle').evaluate(e=>e.sheet.cssRules.length>0));
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  await page.locator('#toolClose').click();
+ await page.evaluate(async()=>{
+  paintSky(document.body,'rain');
+  await uiBundles.get('sky')
+ });
+ assert.match(await page.locator('#skyStyle').textContent(),/@keyframes sky-rain/);
+ assert.notEqual(await page.locator('body > .weather-sky').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+ await page.evaluate(()=>paintSky(document.body,''));
  await page.evaluate(()=>{applySite({...siteInfo,widgets:{}});showCards([])});
  await page.locator('#dayStrip').waitFor({state:'hidden'});
  await page.unroute('**/api/trends',trends);

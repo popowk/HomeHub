@@ -6,9 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -162,12 +160,8 @@ func (a *App) devicePinSettings(w http.ResponseWriter, r *http.Request) {
 	if !a.requirePost(w, r) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
 	var req devicePinChange
-	var trailing any
-	if d.Decode(&req) != nil || d.Decode(&trailing) != io.EOF || !idRE.MatchString(req.ID) || len(req.Password) > 1024 {
+	if !decodeBody(w, r, 4096, &req) || !idRE.MatchString(req.ID) || len(req.Password) > 1024 {
 		http.Error(w, "证书设置格式无效", 400)
 		return
 	}

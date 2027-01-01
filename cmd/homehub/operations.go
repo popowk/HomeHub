@@ -108,14 +108,25 @@ func (a *App) monitorLoop(){
 func (a *App) serviceStatus(w http.ResponseWriter,r *http.Request){
  if !requireGet(w,r){return}
  w.Header().Set("Content-Type","application/json")
- if r.Header.Get("X-HomeHub-View")=="hub"{
-  a.mu.RLock()
-  data:=map[string]any{"device_status":a.statusForServices(a.services),"device_metrics":a.metricsSnapshotLocked()}
-  a.mu.RUnlock()
-  _=json.NewEncoder(w).Encode(data)
+ if r.Header.Get("X-HomeHub-View")!="hub"{
+  w.Header().Add("Vary","X-HomeHub-View")
+  _=json.NewEncoder(w).Encode(a.monitorSnapshot())
   return
  }
- _=json.NewEncoder(w).Encode(a.monitorSnapshot())
+ a.mu.RLock()
+ snapshot:=map[string]any{"device_status":a.statusForServices(a.services),"device_metrics":a.metricsSnapshotLocked()}
+ a.mu.RUnlock()
+ data,err:=json.Marshal(snapshot)
+ if err!=nil{http.Error(w,"状态生成失败",500);return}
+ // The same snapshot can be sent as JSON or gzip. Check it before compressing.
+ tag:="W/\""+contentRevision(data)+"\""
+ w.Header().Set("ETag",tag)
+ if r.Header.Get("If-None-Match")==tag{
+  w.Header().Add("Vary","Accept-Encoding, X-HomeHub-View")
+  w.WriteHeader(http.StatusNotModified)
+  return
+ }
+ writeHubResponse(w,r,append(data,'\n'))
 }
 func (a *App) backupDir()string{return a.dataPath("backups")}
 func (a *App) backupCount()int{
