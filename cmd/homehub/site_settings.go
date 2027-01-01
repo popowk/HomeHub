@@ -291,9 +291,9 @@ func (a *App) siteSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// A saved private link is resolved only for the session that listed it.
-// Re-check visibility at click time, even for a stale tab.
+// The signed-in browser opens URL directly. Key is only for icons, notes and cards.
 type hubLink struct {
+	URL         string `json:"url"`
 	HasNote     bool   `json:"hasNote,omitempty"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
@@ -341,7 +341,7 @@ func (a *App) indexFor(r *http.Request, snap *catalogSnapshot) (*privateIndex, e
 		}
 	}
 
-	// Notes, redirects and card bindings share the same visibility decision.
+	// Icons, notes and card bindings share the same visibility decision.
 	c := snap.catalog
 	index := &privateIndex{session: session, catalog: c, sections: []hubSection{}, byRef: make(map[string]int), targets: newTargets()}
 	for _, g := range c.Groups {
@@ -353,7 +353,7 @@ func (a *App) indexFor(r *http.Request, snap *catalogSnapshot) (*privateIndex, e
 				key := a.privateLinkKey(cookie.Value, b.URL)
 				ref = "b:" + key
 				index.targets.allowLocal(b.URL)
-				section.Items = append(section.Items, hubLink{Title: b.Title, Description: b.Description, Key: key, HasNote: b.Note != ""})
+				section.Items = append(section.Items, hubLink{Title: b.Title, URL: b.URL, Description: b.Description, Key: key, HasNote: b.Note != ""})
 			} else {
 				ref = b.NavRef()
 			}
@@ -412,25 +412,12 @@ func (a *App) hubLinks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, index.sections)
 		return
 	}
-	prefix, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	key := strings.TrimPrefix(r.URL.Path, "/link-icon/")
 	i, ok := index.byRef["b:"+key]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	b := index.catalog.Items[i]
-	switch prefix {
-	case "go":
-		if dst := r.Header.Get("Sec-Fetch-Dest"); dst != "" && dst != "document" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Location", b.URL)
-		w.WriteHeader(http.StatusFound)
-	case "link-icon":
-		a.cachedIcon(w, r, b.IconKey(), func(ctx context.Context) []byte { return fetchIcon(ctx, b, false) })
-	default:
-		http.NotFound(w, r)
-	}
+	a.cachedIcon(w, r, b.IconKey(), func(ctx context.Context) []byte { return fetchIcon(ctx, b, false) })
 }

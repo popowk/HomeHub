@@ -149,7 +149,7 @@ header #devicePicker{display:flex;align-items:center;justify-content:center;gap:
 #deviceChoices small{color:var(--muted);max-width:46%;flex:none}
 #deviceChoices :is(.current,:hover,:focus-visible),#devicePicker:hover{background:var(--soft);color:var(--accent)}
 #quickStatus:not(:empty){padding:10px 16px 15px;color:var(--muted);font-size:13px}
-#directLinks:empty{display:none}.direct-site{padding:14px;display:flex;align-items:center;gap:11px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.link-copy{display:grid;gap:3px;min-width:0;flex:1}.link-copy span,.link-arrow{color:var(--muted);font-size:12px}.direct-site:hover{border-color:var(--accent)}
+#directLinks:empty{display:none}.direct-site{padding:14px;display:flex;align-items:center;gap:11px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.link-copy{display:grid;gap:3px;min-width:0;flex:1}.link-copy span{color:var(--muted);font-size:12px}.direct-site:hover{border-color:var(--accent)}
 dialog button[data-primary]{background:#5958cc;color:white;border:1px solid #5958cc;border-radius:8px;min-height:36px;font-weight:550}
 dialog button[data-primary]:enabled:hover{background:#4948b3}
 dialog :is(input:not([type=checkbox],[type=range],[type=radio],[type=file]),select,textarea){font:inherit;min-width:0;border-radius:8px;min-height:36px;max-width:100%;color:var(--ink);background-color:var(--bg);border:1px solid var(--line);padding:7px 10px}

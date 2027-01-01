@@ -404,7 +404,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if verbose{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
- if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
+ if strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  if asset:=hubAssets[r.URL.Path];asset!=nil{asset.serve(w,r);return}
  switch r.URL.Path {
  case "/api/direct-links":a.hubLinks(w,r)

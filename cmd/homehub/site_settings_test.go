@@ -52,43 +52,46 @@ func TestSiteBranding(t *testing.T) {
 	}
 }
 
-func TestPrivateHubRedirect(t *testing.T) {
+func TestPrivateHubDirectURL(t *testing.T) {
 	a, c := navFixture(t)
-	const secret = "https://private.example.org/path?key=sensitive#destination"
-	const payload = `{"groups":[{"name":"private","visibility":"signed","hub":true}],"items":[{"title":"Example","url":"` + secret + `","group":"private"}]}`
+	const target = "https://private.example.org:8443/path%2Ffile?key=one%2Btwo&sort=desc#destination"
+	const payload = `{"groups":[{"name":"private","visibility":"signed","hub":true}],"items":[{"title":"Example","url":"` + target + `","group":"private"}]}`
 	_, rev, _ := a.bookmarks()
 	if w := navRequest(a, c, "/api/bookmarks", payload, rev); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	for _, path := range []string{"/", "/hub", "/api/direct-links", "/api/config"} {
+	for _, path := range []string{"/", "/hub", "/api/quick-sites", "/api/config"} {
 		if strings.Contains(navRequest(a, c, path, "", "").Body.String(), "private.example.org") {
 			t.Fatalf("exposed via %s", path)
 		}
 	}
 	var list []hubSection
-	if err := json.Unmarshal(navRequest(a, c, "/api/direct-links", "", "").Body.Bytes(), &list); err != nil || len(list) != 1 || len(list[0].Items) != 1 {
-		t.Fatal("missing links")
+	w := navRequest(a, c, "/api/direct-links", "", "")
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &list) != nil ||
+		len(list) != 1 || len(list[0].Items) != 1 || list[0].Items[0].URL != target {
+		t.Fatal("missing or rewritten bookmark")
 	}
 	key := list[0].Items[0].Key
-	jump := "/go/" + key
-	for _, p := range []string{jump, "/link-icon/" + key, "/device-icon/box"} {
-		if w := navRequest(a, nil, p, "", ""); w.Code != 401 || w.Header().Get("Location") != "" {
-			t.Fatal("guest access", p)
+	icon := "/link-icon/" + key
+	for _, path := range []string{"/api/direct-links", icon, "/device-icon/box"} {
+		if w := navRequest(a, nil, path, "", ""); w.Code != 401 || w.Header().Get("Location") != "" || strings.Contains(w.Body.String(), "private.example.org") {
+			t.Fatal("guest access", path)
 		}
 	}
-	if w := navRequest(a, c, jump, "", ""); w.Code != 302 || w.Header().Get("Location") != secret || w.Header().Get("Referrer-Policy") != "no-referrer" || w.Header().Get("Cache-Control") != "no-store" || w.Body.Len() != 0 {
-		t.Fatal("jump", w.Code)
+	if w := navRequest(a, c, "/go/"+key, "", ""); w.Code != 404 || w.Header().Get("Location") != "" {
+		t.Fatal("obsolete redirect still active", w.Code)
 	}
 	other := loginTestRequest(a, "").Result().Cookies()[0]
-	if w := navRequest(a, other, jump, "", ""); w.Code == 302 {
-		t.Fatal("cross session")
+	if key == "" || navRequest(a, other, icon, "", "").Code != 404 {
+		t.Fatal("icon reference must stay session-bound")
 	}
 	_, rev, _ = a.bookmarks()
 	if w := navRequest(a, c, "/api/bookmarks", strings.Replace(payload, "signed", "hidden", 1), rev); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	if w := navRequest(a, c, jump, "", ""); w.Code != 404 {
-		t.Fatal("stale route")
+	if w := navRequest(a, c, "/api/direct-links", "", ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" ||
+		navRequest(a, c, icon, "", "").Code != 404 {
+		t.Fatal("hidden bookmark still served")
 	}
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 // Public navigation URLs can contain characters normalized by html/template.
-// Private bookmarks always use their existing session-bound opaque key instead.
+// Private notes use a session-bound reference, separate from the link URL.
 func (b bookmark) NavRef() string {
 	d := sha256.Sum256([]byte(b.URL))
 	return "n:" + hex.EncodeToString(d[:16])

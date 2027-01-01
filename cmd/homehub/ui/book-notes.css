@@ -1,6 +1,5 @@
 /* The note button is a sibling so a click never opens the bookmark. */
 .book-tile{min-width:0;position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
-.book-tile>.direct-site .link-arrow{display:none}
 body .book-tile :is(.direct-site,.site){padding-right:33px}
 body[data-compact=true] .book-tile :is(.direct-site,.site){padding-right:32px}
 .book-tile .note-open{display:grid;place-items:center;position:absolute;right:3px;top:50%;transform:translateY(-50%);padding:0;border:0;border-radius:7px;min-height:30px;width:29px;height:30px;background:transparent;color:var(--muted);cursor:pointer;opacity:.65}
