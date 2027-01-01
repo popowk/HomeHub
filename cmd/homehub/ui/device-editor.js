@@ -240,10 +240,11 @@ function editRows(expand=null){
  if(expand)return revealDevice(draft.indexOf(expand));
  $('filterDevices').value='';filterDevices()
 }
+function resetDraftBase(){draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]))}
 function openDeviceEditor(){
  if(currentPane===$('editor'))return;
  $('deviceGuard').hidden=true;delete $('config').dataset.edited;
- draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]));
+ resetDraftBase();
  draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
  setText('message','');$('deviceBackup').open=false;editRows();adminPage('menuServices')
 }

@@ -27,7 +27,7 @@ func TestServicesRevisionPreventsStaleDraftOverwrite(t *testing.T) {
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	a.addSession("test", until)
 	payload := until.Format(time.RFC3339) + ".test"
-	request := func(method string, ss []Service, expected string, auth bool) *httptest.ResponseRecorder {
+	request := func(method string, ss any, expected string, auth bool) *httptest.ResponseRecorder {
 		b, e := json.Marshal(ss)
 		if e != nil {
 			t.Fatal(e)
@@ -90,5 +90,32 @@ func TestServicesRevisionPreventsStaleDraftOverwrite(t *testing.T) {
 	}
 	if w := request(http.MethodPost, []Service{draft, q, j}, "", true); w.Code != 200 {
 		t.Fatalf("legacy save: %d", w.Code)
+	}
+
+	// Unchanged URLs belong to the matching ID and revision, even after reordering.
+	current := read()
+	reordered := json.RawMessage(`[{"id":"qbit","keep_url":true,"name":"Media","mode":"direct"},{"id":"nas","keep_url":true,"name":"NAS","mode":"adapt"},{"id":"jellyfin","name":"Video","mode":"direct","url":"http://10.1.2.11:8096/new/"}]`)
+	for _, tc := range []struct {
+		body json.RawMessage
+		rev  string
+		code int
+	}{
+		{reordered, "", 400},
+		{reordered, rev, 412},
+		{json.RawMessage(`[{"id":"missing","name":"New","mode":"direct","keep_url":true}]`), current, 400},
+		{json.RawMessage(`[{"id":"nas","name":"NAS","mode":"adapt","url":"https://10.1.2.9/","keep_url":true}]`), current, 400},
+		{json.RawMessage(`[{"id":"nas","name":"NAS","mode":"adapt","keep_url":true,"extra":1}]`), current, 400},
+	} {
+		if w := request(http.MethodPost, tc.body, tc.rev, true); w.Code != tc.code || current != read() {
+			t.Fatalf("invalid update got %d, want %d with no changes", w.Code, tc.code)
+		}
+	}
+	if w := request(http.MethodPost, reordered, current, true); w.Code != 200 {
+		t.Fatalf("reuse failed: %d %s", w.Code, w.Body.String())
+	}
+	got := a.serviceSnapshot()
+	if len(got) != 3 || got[0].URL != q.URL || got[0].Name != "Media" || got[1].URL != nas.URL || got[1].TLSPin != nas.TLSPin ||
+		got[2].URL != "http://10.1.2.11:8096/new/" {
+		t.Fatal("address, binding or order lost")
 	}
 }

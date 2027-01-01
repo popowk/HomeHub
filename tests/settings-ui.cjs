@@ -101,7 +101,8 @@ async function checkSettings(browser){
  let policyHours=12,firstHub=true,ledger=[],trends=0;
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
- let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[];
+ let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[],blockedStatus=0;
+ const configWrites=[];
  let reads=0,conflict=false,dailyChecks=false,snapshot=null,deviceChanged=false;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let policy={clock:'08:00',frequency:'daily',keep:15};
@@ -160,7 +161,13 @@ async function checkSettings(browser){
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
   if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
-  if(u.pathname==='/api/config'&&method==='POST'){config=request.postDataJSON();return route.fulfill({json:{}})}
+  if(u.pathname==='/api/config'&&method==='POST'){
+   assert.equal(request.headers()['x-homehub-services-revision'],'a'.repeat(64));
+   const rows=request.postDataJSON();configWrites.push(rows);
+   if(blockedStatus)return route.fulfill({status:blockedStatus,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>网站防火墙</title><p>blocked fixture</p>'});
+   config=rows.map(({keep_url,...s})=>keep_url?{...s,url:config.find(o=>o.id===s.id).url}:s);
+   return route.fulfill({json:{}})
+  }
   if(u.pathname==='/api/history/settings'){
    assert.equal(method,'POST');
    assert.equal(request.headers()['if-match'],'policy1');
@@ -767,7 +774,20 @@ async function checkSettings(browser){
   await page.locator('#editor details').last().locator('summary').click();
   await page.locator('#exportJson').click();
   assert.doesNotMatch(await page.locator('#config').inputValue(),/only-for-fixture|sample-user/);
+  for(const status of [403,200]){
+   blockedStatus=status;
+   await page.locator('#save').click();
+   const error=page.locator('#editor #message');
+   await error.filter({hasText:'网站防火墙'}).waitFor();
+   assert.doesNotMatch(await error.innerText(),/doctype|blocked fixture|<title>/);
+   assert.equal(await panel.getByLabel('设备密码').inputValue(),'only-for-fixture');
+   assert.equal(accounts.length,0);
+  }
+  blockedStatus=0;
   await page.locator('#save').click();await page.locator('#editor').waitFor({state:'hidden'});
+  assert.equal(configWrites.length,3);
+  assert.ok(configWrites.every(rows=>rows.length===2&&rows.every(s=>s.keep_url===true&&!('url' in s))));
+  assert.equal(config.find(s=>s.id===box.id).url,box.url);
   assert.doesNotMatch(JSON.stringify(config),/only-for-fixture|sample-user/);
   assert.deepEqual(accounts,[{id:box.id,url:box.url,mode:'adapt',user:'sample-user',password:'only-for-fixture',remove:false}]);
   await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
