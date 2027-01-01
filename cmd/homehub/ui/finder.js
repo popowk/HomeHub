@@ -48,15 +48,15 @@ function listDevices(){
  let count=0;
  function add(title,kind,group,href,device){
   if(++count>80)return;
-  const node=document.createElement(device?'button':'a');
+  const node=device?document.createElement('button'):bookmarkLink(href);
   if(device){node.device=device;node.dataset.launch=device.id;node.onclick=e=>launchChoice(node,e)}
-  else{node.href=href;node.target='_blank';node.rel='noopener noreferrer';node.onclick=()=>quickDialog.close()}
+  else node.onclick=()=>quickDialog.close();
   node.append(adminNode('span',title),adminNode('small',kind+(group?' · '+group:'')));
   results.append(node)
  }
  for(const s of services)if(matchesDevice(s,q))add(s.name,'设备',s.group,'',s);
  for(const g of privateGroups)for(const b of g.Items){
-  if(assistant.matches([g.Name,b.title,b.description].join(' ').toLowerCase(),q))add(b.title,'书签',g.Name,'/go/'+encodeURIComponent(b.key))
+  if(assistant.matches([g.Name,b.title,b.url,b.description].join(' ').toLowerCase(),q))add(b.title,'书签',g.Name,b.url)
  }
  if(q)for(const b of quickSites)if(assistant.matches(b.text,q))add(b.title,'导航',b.group,b.url);
  choices.replaceChildren(results);deviceTabs.paint();

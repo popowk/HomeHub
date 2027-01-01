@@ -8,7 +8,6 @@ import (
  "encoding/json"
  "errors"
  "fmt"
- "io"
  "log"
  "net"
  "net/http"
@@ -204,11 +203,18 @@ func serviceRevision(ss []Service) string {
 func validServiceRevision(rev string) bool {
  return len(rev)==sha256.Size*2&&strings.Trim(rev,"0123456789abcdef")==""
 }
-func (a *App) save(ss []Service) error { return a.saveWithRevision(ss,"") }
-func (a *App) saveWithRevision(ss []Service,rev string) error {
+func (a *App) save(ss []Service) error { return a.saveWithRevision(ss,"",nil) }
+func (a *App) saveWithRevision(ss []Service,rev string,reuse []int) error {
  a.configMu.Lock();defer a.configMu.Unlock()
  a.mu.Lock();defer a.mu.Unlock()
  if rev!=""&&rev!=serviceRevision(a.services){return errStaleServiceRevision}
+ // Resolve unchanged addresses from the exact revision the editor loaded.
+ for _,i:=range reuse{
+  s:=&ss[i]
+  if rev==""||s.URL!=""{return errors.New("沿用设备地址需要匹配的配置版本且不能同时提交新地址")}
+  s.URL=a.serviceLocked(s.ID).URL
+  if s.URL==""{return errors.New("新设备需要填写地址")}
+ }
  if err:=a.preservePinsLocked(ss);err!=nil{return err}
  return a.saveLocked(ss)
 }
@@ -404,7 +410,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if verbose{a.proxyPathDiagnostic(r)}
  w.Header().Set("X-Frame-Options","DENY")
  if strings.HasPrefix(r.URL.Path,"/device-icon/"){a.deviceIcon(w,r);return}
- if strings.HasPrefix(r.URL.Path,"/go/")||strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
+ if strings.HasPrefix(r.URL.Path,"/link-icon/"){a.hubLinks(w,r);return}
  if asset:=hubAssets[r.URL.Path];asset!=nil{asset.serve(w,r);return}
  switch r.URL.Path {
  case "/api/direct-links":a.hubLinks(w,r)
@@ -495,11 +501,14 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if len(values)!=1||!validServiceRevision(values[0]){http.Error(w,"服务清单版本无效。",400);return}
    rev=values[0]
   }
-  r.Body=http.MaxBytesReader(w,r.Body,128<<10);var ss []Service
-  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
-  if d.Decode(&ss)!=nil||ss==nil{http.Error(w,"Invalid JSON",400);return}
- var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Unexpected trailing JSON",400);return}
-  if e:=a.saveWithRevision(ss,rev);e!=nil{
+  var rows []struct{Service;KeepURL bool `json:"keep_url"`}
+  if !decodeBody(w,r,128<<10,&rows)||rows==nil||len(rows)>maxServices{http.Error(w,"设备列表无效",400);return}
+  ss:=make([]Service,len(rows));var reuse []int
+  for i,row:=range rows{
+   ss[i]=row.Service
+   if row.KeepURL{reuse=append(reuse,i)}
+  }
+  if e:=a.saveWithRevision(ss,rev,reuse);e!=nil{
    if errors.Is(e,errStaleServiceRevision){http.Error(w,e.Error(),http.StatusPreconditionFailed);return}
    http.Error(w,e.Error(),400);return
   }

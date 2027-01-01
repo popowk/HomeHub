@@ -1,4 +1,9 @@
 let directView=0,privateGroups=[];
+function bookmarkLink(url){
+ const link=document.createElement('a');
+ link.href=url;link.title=url;link.target='_blank';link.rel='noopener noreferrer';
+ return link
+}
 async function loadDirectLinks(initial){
  const root=document.createDocumentFragment(),ticket=++directView;
  try{
@@ -6,10 +11,11 @@ async function loadDirectLinks(initial){
   for(const g of groups||[]){
    root.append(adminNode('h3',(g.Icon?g.Icon+'  ':'')+g.Name,'group-title'));
    for(const b of g.Items){
-    const link=adminNode('a','','direct-site');link.href='/go/'+encodeURIComponent(b.key);link.title=b.description||b.title;link.target='_blank';link.rel='noopener noreferrer';
+    const link=bookmarkLink(b.url);link.className='direct-site';
     const copy=adminNode('span','','link-copy');copy.append(adminNode('b',b.title));
-    if(b.description)copy.append(adminNode('span',b.description));
-    link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy,adminNode('span','↗','link-arrow'));root.append(bookNotes.wrap(link,'b:'+b.key,b.hasNote))
+    if(b.title!==b.url)copy.append(adminNode('span',b.url));
+    if(b.description&&b.description!==b.url)copy.append(adminNode('span',b.description));
+    link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy);root.append(bookNotes.wrap(link,'b:'+b.key,b.hasNote))
    }
   }
   privateGroups=groups||[];$('directLinks').replaceChildren(root)

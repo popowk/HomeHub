@@ -79,7 +79,7 @@ func TestSharedIndexVisibilityAndNoteIsolation(t *testing.T) {
 	read := `{"ref":"` + ref + `"}`
 	other := loginTestRequest(a, "").Result().Cookies()[0]
 	if navRequest(a, other, "/api/bookmark-note", read, "").Code != 404 ||
-		navRequest(a, cookie, "/go/"+pub.NavRef()[2:], "", "").Code != 404 {
+		navRequest(a, cookie, "/link-icon/"+pub.NavRef()[2:], "", "").Code != 404 {
 		t.Fatal("cross-session or navigation reference accepted")
 	}
 	write := `{"ref":"` + ref + `","previous":"","note":"updated"}`

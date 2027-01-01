@@ -71,7 +71,7 @@ const bookNotes=(()=>{
  });
  document.addEventListener('contextmenu',e=>{
   if(e.shiftKey||e.metaKey||e.ctrlKey||e.defaultPrevented)return;
-  const link=e.target.closest('.book-tile > a');
+  const link=e.target.closest('.book-tile > a.site');
   if(!link)return;
   e.preventDefault();open(prepare(link.parentElement),link.querySelector('b').textContent)
  });

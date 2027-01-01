@@ -51,8 +51,22 @@ func TestConfigResponseCompression(t *testing.T) {
 	}
 	defer z.Close()
 	plain, err := io.ReadAll(z)
-	if err != nil || !json.Valid(plain) || !bytes.Contains(plain, []byte("Bookmark 99")) || bytes.Contains(plain, []byte("secret annotation")) || bytes.Contains(plain, []byte("192.168.2.123")) {
-		t.Fatal("invalid or unsafe snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range [][]byte{plain, uncompressed.Body.Bytes()} {
+		var view struct {
+			Links []hubSection `json:"direct_links"`
+		}
+		if json.Unmarshal(body, &view) != nil || len(view.Links) != 1 || len(view.Links[0].Items) != len(catalog.Items) || bytes.Contains(body, []byte("secret annotation")) {
+			t.Fatal("incomplete snapshot or private note exposed")
+		}
+		for i, link := range view.Links[0].Items {
+			b := catalog.Items[i]
+			if link.URL != b.URL || link.Title != b.Title || !link.HasNote {
+				t.Fatalf("unexpected bookmark at index %d", i)
+			}
+		}
 	}
 	for _, n := range []int{48, 8200, 16500} {
 		expected := bytes.Repeat([]byte("x"), n)

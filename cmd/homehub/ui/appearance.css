@@ -55,5 +55,5 @@ body.pictured :is(.group-title,main>section>h2):after{display:none}
 body[data-compact=true] :is(.site,.direct-site,.service-tile){padding:8px 11px;gap:8px;min-height:46px}
 body[data-compact=true] .mark{width:26px;height:26px;border-radius:7px}
 body[data-compact=true] .mark img{padding:2px}
-body[data-compact=true] :is(.copy small,.link-copy span,.link-arrow,.tile-address,.tile-metrics){display:none}
+body[data-compact=true] :is(.copy small,.link-copy span,.tile-address,.tile-metrics){display:none}
 body[data-compact=true] .site:focus-visible,body[data-compact=true] .site:hover{border-color:var(--blue)}
