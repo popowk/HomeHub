@@ -68,10 +68,11 @@ exports.hub=async (page,name)=>{
    await refreshStatus();
    const unchanged=initial===statusMap&&$('connectionNotice').hidden;
    watchVisibility();pollOverview();
-   const stale=refreshStatus();
+   clearTimeout(statusTimer);statusTimer=undefined;statusDue=0;
+   const stale=pollOverview();
    invalidateStatus();
    await stale;
-   const skipped=initial===statusMap;
+   const skipped=initial===statusMap&&statusTimer!==undefined;
    await refreshStatus();
    return [unchanged,skipped,initial!==statusMap]
   });

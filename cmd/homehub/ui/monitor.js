@@ -71,10 +71,9 @@ let polling=false,statusFailures=0,statusTag='',statusEpoch=0;
 function invalidateStatus(){statusTag='';statusEpoch++}
 function pollOverview(){
  if(document.hidden||Date.now()<statusDue)return scheduleStatus();
- if(($('settingsMenu').open||configLoaded&&$('overview').hidden)&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden){
-  clearTimeout(statusTimer);statusTimer=setTimeout(pollOverview,30000);return
- }
- refreshStatus()
+ clearTimeout(statusTimer);statusTimer=setTimeout(pollOverview,30000);
+ if(($('settingsMenu').open||configLoaded&&$('overview').hidden)&&currentPane!==$('runtimeDialog')&&$('connectionNotice').hidden)return;
+ return refreshStatus()
 }
 function statusFailed(){
  statusFailures=Math.min(statusFailures+1,5);
@@ -90,9 +89,9 @@ async function refreshStatus(){
   let tag;
   const data=await fetchJSON('/api/status',{headers},h=>{tag=h.get('ETag')});
   if(epoch!==statusEpoch)return;
-  if(data!==null){
+  if(data!==undefined){
    statusMap=new Map((data.device_status??data).map(x=>[x.id,x]));
-   paintStatus();refreshDeviceMetrics(data.device_metrics);statusTag=tag
+   statusEpoch++;paintStatus();refreshDeviceMetrics(data.device_metrics);statusTag=tag
   }
   clearConnection();
   if($('runtimeDialog').open)refreshResources()

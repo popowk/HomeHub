@@ -114,8 +114,12 @@ func TestPublicBookmarks(t *testing.T) {
 	if w := navRequest(a, c, "/", "", ""); !strings.Contains(w.Body.String(), "href=\"/hub\"") {
 		t.Fatal("missing hub")
 	}
-	if w := navRequest(a, c, "/hub", "", ""); !strings.Contains(w.Body.String(), "manageBookmarks") {
-		t.Fatal("missing editor")
+	adminPath := hubModules["admin"].path
+	if w := navRequest(a, c, "/hub", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `data-admin="`+adminPath+`"`) || strings.Contains(w.Body.String(), "manageBookmarks") {
+		t.Fatal("expected a deferred bookmark editor")
+	}
+	if w := navRequest(a, c, adminPath, "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "manageBookmarks") {
+		t.Fatal("missing editor in settings module")
 	}
 	data := `[{"group":"例子","title":"<script>test</script>","url":"https://example.com/a?x=1&y=2#part"}]`
 	if w := navRequest(a, c, "/api/bookmarks", data, rev); w.Code != 200 {
