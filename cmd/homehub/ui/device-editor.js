@@ -1,3 +1,6 @@
+const accessModes=[['auto','自动'],['direct','局域网'],['adapt','代理']];
+function editorMode(mode){return ['strip','prefix','browser'].includes(mode)?'adapt':mode}
+function modeName(mode){return accessModes.find(([id])=>id===editorMode(mode))?.[1]||'未知'}
 let draft=[],draftRevision="",draftBase=new Map();
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function addTopNavSetting(card,s){
@@ -78,8 +81,41 @@ function addAccount(card,s){
  });
  update()
 }
+let leaveDeviceEditor;
+function dirtyDevices(){
+ return $('config').dataset.edited||draft.some(s=>accountEdits.has(s))||changedServices(configRows(draft))
+}
+function guardDevices(next){
+ if(!$('editor').open)return false;
+ if($('editor').inert)return true;
+ if(!dirtyDevices())return false;
+ leaveDeviceEditor=next;$('deviceGuard').hidden=false;$('keepDraft').focus();
+ $('deviceGuard').scrollIntoView({block:'nearest'});return true
+}
+// Escape can target the nested editor or its containing settings dialog.
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.isComposing&&$('editor').open&&!document.querySelector('dialog:modal:not(#settingsMenu)')&&guardDevices($('closeSettings')))e.preventDefault()
+},true);
+$('editor').oncancel=e=>{if(guardDevices($('cancel')))e.preventDefault()};
+$('settingsMenu').addEventListener('click',e=>{
+ const target=e.target.closest('.admin-rail button,#closeSettings,#cancel');
+ if(target&&target.id!=='menuServices'&&guardDevices(target)){e.preventDefault();e.stopImmediatePropagation()}
+},true);
+$('config').oninput=()=>{$('config').dataset.edited='true'};
+$('keepDraft').onclick=()=>{leaveDeviceEditor=null;$('deviceGuard').hidden=true;$('save').focus()};
+$('leaveDraft').onclick=()=>{
+ if($('editor').inert)return;
+ const target=leaveDeviceEditor;
+ $('editor').close();
+ if(target&&target!==$('cancel'))target.click()
+};
+function warnDeviceExit(e){
+ if($('editor').open&&($('editor').inert||dirtyDevices())){e.preventDefault();e.returnValue=true}
+}
 $('editor').addEventListener('close',()=>{
- if(!$('editor').open){draft=[];draftBase.clear();draftRevision='';$('serviceRows').replaceChildren();$('config').value=''}
+ if($('editor').open)return;
+ window.removeEventListener('beforeunload',warnDeviceExit);
+ leaveDeviceEditor=null;draft=[];draftBase.clear();draftRevision='';$('serviceRows').replaceChildren();$('config').value=''
 });
 const toggleDevices=$('toggleDevices');
 function visibleDevices(){return [...$('serviceRows').children].filter(row=>!row.hidden)}
@@ -92,12 +128,14 @@ function updateDeviceToggle(){
 }
 toggleDevices.onclick=()=>{
  const rows=visibleDevices(),open=rows.some(row=>!row.open);
- for(const row of rows)row.open=open;
+ for(const row of rows){row.open=open;if(open)row.mount?.()}
  updateDeviceToggle()
 };
 let toggleFrame;
 $('serviceRows').addEventListener('toggle',e=>{
- if(!e.target.classList.contains('service-edit')||toggleFrame)return;
+ if(!e.target.classList.contains('service-edit'))return;
+ if(e.target.open)e.target.mount?.();
+ if(toggleFrame)return;
  toggleFrame=requestAnimationFrame(()=>{toggleFrame=0;updateDeviceToggle()})
 },true);
 function filterDevices(){
@@ -111,7 +149,7 @@ function filterDevices(){
 $('filterDevices').oninput=filterDevices;
 function revealDevice(i){
  $('filterDevices').value='';filterDevices();
- const row=$('serviceRows').children[i];row.open=true;row.scrollIntoView({block:'nearest'});return row
+ const row=$('serviceRows').children[i];row.open=true;row.mount?.();row.scrollIntoView({block:'nearest'});return row
 }
 function batchServiceURL(raw,homeOrigin){
  if(raw.length>2048||/[?#\\]/.test(raw))return '';
@@ -173,7 +211,7 @@ $('batchPanel').onclose=()=>{$('batchServices').value=$('batchGroup').value='';$
 $('batchCancel').onclick=()=>$('batchPanel').close();
 $('appendServices').onclick=()=>{
  const added=previewBatch();if(!added.length)return;
- draft.push(...added);$('batchPanel').close();editRows();
+ draft.push(...added);$('batchPanel').close();$('filterDevices').value='';editRows();
  setText('message','已添加 '+added.length+' 台，保存后生效');
  $('serviceRows').children[draft.length-added.length].scrollIntoView({block:'nearest'})
 };
@@ -183,16 +221,19 @@ function editRows(expand=null){
  root.replaceChildren();
  const dragType='application/x-homehub-row';
  function move(from,to){
-  if(!draft[from]||from===to)return;
-  const entry=draft.splice(from,1)[0];
-  draft.splice(to,0,entry);editRows(expanded.has(entry)?entry:null)
+  if(!draft[from]||!draft[to]||from===to)return;
+  const card=root.children[from],focus=document.activeElement;
+  draft.splice(to,0,draft.splice(from,1)[0]);
+  root.insertBefore(card,root.children[to+(from<to?1:0)]||null);
+  for(const row of root.children)row.updateMoves?.();
+  if(card.contains(focus)&&!focus.disabled)focus.focus({preventScroll:true})
  }
- draft.forEach((s,i)=>{
+ draft.forEach(s=>{
   const card=adminNode('details','','service-edit'),summary=adminNode('summary','');
   card.deviceDraft=s;card.open=expanded.has(s);
   const grip=adminNode('span','⠿','grip'),name=adminNode('span','','device-name');
   grip.title='拖动排序';grip.draggable=true;grip.setAttribute('aria-hidden','true');
-  grip.ondragstart=e=>{e.dataTransfer.setData(dragType,String(i));e.dataTransfer.effectAllowed='move'};
+  grip.ondragstart=e=>{e.dataTransfer.setData(dragType,String(draft.indexOf(s)));e.dataTransfer.effectAllowed='move'};
   card.ondragover=e=>{
    if(!e.dataTransfer.types.includes(dragType))return;
    e.preventDefault();e.dataTransfer.dropEffect='move';card.classList.add('drop-target')
@@ -200,7 +241,7 @@ function editRows(expand=null){
   card.ondragleave=e=>{if(!card.contains(e.relatedTarget))card.classList.remove('drop-target')};
   card.ondrop=e=>{
    const raw=e.dataTransfer.getData(dragType);card.classList.remove('drop-target');
-   if(!raw)return;e.preventDefault();move(Number(raw),i)
+   if(!raw)return;e.preventDefault();move(Number(raw),draft.indexOf(s))
   };
   const title=adminNode('b',''),url=adminNode('span',''),group=adminNode('span','','device-group'),mode=adminNode('span','','device-mode');
   function refresh(){
@@ -208,43 +249,54 @@ function editRows(expand=null){
    group.textContent=group.title=s.group||'';mode.textContent=modeName(s.mode);mode.dataset.mode=editorMode(s.mode)
   }
   refresh();name.append(title,url);summary.append(grip,name,group,mode,adminNode('span','','edit-mark'));
-  const body=adminNode('div','','service-fields'),grid=adminNode('div','','form-grid');
-  body.append(grid);card.append(summary,body);
-  for(const key of ['name','group','mode','url','id']){
-   const label=adminNode('label',labels[key],key==='url'?'address':'');
-   const field=document.createElement(key==='mode'?'select':'input');field.dataset.field=key;
-   if(key==='mode'){for(const [v,n] of accessModes)field.add(new Option(n,v))}
-   else{
-    field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:key==='group'?60:2048;
-    field.placeholder=key==='url'?'http://192.168.2.10:8080':key==='group'?'选填':''
+  card.append(summary);root.append(card);
+  summary.addEventListener('click',()=>card.mount?.(),{once:true});
+  card.mount=()=>{
+   card.mount=null;
+   const body=adminNode('div','','service-fields'),grid=adminNode('div','','form-grid');
+   body.append(grid);card.append(body);
+   for(const key of ['name','group','mode','url','id']){
+    const label=adminNode('label',labels[key],key==='url'?'address':'');
+    const field=document.createElement(key==='mode'?'select':'input');field.dataset.field=key;
+    if(key==='mode'){for(const [v,n] of accessModes)field.add(new Option(n,v))}
+    else{
+     field.type=key==='url'?'url':'text';field.maxLength=key==='id'?32:key==='name'?120:key==='group'?60:2048;
+     field.placeholder=key==='url'?'http://192.168.2.10:8080':key==='group'?'选填':''
+    }
+    // Keep legacy wire modes until the user changes the selection.
+    field.value=key==='mode'?editorMode(s.mode):s[key]||'';
+    field.oninput=()=>{s[key]=field.value;refresh()};label.append(field);grid.append(label)
    }
-   // Keep legacy wire modes until the user changes the selection.
-   field.value=key==='mode'?editorMode(s.mode):s[key]||'';
-   field.oninput=()=>{s[key]=field.value;refresh()};label.append(field);grid.append(label)
-  }
-  addTopNavSetting(grid,s);addPinControl(card,grid,s);
-  const policy=adminNode('label','','wide auto-fill lan-choice'),prefer=document.createElement('input');
-  prefer.type='checkbox';prefer.checked=!!s.prefer_lan;
-  prefer.onchange=()=>{s.prefer_lan=prefer.checked};
-  policy.append(prefer,'内网优先直连',adminNode('small','外网、预填登录或专用证书仍用代理'));
-  policy.hidden=!navMode(s);
-  grid.querySelector('[data-field=mode]').addEventListener('input',()=>{policy.hidden=!navMode(s)});
-  body.append(policy);addAccount(body,s);
-  const actions=adminNode('div','','diagactions');
-  const up=adminAction('↑ 上移',()=>move(i,i-1)),down=adminAction('↓ 下移',()=>move(i,i+1));
-  up.disabled=i===0;down.disabled=i===draft.length-1;
-  actions.append(up,down,adminNode('span','','grow'),adminAction('删除',()=>{draft.splice(i,1);editRows()},'danger'));
-  body.append(actions);root.append(card)
+   addTopNavSetting(grid,s);addPinControl(card,grid,s);
+   const policy=adminNode('label','','wide auto-fill lan-choice'),prefer=document.createElement('input');
+   prefer.type='checkbox';prefer.checked=!!s.prefer_lan;
+   prefer.onchange=()=>{s.prefer_lan=prefer.checked};
+   policy.append(prefer,'内网优先直连',adminNode('small','外网、预填登录或专用证书仍用代理'));
+   policy.hidden=!navMode(s);
+   grid.querySelector('[data-field=mode]').addEventListener('input',()=>{policy.hidden=!navMode(s)});
+   body.append(policy);addAccount(body,s);
+   const actions=adminNode('div','','diagactions');
+   const shift=delta=>{const i=draft.indexOf(s);move(i,i+delta)};
+   const up=adminAction('↑ 上移',()=>shift(-1)),down=adminAction('↓ 下移',()=>shift(1));
+   card.updateMoves=()=>{up.disabled=!card.previousElementSibling;down.disabled=!card.nextElementSibling};
+   actions.append(up,down,adminNode('span','','grow'),adminAction('删除',()=>{draft.splice(draft.indexOf(s),1);editRows()},'danger'));
+   body.append(actions);card.updateMoves()
+  };
+  if(card.open)card.mount()
  });
+ for(const row of root.children)row.updateMoves?.();
  $('batchOpen').disabled=$('addService').disabled=draft.length>=64;
  if(expand)return revealDevice(draft.indexOf(expand));
- $('filterDevices').value='';filterDevices()
+ filterDevices()
 }
-function resetDraftBase(){draftRevision=servicesRevision;draftBase=new Map(services.map(s=>[s.id,{...s}]))}
+function resetDraftBase(rows=services,rev=servicesRevision){
+ draftRevision=rev;draftBase=new Map(rows.map(s=>[s.id,{...s}]))
+}
 function openDeviceEditor(){
  if(currentPane===$('editor'))return;
  $('deviceGuard').hidden=true;delete $('config').dataset.edited;
- resetDraftBase();
+ window.addEventListener('beforeunload',warnDeviceExit);
+ $('filterDevices').value='';resetDraftBase();
  draft=services.map(s=>({...s}));$('config').value=JSON.stringify(draft,null,2);
  setText('message','');$('deviceBackup').open=false;editRows();adminPage('menuServices')
 }

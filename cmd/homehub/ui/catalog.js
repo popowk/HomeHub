@@ -66,7 +66,44 @@ function editGroup(i=-1){
 }
 let undoOrder=null;
 function catalogPost(data){return jsonPost(data,{'If-Match':revision})}
-function storeBooks(items,groups){return fetchJSON('/api/bookmarks',catalogPost({items,groups}))}
+// Adds are appended, removals retain their original positions. Dragging uses /order.
+function catalogEdits(before,after){
+ if(after.length<before.length){
+  const keep=new Set(after);
+  if(before.filter(row=>keep.has(row)).length!==after.length)throw Error('请重新读取书签');
+  return before.flatMap((row,index)=>keep.has(row)?[]:[{index,remove:true}])
+ }
+ const edits=[];
+ after.forEach((row,index)=>{
+  const old=before[index];
+  if(row===old)return;
+  if(!old){edits.push({index,set:row});return}
+  const set={};
+  for(const key of new Set([...Object.keys(old),...Object.keys(row)])){
+   const blank=key==='hub'?false:'';
+   if((old[key]??blank)!==(row[key]??blank))set[key]=row[key]??blank
+  }
+  if(Object.keys(set).length)edits.push({index,set})
+ });
+ return edits
+}
+async function storeBooks(items,groups){
+ const ticket=catalogRead,changes={items:catalogEdits(books,items),groups:catalogEdits(categories,groups)};
+ const privateNames=new Set([...categories,...groups].filter(g=>g.hub).map(g=>g.name));
+ changes.links=changes.groups.some(e=>categories[e.index]?.hub||groups[e.index]?.hub)||
+  changes.items.some(e=>privateNames.has(books[e.index]?.group)||privateNames.has(e.set?.group));
+ const result=await fetchJSON('/api/bookmarks/changes',catalogPost(changes));
+ if(!result.revision)throw Error('书签保存响应无效');
+ if(changes.links)loadDirectLinks(result.direct_links,true);
+ if(ticket!==catalogRead)return;
+ const edit=!changes.groups.length&&changes.items.length===1?changes.items[0]:null;
+ const prev=books[edit?.index],next=items[edit?.index];
+ const local=prev&&prev.group===next?.group&&books.length===items.length&&!bulkMode&&!$('healthFilter').value&&!healthBySite.size&&!trimmed('filterBook');
+ const row=local&&[...$('bookList').children].find(n=>n.sortItem===prev);
+ books=items;categories=groups;revision=result.revision;
+ clearSiteTools();resetUndo();setText('catalogMessage','');
+ if(row)row.replaceWith(bookRow(next));else listBooks()
+}
 function resetUndo(){undoOrder=null;$('undoSort').disabled=true}
 $('undoSort').onclick=()=>{if(undoOrder)orderRows(...undoOrder,true)};
 // Move the existing row and any expanded children, preserving focus and scroll.
@@ -199,9 +236,9 @@ async function changeSelection(action){
  const msg=$('catalogMessage'),ticket=catalogRead;
  writing=true;$('catalogPage').inert=true;msg.textContent='正在保存…';
  try{
+  if(action==='move')expandedGroups.add(dest);
   await storeBooks(items,categories);
-  if(ticket===catalogRead){if(action==='move')expandedGroups.add(dest);await readBooks()}
-  loadDirectLinks()
+  if(ticket===catalogRead)msg.textContent=''
  }catch(e){if(ticket===catalogRead)msg.textContent=e.status===409?'其他页面已修改网站，请重新打开设置。':'批量操作失败，请重新核对。'}
  finally{writing=false;$('catalogPage').inert=false}
 }
@@ -259,6 +296,13 @@ async function queryChecks(action=''){
   msg.textContent=e.status===409?'网站有变化，请重新打开设置。':e.status===429?'请间隔 30 秒再检测。':'无法获取检测状态。'
  }
 }
+function bookRow(b){
+ const child=adminNode('div','','catalogRow childRow');
+ const edit=()=>editBook(books.indexOf(b)),title=adminAction(b.title,edit,'rowName');
+ title.title=b.url;title.append(adminNode('span',b.url,'rowURL'));
+ child.append(sortGrip(child,b,false),title,adminNode('span',audiences[b.visibility||''],'badge'),adminAction('编辑',edit));decorateSite(child,b,title);
+ return child
+}
 function listBooks(){
  const filter=$('healthFilter').value;
  const q=trimmed('filterBook').toLowerCase();
@@ -279,12 +323,7 @@ function listBooks(){
   const name=adminAction((open?'▾  ':'▸  ')+g.name+'  ·  '+items.length,()=>{if(open)expandedGroups.delete(g.name);else expandedGroups.add(g.name);listBooks()},'rowName');
   name.setAttribute('aria-expanded',String(open));row.append(sortGrip(row,g,true),name,adminNode('span',(g.hub?'私密 · ':'')+audiences[g.visibility||''],'badge'),adminAction('编辑',()=>editGroup(categories.indexOf(g))),adminAction('＋',()=>editBook(-1,g.name)));
   row.lastChild.setAttribute('aria-label','添加网站到'+g.name);root.append(row);
-  if(open)for(const b of items){
-   const child=adminNode('div','','catalogRow childRow');
-   const edit=()=>editBook(books.indexOf(b)),title=adminAction(b.title,edit,'rowName');
-   title.title=b.url;title.append(adminNode('span',b.url,'rowURL'));
-   child.append(sortGrip(child,b,false),title,adminNode('span',audiences[b.visibility||''],'badge'),adminAction('编辑',edit));decorateSite(child,b,title);root.append(child);
-  }
+  if(open)for(const b of items)root.append(bookRow(b))
  });
  if(bulkMode)syncSelection();
  if(!root.children.length)root.append(adminNode('p',q||filter?'没有匹配的网站':'先添加一个分类，再添加网站。'));
@@ -340,9 +379,7 @@ async function publishBooks(items,groups,dialog,msg){
  panel.inert=true;
  try{
   await storeBooks(items,groups);
-  panel.close();$('filterBook').value='';statusFilter='all';filterHubCards()
-  if($('settingsMenu').open)await readBooks();
-  loadDirectLinks();
+  panel.close();statusFilter='all';filterHubCards()
  }catch(e){msg.textContent=e.status===409?'数据已在其他页面更改，请重新打开设置。':'保存失败。请检查网址、分类、登录状态，内网地址请使用直连分类。'}
  finally{writing=false;panel.inert=false}
 }

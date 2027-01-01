@@ -143,11 +143,7 @@ header #devicePicker{display:flex;align-items:center;justify-content:center;gap:
 .quick-head{display:flex;align-items:center;padding:8px 13px;border-bottom:1px solid var(--line)}
 #deviceQuery{flex:1;min-width:0;padding:7px 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:16px;outline:0}
 #closeDevices{color:var(--muted);border:0;padding:2px 8px;font-size:20px}
-#deviceChoices{max-height:min(400px,56dvh);overflow:auto;overscroll-behavior:contain;padding:6px}
-#deviceChoices :is(button,a){display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;width:100%;padding:10px;border:0;border-radius:7px;font-size:14px;color:inherit;text-decoration:none}
-#deviceChoices :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#deviceChoices small{color:var(--muted);max-width:46%;flex:none}
-#deviceChoices :is(.current,:hover,:focus-visible),#devicePicker:hover{background:var(--soft);color:var(--accent)}
+#devicePicker:hover{background:var(--soft);color:var(--accent)}
 #quickStatus:not(:empty){padding:10px 16px 15px;color:var(--muted);font-size:13px}
 #directLinks:empty{display:none}.direct-site{padding:14px;display:flex;align-items:center;gap:11px;min-width:0;text-decoration:none;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--panel);overflow-wrap:anywhere}.link-copy{display:grid;gap:3px;min-width:0;flex:1}.link-copy span{color:var(--muted);font-size:12px}.direct-site:hover{border-color:var(--accent)}
 dialog button[data-primary]{background:#5958cc;color:white;border:1px solid #5958cc;border-radius:8px;min-height:36px;font-weight:550}

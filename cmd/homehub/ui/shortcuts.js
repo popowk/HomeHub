@@ -4,11 +4,12 @@ function bookmarkLink(url){
  link.href=url;link.title=url;link.target='_blank';link.rel='noopener noreferrer';
  return link
 }
-async function loadDirectLinks(initial){
+async function loadDirectLinks(initial,changed=false){
  const root=document.createDocumentFragment(),ticket=++directView;
  try{
   const groups=Array.isArray(initial)?initial:await fetchJSON('/api/direct-links');if(ticket!==directView)return;
-  for(const g of groups||[]){
+  if(!Array.isArray(groups))throw Error();
+  for(const g of groups){
    root.append(adminNode('h3',(g.Icon?g.Icon+'  ':'')+g.Name,'group-title'));
    for(const b of g.Items){
     const link=bookmarkLink(b.url);link.className='direct-site';
@@ -18,11 +19,21 @@ async function loadDirectLinks(initial){
     link.append(deviceSymbol('/link-icon/'+encodeURIComponent(b.key),Array.from(b.title)[0]),copy);root.append(bookNotes.wrap(link,'b:'+b.key,b.hasNote))
    }
   }
-  privateGroups=groups||[];$('directLinks').replaceChildren(root)
- }catch{if(ticket!==directView)return;privateGroups=[];$('directLinks').replaceChildren()}
+  privateGroups=groups;$('directLinks').replaceChildren(root)
+ }catch(e){
+  if(ticket!==directView)return;
+  const list=$('directLinks'),denied=e.status===401||e.status===403;
+  if(denied||changed){privateGroups=[];list.replaceChildren()}
+  list.querySelector('.link-retry')?.remove();
+  const note=adminNode('div','','group-title link-retry');
+  note.setAttribute('role','status');
+  note.append(adminNode('small',denied?'登录或权限已失效':'私密书签暂时无法更新'),adminAction('重试',()=>loadDirectLinks()));
+  list.prepend(note);
+  if(!denied&&!changed)return
+ }
  watchSymbols($('directLinks'),$('overview'));
  // A full configuration load mounts cards once, after device tiles exist.
- if(!Array.isArray(initial)&&typeof cardView!=='undefined')cardView.render();
+ if((changed||!Array.isArray(initial))&&typeof cardView!=='undefined')cardView.render();
  if(quickDialog.open&&typeof listDevices==='function')listDevices()
 }
 $('hubHome').onclick=()=>select('');

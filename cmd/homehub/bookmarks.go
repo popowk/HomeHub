@@ -194,6 +194,11 @@ func parseCatalog(raw []byte) (bookmarkCatalog, error) {
 	} else if !decodeSettings(bytes.NewReader(raw), &c) {
 		return c, bad
 	}
+	return validateCatalog(c)
+}
+
+func validateCatalog(c bookmarkCatalog) (bookmarkCatalog, error) {
+	bad := errors.New("invalid bookmarks")
 	if c.Items == nil || c.Groups == nil || len(c.Items) > 1500 || len(c.Groups) > 256 {
 		return c, bad
 	}
@@ -224,10 +229,11 @@ func parseCatalog(raw []byte) (bookmarkCatalog, error) {
 	return c, nil
 }
 
-// Each App keeps only the current catalog. Always check the content digest:
-// manual edits and backup restores can preserve both file size and mtime.
+// Page and editor reads always verify the content digest. A burst of icon
+// requests can share that snapshot while the file identity is unchanged.
 type catalogCache struct {
 	mu      sync.Mutex
+	info    os.FileInfo
 	current *catalogSnapshot
 }
 
@@ -247,17 +253,32 @@ type iconSource struct {
 }
 
 func (a *App) readCatalog() (*catalogSnapshot, error) {
-	raw, err := os.ReadFile(a.dataPath("bookmarks.json"))
-	if os.IsNotExist(err) {
-		raw = initialBookmarks
-	} else if err != nil {
-		return nil, err
-	}
-	rev := contentRevision(raw)
+	return a.catalogFor(false)
+}
+
+func (a *App) catalogFor(icon bool) (*catalogSnapshot, error) {
 	cache := &a.catalogCache
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
+	path := a.dataPath("bookmarks.json")
+	info, err := os.Stat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if icon && cache.current != nil && ((info == nil && cache.info == nil) ||
+		(info != nil && cache.info != nil && sameCatalogFile(cache.info, info))) {
+		return cache.current, nil
+	}
+	raw := initialBookmarks
+	if info != nil {
+		raw, err = os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+	}
+	rev := contentRevision(raw)
 	if cache.current != nil && cache.current.revision == rev {
+		cache.info = info
 		return cache.current, nil
 	}
 	catalog, err := parseCatalog(raw)
@@ -282,7 +303,7 @@ func (a *App) readCatalog() (*catalogSnapshot, error) {
 		}
 		snap.icons[signed] = byKey
 	}
-	cache.current = snap
+	cache.current, cache.info = snap, info
 	return snap, nil
 }
 
@@ -443,6 +464,10 @@ func (a *App) orderBookmarks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"revision": contentRevision(raw)})
 }
 func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
+	patch := r.URL.Path == "/api/bookmarks/changes"
+	if patch && !a.requireJSONPost(w, r) {
+		return
+	}
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
 	items, rev, e := a.bookmarks()
@@ -459,26 +484,33 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "书签已更新，请重新打开设置", 409)
 			return
 		}
-		input, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
-		if e != nil {
-			http.Error(w, "书签过多", 413)
-			return
-		}
-		if bytes.HasPrefix(bytes.TrimSpace(input), []byte("[")) {
-			for _, g := range items.Groups {
-				if g.Visibility != "" || g.Hub {
-					http.Error(w, "请刷新管理页", 409)
-					return
+		var updated bookmarkCatalog
+		var links bool
+		if patch {
+			updated, links, e = readCatalogChanges(http.MaxBytesReader(w, r.Body, (2<<20)+(128<<10)), items)
+		} else {
+			var input []byte
+			input, e = io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+			if e != nil {
+				http.Error(w, "书签过多", 413)
+				return
+			}
+			if bytes.HasPrefix(bytes.TrimSpace(input), []byte("[")) {
+				for _, g := range items.Groups {
+					if g.Visibility != "" || g.Hub {
+						http.Error(w, "请刷新管理页", 409)
+						return
+					}
+				}
+				for _, b := range items.Items {
+					if b.Visibility != "" || b.Note != "" {
+						http.Error(w, "请刷新管理页", 409)
+						return
+					}
 				}
 			}
-			for _, b := range items.Items {
-				if b.Visibility != "" || b.Note != "" {
-					http.Error(w, "请刷新管理页", 409)
-					return
-				}
-			}
+			updated, e = parseCatalog(input)
 		}
-		updated, e := parseCatalog(input)
 		if e != nil {
 			http.Error(w, "请检查分类、标题和网址，避免重复或内网地址", 400)
 			return
@@ -493,7 +525,17 @@ func (a *App) editBookmarks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.pruneBookmarkIcons(updated)
-		io.WriteString(w, "{}")
+		if !patch {
+			io.WriteString(w, "{}")
+			return
+		}
+		result := map[string]any{"revision": contentRevision(raw)}
+		if links {
+			if index, err := a.privateLinks(r); err == nil {
+				result["direct_links"] = index.sections
+			}
+		}
+		writeJSON(w, result)
 	default:
 		http.Error(w, "Method not allowed", 405)
 	}

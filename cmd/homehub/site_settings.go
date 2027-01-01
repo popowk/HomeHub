@@ -320,7 +320,7 @@ type privateIndex struct {
 }
 
 func (a *App) privateLinks(r *http.Request) (*privateIndex, error) {
-	snap, err := a.readCatalog()
+	snap, err := a.catalogFor(strings.HasPrefix(r.URL.Path, "/link-icon/"))
 	if err != nil {
 		return nil, err
 	}

@@ -57,7 +57,7 @@ func (a *App) serveBookmarkIcon(w http.ResponseWriter, r *http.Request, signed b
 		http.NotFound(w, r)
 		return
 	}
-	snap, err := a.readCatalog()
+	snap, err := a.catalogFor(true)
 	if err != nil {
 		http.NotFound(w, r)
 		return

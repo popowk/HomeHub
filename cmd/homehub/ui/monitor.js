@@ -97,6 +97,7 @@ async function refreshStatus(){
   if($('runtimeDialog').open)refreshResources()
  }catch(e){
   if(epoch!==statusEpoch)return;
+  if(e.status===401)loadDirectLinks([],true);
   statusFailed();showConnection(e.status===401?'登录已失效，请保存未提交的操作并重新登录。':'HomeHub 连接暂时中断，保留当前页面，恢复后将自动刷新状态。'+e.message,e.status===401)
  }finally{polling=false}
 }

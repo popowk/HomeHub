@@ -5,6 +5,13 @@
 <style>
 /*ui/hub.css*/
 </style>
+<style id="searchStyle">
+#deviceChoices{max-height:min(400px,56dvh);overflow:auto;overscroll-behavior:contain;padding:6px}
+#deviceChoices :is(button,a){display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;width:100%;padding:10px;border:0;border-radius:7px;font-size:14px;color:inherit;text-decoration:none}
+#deviceChoices :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deviceChoices small{color:var(--muted);max-width:46%;flex:none}
+#deviceChoices :is(.current,:hover,:focus-visible){background:var(--soft);color:var(--accent)}
+</style>
 <style id="accessStyle">
 #devicePinDialog{width:min(490px,94vw)}
 #devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}
@@ -333,7 +340,7 @@ restoreSky();
 <button id="toggleDevices" type="button" aria-controls="serviceRows">展开全部</button></div>
 <button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button data-primary id="save">保存</button>
 </div><p id="message" role="status"></p></div>
-<div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
+<div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
 <details id="deviceBackup"><summary>导入与导出</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="batchPanel" aria-labelledby="batchHeading">

@@ -1,6 +1,11 @@
 const { chromium, firefox, webkit }=require('playwright');
 const assert=require('node:assert/strict');
 const url=process.env.HOMEHUB_TEST_URL||'http://127.0.0.1:18098';
+async function cancelDeviceEditor(page){
+ await page.locator('#cancel').click();
+ if(await page.locator('#deviceGuard').isVisible())await page.locator('#leaveDraft').click();
+ await page.locator('#editor').waitFor({state:'hidden'})
+}
 async function checkWallpaper(page){
  const tile=page.locator('.site').first();
  const background=()=>tile.evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -223,7 +228,7 @@ async function checkWallpaper(page){
    assert.equal(await navigation.isVisible(),false);
    await access.selectOption('adapt');
    assert.equal(await navigation.inputValue(),'');
-   await page.locator('#cancel').click();
+   await cancelDeviceEditor(page);
    let sentReferrer, sentCookie;
    const serveDevice=route=>{
     const headers=route.request().headers();
@@ -302,9 +307,10 @@ async function checkWallpaper(page){
    await editor.locator('#config').fill(JSON.stringify(old));
    await editor.locator('#importJson').click();
    const selects=editor.locator('#serviceRows [data-field=mode]');
+   assert.equal(await selects.count(),0);
+   await editor.locator('#toggleDevices').click();
    assert.deepEqual(await selects.first().locator('option').allTextContents(),['自动','局域网','代理']);
    assert.deepEqual(await selects.evaluateAll(ns=>ns.map(n=>n.value)),['adapt','adapt','adapt','adapt','auto','direct']);
-   await editor.locator('#serviceRows .service-edit>summary').first().click();
    await editor.locator('#serviceRows input[data-field=name]').first().fill('Renamed');
    await editor.locator('#exportJson').click();
    assert.deepEqual(JSON.parse(await editor.locator('#config').inputValue()).map(s=>s.mode),modes);
@@ -313,7 +319,7 @@ async function checkWallpaper(page){
    assert.equal(await selects.last().inputValue(),'auto');
    await editor.locator('#exportJson').click();
    assert.equal(JSON.parse(await editor.locator('#config').inputValue())[0].mode,'auto');
-   await editor.locator('#cancel').click();
+   await cancelDeviceEditor(page);
    const localHub='http://192.168.240.1:8098/';
    proxyStatus='secure_cookie_disabled';deviceMode='adapt';lanEntry=false;
    const portalHTML=await (await context.request.get(url+'/hub')).text();
@@ -405,7 +411,7 @@ async function checkWallpaper(page){
    assert.equal(await navigation.inputValue(),'on','LAN save must preserve draft');
    assert.equal(await page.locator('#serviceRows .nav-status').isVisible(),false);
    assert.deepEqual(posts,[{settings:suggestion,password:'fixture',otp:'',lan_only:true}]);
-   await page.locator('#cancel').click();
+   await cancelDeviceEditor(page);
    await tile.getByRole('button',{name:'打开设备'}).waitFor();
    proxyStatus='secure_cookie_disabled';
    await page.reload();
