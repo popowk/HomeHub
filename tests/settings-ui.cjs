@@ -102,7 +102,8 @@ async function checkSettings(browser){
  let supported=true,totp=true,reply='invalid_credentials',securityStatus=200,entryReads=0;
  const box={id:'nas',name:'NAS',mode:'adapt',url:'https://192.168.240.5'};
  let config=[box,{...box,id:'direct',name:'LAN',mode:'direct'}],accounts=[],blockedStatus=0;
- const configWrites=[];
+ const configWrites=[],catalogWrites=[];
+ let serviceVersion='a'.repeat(64),raceAccount=false,linkReads=0;
  let reads=0,conflict=false,dailyChecks=false,snapshot=null,deviceChanged=false;
  let catalog={revision:'fixture',groups:[],items:[]},site={title:'我的导航',hubTitle:'HomeHub'};
  let policy={clock:'08:00',frequency:'daily',keep:15};
@@ -160,13 +161,25 @@ async function checkSettings(browser){
    return route.fulfill({json:{items:ledger,revision:'test'}})
   }
   if(u.pathname==='/api/external-entry'){entryReads++;return route.fulfill({json:{settings:{origin:'',proxy_ip:''},totp_required:totp}})}
-  if(u.pathname==='/api/device-login'){accounts.push(request.postDataJSON());return route.fulfill({json:{}})}
+  if(u.pathname==='/api/device-login'){
+   const data=request.postDataJSON();
+   assert.ok(!('url' in data));
+   if(request.headers()['x-homehub-services-revision']!==serviceVersion)return route.fulfill({status:412,body:''});
+   if(raceAccount){
+    raceAccount=false;
+    config.push({id:'camera',name:'New camera',mode:'direct',url:'http://10.1.1.6/'});
+    serviceVersion='f'.repeat(64);
+    return route.fulfill({status:503,body:'fixture interrupted'})
+   }
+   accounts.push(data);return route.fulfill({json:{}})
+  }
   if(u.pathname==='/api/config'&&method==='POST'){
-   assert.equal(request.headers()['x-homehub-services-revision'],'a'.repeat(64));
+   assert.equal(request.headers()['x-homehub-services-revision'],serviceVersion);
    const rows=request.postDataJSON();configWrites.push(rows);
    if(blockedStatus)return route.fulfill({status:blockedStatus,contentType:'text/html; charset=utf-8',body:'<!doctype html><title>网站防火墙</title><p>blocked fixture</p>'});
    config=rows.map(({keep_url,...s})=>keep_url?{...s,url:config.find(o=>o.id===s.id).url}:s);
-   return route.fulfill({json:{}})
+   serviceVersion=String(configWrites.length).repeat(64);
+   return route.fulfill({headers:{'X-HomeHub-Services-Revision':serviceVersion},json:{}})
   }
   if(u.pathname==='/api/history/settings'){
    assert.equal(method,'POST');
@@ -221,8 +234,22 @@ async function checkSettings(browser){
    catalog.revision+='1';
    return route.fulfill({json:{revision:catalog.revision}})
   }
-  if(u.pathname==='/api/bookmarks'&&method==='POST'){
-   catalog={...catalog,...request.postDataJSON()};return route.fulfill({json:{}})
+  if(u.pathname==='/api/direct-links')linkReads++;
+  if(u.pathname==='/api/bookmarks/changes'){
+   assert.equal(request.headers()['if-match'],catalog.revision);
+   const change=request.postDataJSON();catalogWrites.push(change);
+   for(const key of ['items','groups']){
+    const rows=catalog[key];
+    for(const op of change[key]){
+     if(op.remove)rows[op.index]=null;
+     else rows[op.index]={...rows[op.index],...op.set}
+    }
+    catalog[key]=rows.filter(Boolean)
+   }
+   catalog.revision+='1';
+   const json={revision:catalog.revision};
+   if(change.links)json.direct_links=catalog.groups.filter(g=>g.hub).map(g=>({Name:g.name,Items:catalog.items.filter(b=>b.group===g.name).map((b,i)=>({...b,key:'key-'+i}))}));
+   return route.fulfill({json})
   }
   if(u.pathname==='/api/layout'&&method==='POST'){
    const {page,width,card,columns}=request.postDataJSON();
@@ -243,7 +270,7 @@ async function checkSettings(browser){
    assert.equal(request.headers()['x-homehub-view'],'hub');
    Object.assign(responses[u.pathname],{device_metrics:{nas:{state:'ok',cpu_percent:7}},device_status:responses['/api/status'],direct_links:[{Name:'First',Items:[{title:'First link',url:'https://example.org:8443/path%2Ffile?key=1&tab=2#top',key:'first'}]}]})
   }
-  if(Object.hasOwn(responses,u.pathname))return route.fulfill({headers:u.pathname==='/api/config'?{'X-HomeHub-Services-Revision':'a'.repeat(64)}:{},json:responses[u.pathname]});
+  if(Object.hasOwn(responses,u.pathname))return route.fulfill({headers:u.pathname==='/api/config'?{'X-HomeHub-Services-Revision':serviceVersion}:{},json:responses[u.pathname]});
   return route.fulfill({status:404,body:'unknown fixture path'});
  });
  const atSettings=async()=>{await page.getByRole('button',{name:'设置',exact:true}).click();await page.locator('#settingsMenu').waitFor()};
@@ -393,6 +420,11 @@ async function checkSettings(browser){
   await page.locator('#catalogMessage').filter({hasText:'其他页面'}).waitFor();
   assert.equal(await retained.evaluate(node=>node.isConnected),true);
   assert.equal(reads,prevReads);conflict=false;
+  const prevLinks=linkReads;
+  await children.first().locator('.rowName').click();await page.locator('#bookTitle').fill('Alpha renamed');
+  await page.locator('#saveBook').click();await page.locator('#bookEditor').waitFor({state:'hidden'});
+  assert.deepEqual(catalogWrites.at(-1),{items:[{index:1,set:{title:'Alpha renamed'}}],groups:[],links:false});
+  assert.equal(reads,prevReads);assert.equal(linkReads,prevLinks);
   await page.locator('#filterBook').fill('');
   await page.locator('#diagnostics').click();
   const backupPage=page.locator('#adminPanels > section#diag > #backupPage');
@@ -724,6 +756,7 @@ async function checkSettings(browser){
   const list=page.locator('#serviceRows .service-edit'),search=page.locator('#filterDevices');
   assert.equal(await list.count(),2);
   assert.equal(await page.locator('.service-edit[open]').count(),0);
+  assert.equal(await list.locator('input,select,button').count(),0,'collapsed editors are lazy');
   await page.locator('#toggleDevices').click();
   assert.equal(await page.locator('.service-edit[open]').count(),2);
   assert.equal(await page.locator('.account[open]').count(),0);
@@ -737,7 +770,11 @@ async function checkSettings(browser){
   await page.locator('#appendServices').click();
   assert.equal(await list.count(),3);assert.equal(config.length,2);
   deviceChanged=true;
-  await page.locator('#diagnostics').click();
+  for(const id of ['menuCatalog','menuSite','menuSecurity','menuRuntime','closeSettings','diagnostics']){
+   await page.locator('#'+id).click();
+   await page.locator('#keepDraft').click();assert.equal(await list.count(),3);
+  }
+  await page.keyboard.press('Escape');
   await page.locator('#keepDraft').click();assert.equal(await list.count(),3);
   await page.locator('#diagnostics').click();await page.locator('#leaveDraft').click();
   await backupPage.waitFor();
@@ -769,8 +806,13 @@ async function checkSettings(browser){
   await page.locator('#save').click();
   assert.equal(accounts.length,0);
   await panel.getByLabel('设备密码').fill('only-for-fixture');
+  const retainedField=await panel.getByLabel('设备密码').elementHandle();
+  await search.fill('NAS');
   await page.locator('#serviceRows').getByText('↓ 下移').first().click();
+  assert.equal(await search.inputValue(),'NAS');
+  assert.ok(await retainedField.evaluate(el=>el.isConnected),'move must keep the mounted controls');
   assert.equal(await panel.getByLabel('设备密码').inputValue(),'only-for-fixture');
+  await search.fill('');
   await page.locator('#editor details').last().locator('summary').click();
   await page.locator('#exportJson').click();
   assert.doesNotMatch(await page.locator('#config').inputValue(),/only-for-fixture|sample-user/);
@@ -789,7 +831,7 @@ async function checkSettings(browser){
   assert.ok(configWrites.every(rows=>rows.length===2&&rows.every(s=>s.keep_url===true&&!('url' in s))));
   assert.equal(config.find(s=>s.id===box.id).url,box.url);
   assert.doesNotMatch(JSON.stringify(config),/only-for-fixture|sample-user/);
-  assert.deepEqual(accounts,[{id:box.id,url:box.url,mode:'adapt',user:'sample-user',password:'only-for-fixture',remove:false}]);
+  assert.deepEqual(accounts,[{id:box.id,mode:'adapt',user:'sample-user',password:'only-for-fixture',remove:false}]);
   await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
   assert.equal(await panel.getByLabel('设备密码').inputValue(),'');
   assert.equal(await autoFill.isChecked(),false);
@@ -799,8 +841,20 @@ async function checkSettings(browser){
   assert.equal(accounts[1].user,'');assert.equal(accounts[1].password,'fixture-pass');
   await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
   await panel.getByRole('button',{name:'清除已保存的账号'}).click();
-  await page.locator('#cancel').click();assert.equal(accounts.length,2);
-  await page.locator('#menuCatalog').click();await page.locator('#catalogPage').waitFor();
+  await page.locator('#cancel').click();await page.locator('#leaveDraft').click();assert.equal(accounts.length,2);
+  await page.locator('#catalogPage').waitFor();
+  await page.locator('#editor').waitFor({state:'hidden'});
+  await page.locator('#menuServices').click();await editNAS.click();await panel.locator('summary').click();
+  await autoFill.uncheck();await panel.getByLabel('设备密码').fill('retry-fixture');
+  const beforeRace=configWrites.length;
+  raceAccount=true;
+  await page.locator('#save').click();
+  await page.locator('#message').filter({hasText:'密码预填未完成'}).waitFor();
+  await page.locator('#save').click();
+  await page.locator('#message').filter({hasText:'其他页面'}).waitFor();
+  assert.equal(configWrites.length,beforeRace+1,'a failed login must not resubmit the device list');
+  assert.ok(config.some(s=>s.id==='camera'));assert.equal(accounts.length,2);
+  await page.locator('#menuCatalog').click();await page.locator('#leaveDraft').click();await page.locator('#catalogPage').waitFor();
   await page.locator('#closeSettings').click();
   // The exported markup is inert; nothing is saved or fetched on preview.
   await atSettings();
@@ -911,6 +965,7 @@ async function checkBookmarkLoading(browser){
  page.setDefaultTimeout(6000);
  page.on('pageerror',e=>errors.push(e.message));
  const items=Array.from({length:100},(_,n)=>({title:'Book '+n,url:'https://nas.example.test:5443/library/'+n+'?filter=a%2Bb&sort=desc#video',key:'item-'+n}));
+ let linkStatus=503;
  const services=Array.from({length:24},(_,n)=>({id:'unit-'+n,name:'Device '+n,mode:'direct',url:'http://10.0.0.'+(n+1)+'/'}));
  await ctx.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
@@ -924,6 +979,7 @@ async function checkBookmarkLoading(browser){
    assert.equal(req.headers()['x-homehub-view'],'hub');
    return route.fulfill({json:{services,verbose_proxy:true,device_status:[],device_metrics:{},direct_links:[{Name:'Private',Items:items}]}})
   }
+  if(path==='/api/direct-links')return linkStatus?route.fulfill({status:linkStatus,body:''}):route.fulfill({json:[{Name:'Private',Items:items}]});
   if(path==='/api/quick-sites'){
    assert.equal(url.search,'','search query stays on the device');
    return route.fulfill({json:[{title:'Example',url:'https://example.org/',group:'Favorites'}]})
@@ -973,6 +1029,14 @@ async function checkBookmarkLoading(browser){
   assert.equal(await first.getAttribute('href'),'https://updated.example.org/');
   await first.scrollIntoViewIfNeeded();await first.locator('img').waitFor();
   assert.equal(requests.filter(path=>path==='/link-icon/replacement').length,1);
+  await page.evaluate(()=>loadDirectLinks());
+  assert.equal(await first.getAttribute('href'),'https://updated.example.org/');
+  linkStatus=0;await page.locator('.link-retry button').click();
+  await page.locator('#directLinks .direct-site').filter({hasText:'Book 0'}).waitFor();
+  assert.equal(await first.getAttribute('href'),items[0].url);
+  linkStatus=403;await page.evaluate(()=>loadDirectLinks());
+  assert.equal(await page.locator('#directLinks .direct-site').count(),0);
+  assert.equal(await page.evaluate(()=>privateGroups.length),0);
   assert.deepEqual(errors,[]);
   console.log('Bookmark first view: one config request, '+count+' of '+items.length+' private icons requested before scrolling')
  }finally{await ctx.close()}

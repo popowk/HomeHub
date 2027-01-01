@@ -113,3 +113,43 @@ func TestParallelCatalogReads(t *testing.T) {
 		})
 	}
 }
+
+func TestIconSnapshotTracksInlineEditAndRemoval(t *testing.T) {
+	a := &App{file: filepath.Join(t.TempDir(), "services.json")}
+	path := a.dataPath("bookmarks.json")
+	content := func(visibility string) []byte {
+		return []byte(`{"groups":[{"name":"test","visibility":"` + visibility + `"}],"items":[{"title":"A","group":"test","url":"https://example.org/"}]}`)
+	}
+	if err := os.WriteFile(path, content("signed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.readCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if snap, err := a.catalogFor(true); err != nil || snap != first {
+			t.Fatal("unchanged icon burst did not reuse the snapshot")
+		}
+	}
+	time.Sleep(15 * time.Millisecond)
+	if err := os.WriteFile(path, content("hidden"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := a.catalogFor(true); err != nil || next == first || len(next.icons[true]) != 0 {
+		t.Fatal("stale visibility after in-place edit")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := a.catalogFor(true); err != nil || next.revision != contentRevision(initialBookmarks) {
+		t.Fatal("failed to restore built-in catalog")
+	}
+}

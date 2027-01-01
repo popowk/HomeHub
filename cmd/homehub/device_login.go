@@ -98,10 +98,24 @@ func (a *App) deviceLoginSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	// Bind a revisioned edit to the exact server-side address and mode.
+	// Older clients instead supply the full URL for an exact match.
+	revs := r.Header.Values(serviceRevisionHeader)
+	byRevision := len(revs) > 0
+	if byRevision {
+		if len(revs) != 1 || !validServiceRevision(revs[0]) || in.URL != "" || in.Mode == "" {
+			http.Error(w, "无效的设备版本或地址", 400)
+			return
+		}
+		if revs[0] != serviceRevision(a.services) {
+			http.Error(w, errStaleServiceRevision.Error(), http.StatusPreconditionFailed)
+			return
+		}
+	}
 	a.fillMu.Lock()
 	defer a.fillMu.Unlock()
 	for _, s := range a.services {
-		if s.ID != in.ID || s.URL != in.URL || (in.Mode != "" && in.Mode != s.Mode) {
+		if s.ID != in.ID || (!byRevision && s.URL != in.URL) || (in.Mode != "" && in.Mode != s.Mode) {
 			continue
 		}
 		if in.Remove {

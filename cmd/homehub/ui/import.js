@@ -124,9 +124,9 @@ $('applyImport').onclick=async()=>{
  const ticket=catalogRead;
  writing=true;$('settingsMenu').inert=true;importSummary.textContent='正在导入…';
  try{
+  $('filterBook').value='';
   await storeBooks(books.concat(items),categories.concat(groups));
   if(ticket!==catalogRead)return;
-  $('filterBook').value='';await readBooks();loadDirectLinks();
   if(revision)setText('catalogMessage','已导入 '+items.length+' 个网站')
  }catch(e){
   if(ticket===catalogRead)importSummary.textContent=e.status===409?'网站已变化，请重新打开设置。':e.status===413?'书签数据超过 2 MB，请分批导入。':'导入失败，请检查网址与分类。'

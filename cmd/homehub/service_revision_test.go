@@ -119,3 +119,47 @@ func TestServicesRevisionPreventsStaleDraftOverwrite(t *testing.T) {
 		t.Fatal("address, binding or order lost")
 	}
 }
+
+func TestRevisionBoundAccountSave(t *testing.T) {
+	a, cookie := navFixture(t)
+	box := a.services[0]
+	post := func(path, body, rev string, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("POST", a.origin+path, strings.NewReader(body))
+		r.Header.Set("Origin", a.origin)
+		r.Header.Set("Content-Type", "application/json")
+		if rev != "" {
+			r.Header.Set(serviceRevisionHeader, rev)
+		}
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%s: got %d, want %d", path, w.Code, code)
+		}
+		return w
+	}
+	const login = "/api/device-login"
+	const account = `{"id":"box","mode":"adapt","password":"fixture"}`
+	before := serviceRevision(a.services)
+	w := post("/api/config", `[{"id":"box","mode":"adapt","name":"Renamed","keep_url":true}]`, before, 200)
+	current := w.Header().Get(serviceRevisionHeader)
+	if current == before || current != serviceRevision(a.services) {
+		t.Fatal("config response must identify exactly the saved draft")
+	}
+	post(login, account, "", 409)
+	post(login, account, before, 412)
+	post(login, account, "broken", 400)
+	post(login, `{"id":"box","mode":"direct","remove":true}`, current, 409)
+	post(login, `{"id":"box","remove":true}`, current, 400)
+	post(login, `{"id":"box","mode":"adapt","url":"https://10.1.1.5","remove":true}`, current, 400)
+	post(login, account, current, 200)
+	post(login, `{"id":"box","mode":"adapt","remove":true}`, before, 412)
+	if _, ok := a.savedLogin(box); !ok {
+		t.Fatal("stale removal changed a saved login")
+	}
+	post(login, `{"id":"box","mode":"adapt","remove":true}`, current, 200)
+	if _, ok := a.savedLogin(box); ok {
+		t.Fatal("account not cleared")
+	}
+}

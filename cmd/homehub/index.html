@@ -333,7 +333,7 @@ restoreSky();
 <button id="toggleDevices" type="button" aria-controls="serviceRows">展开全部</button></div>
 <button id="batchOpen" type="button">批量添加</button><button id="addService" type="button">＋ 添加设备</button><button id="cancel">取消</button><button data-primary id="save">保存</button>
 </div><p id="message" role="status"></p></div>
-<div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改并查看备份</button></div></div>
+<div id="deviceGuard" class="deviceGuard" hidden>设备修改尚未保存。<div class="reviewActions"><button type="button" id="keepDraft">继续编辑</button><button type="button" id="leaveDraft">放弃修改</button></div></div>
 <div id="serviceRows"></div><div id="deviceEmpty" role="status" hidden></div>
 <details id="deviceBackup"><summary>导入与导出</summary><textarea id="config" aria-label="设备配置 JSON" spellcheck="false"></textarea><a class="action" href="/api/config/export" download>导出配置</a><button id="exportJson">生成 JSON</button><button id="importJson">导入 JSON</button></details></dialog>
 <dialog id="batchPanel" aria-labelledby="batchHeading">

@@ -56,7 +56,7 @@ function listDevices(){
  }
  for(const s of services)if(matchesDevice(s,q))add(s.name,'设备',s.group,'',s);
  for(const g of privateGroups)for(const b of g.Items){
-  if(assistant.matches([g.Name,b.title,b.url,b.description].join(' ').toLowerCase(),q))add(b.title,'书签',g.Name,b.url)
+  if(assistant.matches(b.searchText??=[g.Name,b.title,b.url,b.description].join(' ').toLowerCase(),q))add(b.title,'书签',g.Name,b.url)
  }
  if(q)for(const b of quickSites)if(assistant.matches(b.text,q))add(b.title,'导航',b.group,b.url);
  choices.replaceChildren(results);deviceTabs.paint();

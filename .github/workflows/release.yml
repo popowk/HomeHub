@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
-          cache: false
+          cache: true
       - run: go test -race ./... && go vet ./...
       - run: bash -n scripts/publish-release.sh && sh -n container-entrypoint.sh && sh -n updater.sh && sh -n scripts/soak-test.sh && bash -n scripts/mirror-dockerhub.sh
       - name: Check frontend and maintenance scripts
@@ -62,11 +62,25 @@ jobs:
           curl -fsS -b /tmp/homehub-permissions-cookie http://127.0.0.1:18099/api/config >/dev/null
       - name: Short isolated soak test
         run: sh scripts/soak-test.sh smoke homehub-test
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: homehub-playwright-npm-${{ runner.os }}-${{ runner.arch }}-1.52.0
       - name: Native browser login regression (Chromium Firefox WebKit)
+        env:
+          PW_VERSION: '1.52.0'
         run: |
-          npm install --no-save --no-package-lock playwright@1.52.0
-          npx playwright install --with-deps chromium firefox webkit
-          node tests/browser-login.cjs
+          npm install --prefer-offline --no-save --no-package-lock "playwright@$PW_VERSION"
+          # Use matching prebuilt system packages. Only a pull failure uses the host installer.
+          image="mcr.microsoft.com/playwright:v$PW_VERSION-noble"
+          if timeout 180 docker pull "$image"; then
+            docker run --rm --init --network host --shm-size=1g -w /repo \
+              -v "$PWD/tests:/repo/tests:ro" -v "$PWD/cmd:/repo/cmd:ro" \
+              -v "$PWD/node_modules:/repo/node_modules:ro" "$image" node tests/browser-login.cjs
+          else
+            npx playwright install --with-deps chromium firefox webkit
+            node tests/browser-login.cjs
+          fi
       - if: always()
         run: |
           docker logs homehub-test || true

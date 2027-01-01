@@ -57,7 +57,7 @@ $('passwordDetails').ontoggle=()=>{if(!$('passwordDetails').open)clearPasswordFi
 
 $('closeSettings').onclick=()=>$('settingsMenu').close();
 $('settingsMenu').oncancel=e=>{
- if(passwordSaving||savingSnapshot){e.preventDefault();return}
+ if(passwordSaving||savingSnapshot||guardDevices($('closeSettings'))){e.preventDefault();return}
  const review=$('backupPage').querySelector('.versionActions [aria-expanded=true],#cleanLegacy[aria-expanded=true]');
  if(review){e.preventDefault();closeReview();review.focus()}
 };

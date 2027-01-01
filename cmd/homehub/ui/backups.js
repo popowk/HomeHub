@@ -14,16 +14,6 @@ function backupStatus(text='',tone=''){
 }
 $('diagnostics').onclick=()=>{
  if(writing||savingSnapshot||currentPane===$('diag'))return;
- if($('editor').open){
-  if($('editor').inert)return;
-  const dirty=draft.some(s=>accountEdits.has(s))||JSON.stringify(draft)!==JSON.stringify([...draftBase.values()])||$('config').dataset.edited;
-  if(dirty){
-   $('deviceGuard').hidden=false;$('keepDraft').focus();$('deviceGuard').scrollIntoView({block:'nearest'});return
-  }
- }
- openMaintenance()
-};
-function openMaintenance(){
  adminPage('diagnostics');
  setText('updateResult','');$('logSearch').value='';$('legacyList').hidden=true;expandedHistory=false;
  const s=$('logService');s.replaceChildren(new Option('全部设备',''));
@@ -32,10 +22,7 @@ function openMaintenance(){
  // Reapply the reset filters even if the server returns the same events.
  resetLogView();
  refreshBackups();readCaptureSetting();refreshLogs()
-}
-$('config').oninput=()=>{$('config').dataset.edited='true'};
-$('keepDraft').onclick=()=>{$('deviceGuard').hidden=true;$('save').focus()};
-$('leaveDraft').onclick=()=>{if(!$('editor').inert)openMaintenance()};
+};
 function showPolicy(){
  for(const [key,value] of Object.entries(backupPolicy.settings))policyForm.elements.namedItem(key).value=value;
  $('backupTime').disabled=$('backupFrequency').value==='off';

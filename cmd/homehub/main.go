@@ -429,7 +429,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case "/api/card-values":a.cardValues(w,r)
  case "/api/bookmarks/checks":a.checksAPI(w,r)
  case "/api/bookmarks/order":a.orderBookmarks(w,r)
- case "/api/bookmarks":a.editBookmarks(w,r)
+ case "/api/bookmarks","/api/bookmarks/changes":a.editBookmarks(w,r)
  case "/api/bookmarks/title":a.bookmarkTitle(w,r)
  case "/api/device-login":a.deviceLoginSettings(w,r)
  case "/device-fill":
@@ -512,6 +512,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if errors.Is(e,errStaleServiceRevision){http.Error(w,e.Error(),http.StatusPreconditionFailed);return}
    http.Error(w,e.Error(),400);return
   }
+  // A follow-up account save must use this commit's revision, not a fresh read.
+  w.Header().Set(serviceRevisionHeader,serviceRevision(ss))
   a.event("config_saved","",200,0,"");fmt.Fprintln(w,"{}")
  case "/logout":
   if !a.requirePost(w,r){return}
