@@ -26,9 +26,7 @@ async function testDevice(id){
  root.textContent='正在从 HomeHub 检测 '+device.name+'…';
  root.setAttribute('aria-busy','true');
  directLink($('probeDirect'),null);
- $('probeDetails').open=false;$('probeDetails').hidden=true;$('probeResult').textContent='';$('probeCertificate').replaceChildren();
- $('probeCopy').hidden=true;$('probeCopy').onclick=null;$('probeCopyText').hidden=true;$('probeCopyText').value='';
- setText('probeCopyStatus','');
+ if(typeof resetProbeReport==='function')resetProbeReport();
  retry.onclick=()=>testDevice(id);retry.disabled=true;
  if(!dialog.open)dialog.showModal();
  dialog.scrollTop=0;
@@ -58,7 +56,8 @@ $('probeClose').onclick=()=>$('probeDialog').close();
 $('probeDialog').onclose=()=>{
  if($('probeDialog').open)return;
  pendingProbe?.abort();
- $('probeCopy').onclick=null;$('probeRetry').onclick=null;$('probeCopyText').value='';
+ $('probeRetry').onclick=null;
+ if(typeof resetProbeReport==='function')resetProbeReport();
  directLink($('probeDirect'),null)
 };
 

@@ -37,10 +37,8 @@ func (p PasswordRecord) decode()([]byte,[]byte,bool){
 }
 func (a *App) loadPassword()error{
  f,e:=os.Open(a.passwordPath());if os.IsNotExist(e){return nil};if e!=nil{return e};defer f.Close()
- d:=json.NewDecoder(io.LimitReader(f,4096));d.DisallowUnknownFields()
  var p PasswordRecord
- if e=d.Decode(&p);e!=nil{return e}
- var trailing any;if d.Decode(&trailing)!=io.EOF{return errors.New("invalid password record")}
+ if e=decodeOne(io.LimitReader(f,4096),&p,"invalid password record");e!=nil{return e}
  if _,_,ok:=p.decode();!ok{return errors.New("invalid password record")}
  a.storedPassword=&p;return nil
 }

@@ -5,7 +5,6 @@ package main
 // and discards it on logout or credential rotation. Registered addresses, keys
 // and credentials originate in trusted server-owned state, never request fields.
 import (
-	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/hex"
@@ -170,59 +169,9 @@ func (s *nativeOpenWrtStatusReader) Status(ctx context.Context) (nativeOpenWrtSt
 	if e := ctx.Err(); e != nil {
 		return zero, e
 	}
-	// Limits and SID format were checked at construction. No parameters come from the client.
-	body, _ := json.Marshal(struct {
-		Version string `json:"jsonrpc"`
-		ID      int    `json:"id"`
-		Method  string `json:"method"`
-		Params  [4]any `json:"params"`
-	}{"2.0", nativeStatusID, "call", [4]any{s.credential, "system", "info", struct{}{}}})
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, s.ep.origin+"/ubus", bytes.NewReader(body))
+	raw, e := s.openWrtOp(ctx, "info", "", nil)
 	if e != nil {
-		return zero, errNativeRegistration
-	}
-	req.Header.Set("Content-Type", "application/json")
-	var env struct {
-		Version string            `json:"jsonrpc"`
-		ID      *int              `json:"id"`
-		Result  []json.RawMessage `json:"result"`
-		Error   *struct {
-			Code *int `json:"code"`
-		} `json:"error"`
-	}
-	if e = s.readResponse(req, &env); e != nil {
 		return zero, s.endAttempt(e)
-	}
-	if env.Version != "2.0" || env.ID == nil || *env.ID != nativeStatusID {
-		return zero, errNativeStatusReply
-	}
-	if env.Error != nil {
-		if env.Error.Code == nil || env.Result != nil {
-			return zero, errNativeStatusReply
-		}
-		switch *env.Error.Code {
-		case -32001:
-			return zero, s.endAttempt(errNativeStatusAuth)
-		case -32002:
-			return zero, s.endAttempt(errNativeStatusDenied)
-		case -32000, -32601:
-			return zero, errNativeStatusMissing
-		default:
-			return zero, errNativeStatusUpstream
-		}
-	}
-	var code *int
-	if len(env.Result) < 1 || len(env.Result) > 2 || json.Unmarshal(env.Result[0], &code) != nil || code == nil {
-		return zero, errNativeStatusReply
-	}
-	switch *code {
-	case 0:
-	case 6:
-		return zero, s.endAttempt(errNativeStatusDenied)
-	case 3, 4:
-		return zero, errNativeStatusMissing
-	default:
-		return zero, errNativeStatusUpstream
 	}
 	var info struct {
 		Uptime *uint64 `json:"uptime"`
@@ -231,7 +180,7 @@ func (s *nativeOpenWrtStatusReader) Status(ctx context.Context) (nativeOpenWrtSt
 			Free  *uint64 `json:"free"`
 		} `json:"memory"`
 	}
-	if len(env.Result) != 2 || json.Unmarshal(env.Result[1], &info) != nil || info.Uptime == nil || info.Memory == nil || info.Memory.Total == nil || *info.Memory.Total == 0 || info.Memory.Free == nil || *info.Memory.Free > *info.Memory.Total {
+	if json.Unmarshal(raw, &info) != nil || info.Uptime == nil || info.Memory == nil || info.Memory.Total == nil || *info.Memory.Total == 0 || info.Memory.Free == nil || *info.Memory.Free > *info.Memory.Total {
 		return zero, errNativeStatusReply
 	}
 	return nativeOpenWrtStatus{*info.Uptime, *info.Memory.Total, *info.Memory.Free}, nil

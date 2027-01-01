@@ -487,7 +487,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
    data,err:=json.Marshal(meta)
    a.mu.RUnlock()
    if err!=nil{http.Error(w,"配置生成失败",500);return}
-   writeConfigResponse(w,r,append(data,'\n'));return
+   writeHubResponse(w,r,append(data,'\n'));return
   }
   if !a.requirePost(w,r){return}
   var rev string

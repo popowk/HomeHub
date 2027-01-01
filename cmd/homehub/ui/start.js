@@ -27,6 +27,7 @@ async function fetchJSON(path,options,onHeaders){
    await new Promise(resolve=>setTimeout(resolve,350));
    r=await read()
   }
+  if(r.status===304&&options?.headers?.['If-None-Match'])return null;
   if(!r.ok){
    report('http',r.status);
    const messages={401:'登录已失效',403:'来源校验或权限不足',429:'请求过于频繁',502:'上游连接失败',503:'服务暂不可用'};

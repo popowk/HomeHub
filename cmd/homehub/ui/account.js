@@ -128,7 +128,7 @@ $('metricsSave').onclick=async()=>{
  }
  if(Object.keys(targets).length>metricsLimit){msg.textContent='最多 '+metricsLimit+' 台设备';return}
  save.disabled=true;
- try{await fetchJSON(metricsAPI,jsonPost(targets));$('metricsDialog').close();refreshDeviceMetrics()}
+ try{await fetchJSON(metricsAPI,jsonPost(targets));$('metricsDialog').close();invalidateStatus();refreshDeviceMetrics()}
  catch(e){msg.textContent='保存失败：'+e.message}
  finally{save.disabled=false}
 };

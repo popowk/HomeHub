@@ -106,6 +106,11 @@ function probeTime(ms){
  return Number.isFinite(ms)&&ms>=0?(ms===0?'<1 ms':ms+' ms'):''
 }
 
+function resetProbeReport(){
+ $('probeDetails').open=false;$('probeDetails').hidden=true;$('probeResult').textContent='';$('probeCertificate').replaceChildren();
+ $('probeCopy').hidden=true;$('probeCopy').onclick=null;$('probeCopyText').hidden=true;$('probeCopyText').value='';
+ setText('probeCopyStatus','');
+}
 function enableProbeCopy(summary){
  const button=$('probeCopy'),status=$('probeCopyStatus'),area=$('probeCopyText');
  button.hidden=false;

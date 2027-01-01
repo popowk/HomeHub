@@ -1,8 +1,6 @@
 package main
 
 import (
- "encoding/json"
- "io"
  "net/http"
  "strings"
  "time"
@@ -43,11 +41,8 @@ func(a *App) browserDiagnostics(w http.ResponseWriter,r *http.Request){
  if r.Method!="POST"{http.Error(w,"Method not allowed",405);return}
  if !a.sameOrigin(r){http.Error(w,"Forbidden",403);return}
  if !a.getRuntimeConfig().VerboseProxy{http.Error(w,"Detailed diagnostics disabled",409);return}
- r.Body=http.MaxBytesReader(w,r.Body,8192)
- d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
  var es []BrowserEvent
- if d.Decode(&es)!=nil||len(es)==0||len(es)>24{http.Error(w,"Invalid events",400);return}
- var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Invalid events",400);return}
+ if !decodeBody(w,r,8192,&es)||len(es)==0||len(es)>24{http.Error(w,"Invalid events",400);return}
  a.mu.RLock();ids:=map[string]bool{"":true};for _,s:=range a.services{ids[s.ID]=true};a.mu.RUnlock()
  for _,e:=range es{
   if !validBrowserArea(e)||!browserDetails[e.Kind][e.Detail]||!ids[e.Service]||e.Status<0||e.Status>599||(e.Status!=0&&e.Kind!="api_error"){http.Error(w,"Invalid event",400);return}

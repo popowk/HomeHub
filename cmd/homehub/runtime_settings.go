@@ -3,7 +3,6 @@ package main
 import (
  "encoding/json"
  "errors"
- "io"
  "net/http"
  "os"
  "path/filepath"
@@ -52,12 +51,9 @@ func (a *App) runtimeSettings(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json")
  if r.Method=="GET"{_=json.NewEncoder(w).Encode(a.getRuntimeConfig());return}
  if !a.requirePost(w,r){return}
- r.Body=http.MaxBytesReader(w,r.Body,4096)
- d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
  previous:=a.getRuntimeConfig().LogDays
  c:=RuntimeConfig{LogDays:previous}
- if d.Decode(&c)!=nil||!c.valid(){http.Error(w,"Invalid settings",400);return}
- var trailing any;if d.Decode(&trailing)!=io.EOF{http.Error(w,"Invalid settings",400);return}
+ if !decodeBody(w,r,4096,&c)||!c.valid(){http.Error(w,"Invalid settings",400);return}
  if e:=a.saveRuntime(c);e!=nil{http.Error(w,"Unable to save settings",500);return}
  if c.LogDays<previous{a.pruneDiagnostics(time.Now())}
  a.event("runtime_settings_saved","",200,0,"")

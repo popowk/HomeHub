@@ -177,9 +177,7 @@ func (w *isolatedWorker) call(ctx context.Context, c isolatedCall) (isolatedResu
 	if e != nil || len(b2) > 256<<10 {
 		return result, errIsolated
 	}
-	dec := json.NewDecoder(bytes.NewReader(b2))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&result) != nil || dec.Decode(&struct{}{}) != io.EOF {
+	if !decodeSettings(bytes.NewReader(b2), &result) {
 		return isolatedResult{}, errIsolated
 	}
 	return result, nil
@@ -256,11 +254,8 @@ func (c *isolatedChild) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
 	var call isolatedCall
-	if d.Decode(&call) != nil || d.Decode(&struct{}{}) != io.EOF {
+	if !decodeBody(w, r, 32<<10, &call) {
 		http.Error(w, "invalid", 400)
 		return
 	}

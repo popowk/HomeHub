@@ -50,6 +50,34 @@ exports.hub=async (page,name)=>{
  }
  assert.equal(await page.locator('#appLANPassword,#pinPassword,#passwordForm,#serviceRows,#costForm').count(),0);
  assert.ok(shell.includes('adminFragment0'));
+ assert.equal(await page.locator('#calendarToggle,#monthPanel,#weatherTile,#toolTabs,#probeDetails,#probeCopy,#splitDialog,#remoteDialog,#manageCards').count(),0);
+ assert.equal(await page.locator('#skyStyle').textContent(),'');
+ await page.locator('#openSettings:not([disabled])').waitFor();
+ const seen=[];
+ const status=route=>{
+  seen.push(route.request().headers()['if-none-match']||'');
+  if(seen.length===2)return route.fulfill({status:304,headers:{etag:'W/"a"'}});
+  return route.fulfill({headers:{etag:'W/"a"'},json:{device_status:[{id:'box',state:'reachable'}],device_metrics:{}}})
+ };
+ await page.route('**/api/status',status);
+ try{
+  const result=await page.evaluate(async()=>{
+   await refreshStatus();
+   const initial=statusMap;
+   showConnection('offline');
+   await refreshStatus();
+   const unchanged=initial===statusMap&&$('connectionNotice').hidden;
+   watchVisibility();pollOverview();
+   const stale=refreshStatus();
+   invalidateStatus();
+   await stale;
+   const skipped=initial===statusMap;
+   await refreshStatus();
+   return [unchanged,skipped,initial!==statusMap]
+  });
+  assert.deepEqual(result,[true,true,true]);
+  assert.deepEqual(seen,['','W/"a"','W/"a"',''])
+ }finally{await page.unroute('**/api/status',status)}
  if(name!=='chromium')return;
  const response=await page.request.get(new URL('/hub',page.url()).href);
  assert.equal(response.status(),200);
@@ -91,7 +119,8 @@ exports.hub=async (page,name)=>{
 
 exports.checkModules=async page=>{
  const trends=route=>route.fulfill({json:{groups:[{source:'ithome',items:[{title:'Test story',url:'https://example.com/fixture'}]}]}});
- const cards=route=>route.fulfill({json:{values:[{label:'Count',value:'46'}]}});
+ let reads=0;
+ const cards=route=>{reads++;return route.fulfill({json:{values:[{label:'Count',value:'46'}]}})};
  await page.route('**/api/trends',trends);
  await page.route('**/api/card-values',cards);
  await page.evaluate(()=>{
@@ -99,6 +128,13 @@ exports.checkModules=async page=>{
   showCards([{id:'fixture',title:'Fixture',interval:300}])
  });
  await page.locator('#apiCards .api-row').filter({hasText:'46'}).waitFor();
+ const kept=await page.evaluate(async()=>{
+  const root=$('apiCards').firstElementChild;
+  await loadDirectLinks();
+  return root===$('apiCards').firstElementChild&&root.textContent.includes('46')
+ });
+ assert.ok(kept);
+ assert.equal(reads,1);
  await page.locator('#calendarToggle').click();
  await page.locator('#monthGrid .day-number').first().waitFor();
  assert.equal(await page.locator('#costForm').count(),0);
@@ -108,6 +144,9 @@ exports.checkModules=async page=>{
  assert.ok(await page.locator('#toolsStyle').evaluate(e=>e.sheet.cssRules.length>0));
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  await page.locator('#toolClose').click();
+ await page.evaluate(()=>paintSky(document.body,'rain'));
+ await page.waitForFunction(()=>$('skyStyle').textContent.includes('@keyframes sky-rain'));
+ await page.evaluate(()=>paintSky(document.body,''));
  await page.evaluate(()=>{applySite({...siteInfo,widgets:{}});showCards([])});
  await page.locator('#dayStrip').waitFor({state:'hidden'});
  await page.unroute('**/api/trends',trends);

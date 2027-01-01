@@ -153,7 +153,7 @@ function render(keepNative,links,previous=new Map()){
 }
 let configLoaded=false,loadingConfig=false;
 function showConnection(message,login=false){setText('connectionMessage',message);$('connectionNotice').hidden=false;$('loginAgain').hidden=!login}
-function clearConnection(){statusFailures=0;statusRetryAt=0;$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
+function clearConnection(){statusFailures=0;scheduleStatus(30000);$('connectionNotice').hidden=true;$('loginAgain').hidden=true}
 async function load(){
  if(loadingConfig)return;
  loadingConfig=true;
@@ -172,6 +172,7 @@ async function load(){
   $('lanAccessRow').hidden=lanManaged||!!d.shared_proxy_disabled||location.protocol!=='http:'||!(localIPv4(location.hostname)||d.loopback_lan_setup);
   $('ddnsPanel').hidden=!d.ddns_panel;$('ddnsPanel').dataset.managed=String(!!d.ddns_managed);
   setCapture(d.verbose_proxy===true);
+  invalidateStatus();
   services=d.services;applySite(d.site);for(const s of services){Object.defineProperty(s,"route",{value:d.device_routes?.[s.id]});Object.defineProperty(s,"prefill",{value:!!d.device_prefill?.[s.id],writable:true})}loopbackLANSetup=d.loopback_lan_setup===true;lanEntry=d.lan_entry===true&&(localAddress(location.hostname)||location.hostname==='127.0.0.1');sharedProxyDisabled=!!d.shared_proxy_disabled;adaptiveProxyStatus=d.adaptive_proxy_status||'unknown';setText('version',d.version);$('proxyPolicy').hidden=!sharedProxyDisabled;
   metrics=d.device_metrics;metricsLimit=d.metrics_limit||16;
   hasStatus=Array.isArray(d.device_status);
@@ -183,5 +184,5 @@ async function load(){
   if(e.status===401&&!configLoaded){location.replace('/login?reason=session');return}
   statusFailed();showConnection(e.status===401?'登录已失效，请重新登录。当前页面未自动刷新。':'HomeHub 暂时无法读取配置，可能正在更新或网络中断。'+e.message,e.status===401);
  }finally{loadingConfig=false}
- if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else if(!document.hidden)refreshDeviceMetrics(metrics)}
+ if(configLoaded&&$('connectionNotice').hidden){if(!hasStatus)refreshStatus();else refreshDeviceMetrics(metrics)}
 }

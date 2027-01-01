@@ -60,7 +60,7 @@ func TestConfigResponseCompression(t *testing.T) {
 		r.Header.Set("X-HomeHub-View", "hub")
 		r.Header.Set("Accept-Encoding", "gzip")
 		w := httptest.NewRecorder()
-		writeConfigResponse(w, r, expected)
+		writeHubResponse(w, r, expected)
 		if n < 2048 {
 			if !bytes.Equal(w.Body.Bytes(), expected) || w.Header().Get("Content-Encoding") != "" {
 				t.Fatal("small response was compressed")
@@ -76,6 +76,59 @@ func TestConfigResponseCompression(t *testing.T) {
 		if err != nil || !bytes.Equal(actual, expected) {
 			t.Fatal("reused gzip writer produced a different response")
 		}
+	}
+}
+
+func TestHubStatusRevalidation(t *testing.T) {
+	a, cookie := navFixture(t)
+	for i := 1; i < 64; i++ {
+		a.services = append(a.services, Service{ID: fmt.Sprintf("test%d", i)})
+	}
+	get := func(tag, encoding, view string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", a.origin+"/api/status", nil)
+		r.AddCookie(cookie)
+		r.Header.Set("X-HomeHub-View", view)
+		r.Header.Set("If-None-Match", tag)
+		r.Header.Set("Accept-Encoding", encoding)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	raw := get("", "", "hub")
+	tag := raw.Header().Get("ETag")
+	packed := get("", "gzip", "hub")
+	if raw.Code != 200 || tag == "" || packed.Header().Get("ETag") != tag ||
+		packed.Header().Get("Content-Encoding") != "gzip" || packed.Body.Len() >= raw.Body.Len() {
+		t.Fatalf("bad snapshots: %d %d", raw.Body.Len(), packed.Body.Len())
+	}
+	t.Logf("64 devices: %d bytes plain, %d gzip", raw.Body.Len(), packed.Body.Len())
+	z, err := gzip.NewReader(packed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	body, err := io.ReadAll(z)
+	if err != nil || !bytes.Equal(body, raw.Body.Bytes()) {
+		t.Fatal("status changed during compression")
+	}
+	w := get(tag, "gzip", "hub")
+	if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag || w.Header().Get("Cache-Control") != "no-store" ||
+		w.Header().Get("Content-Encoding") != "" || !strings.Contains(w.Header().Get("Vary"), "X-HomeHub-View") {
+		t.Fatalf("invalid revalidation: %d %v", w.Code, w.Header())
+	}
+	legacy := get(tag, "gzip", "")
+	var rows []serviceState
+	if legacy.Code != 200 || json.Unmarshal(legacy.Body.Bytes(), &rows) != nil || len(rows) != 64 {
+		t.Fatal("legacy status must remain an array")
+	}
+	a.metrics = &DeviceMetrics{targets: map[string]string{"box": "http://metrics.invalid"}}
+	w = get(tag, "", "hub")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "pending") || w.Header().Get("ETag") == tag {
+		t.Fatal("metrics-only change was missed")
+	}
+	a.services = a.services[:1]
+	if w = get(w.Header().Get("ETag"), "gzip", "hub"); w.Code != 200 || w.Header().Get("Content-Encoding") != "" {
+		t.Fatal("device change was missed or small reply compressed")
 	}
 }
 

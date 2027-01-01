@@ -18,6 +18,8 @@ function restoreSky(){
 function paintSky(root,scene){
  const old=root.querySelector(':scope > .weather-sky');
  if(!scene){old?.remove();root.removeAttribute('data-weather');return}
+ const style=document.getElementById('skyStyle');
+ if(style&&!style.textContent)needUI('sky');
  root.dataset.weather=scene;
  if(old)return;
  const sky=document.createElement('div');

@@ -41,25 +41,36 @@ const cardView=(()=>{
   })()
  }
  function render(list){
-  if(list)items=list;
-  if(!items.length&&!states.size)return;
-  observer?.disconnect();
-  for(const s of states.values()){clearTimeout(s.timer);s.root.remove()}
-  states.clear();
+  if(list){
+   items=list;
+   observer?.disconnect();
+   for(const s of states.values()){clearTimeout(s.timer);s.root.remove()}
+   states.clear()
+  }
   const stand=document.getElementById('apiCards');
-  const hosts=new Map(Array.from(document.querySelectorAll('[data-card-ref]'),el=>[el.dataset.cardRef,el]));
-  observer=new IntersectionObserver(entries=>{
+  if(items.length)observer??=new IntersectionObserver(entries=>{
    for(const e of entries){
     const s=states.get(e.target.dataset.apiId);
-    if(s&&s.root===e.target){s.visible=e.isIntersecting;tick(s)}
+    if(s?.root===e.target){s.visible=e.isIntersecting;tick(s)}
    }
   });
+  const hosts=new Map();
+  if(items.some(item=>item.ref)){
+   for(const el of document.querySelectorAll('[data-card-ref]'))hosts.set(el.dataset.cardRef,el)
+  }
   for(const item of items){
    const host=item.ref?hosts.get(item.ref):stand;
-   if(!host)continue;
-   const root=node('div','','api-strip'),s={item,root,due:0};
-   root.dataset.apiId=item.id;states.set(item.id,s);
-   paint(s);host.append(root);observer.observe(root)
+   let s=states.get(item.id);
+   if(s){
+    if(s.root.parentNode===host)continue;
+    observer.unobserve(s.root);clearTimeout(s.timer);s.visible=false;
+    if(!host){s.root.remove();states.delete(item.id);continue}
+   }else{
+    if(!host)continue;
+    s={item,root:node('div','','api-strip'),due:0};
+    s.root.dataset.apiId=item.id;states.set(item.id,s);paint(s)
+   }
+   host.append(s.root);observer.observe(s.root)
   }
   if(stand)stand.hidden=!stand.childElementCount||document.getElementById('directLinks').hidden
  }

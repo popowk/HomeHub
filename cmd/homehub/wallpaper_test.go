@@ -22,7 +22,7 @@ func TestSignedSkyFirstPaint(t *testing.T) {
 		for _, path := range []string{"/", "/hub"} {
 			w := navRequest(a, c, path, "", "")
 			html := w.Body.String()
-			if w.Code != 200 || strings.Contains(html, `data-sky-hint="61,1"`) != want || strings.Contains(html, "PrivateTown") {
+			if w.Code != 200 || !strings.Contains(html, "@keyframes sky-drift") || strings.Contains(html, `data-sky-hint="61,1"`) != want || strings.Contains(html, "PrivateTown") {
 				t.Fatal("wrong first paint", path, w.Code, want)
 			}
 			early, _, head := strings.Cut(html, "<style>")

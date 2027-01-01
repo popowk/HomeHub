@@ -5,6 +5,7 @@ package main
 // No browser credential extraction, raw RPC selector, UCI command, or password
 // storage. ACL decisions remain with rpcd and are never retried with new rights.
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,7 +41,7 @@ func newNativeOpenWrtGrant(ctx context.Context, reg nativeStatusRegistration, us
 	// rpcd's documented anonymous selector is used only for establishing an
 	// authenticated session. The status reader rejects it for every data request.
 	auth := &nativeStatusSession{ep: ep}
-	raw, e := openWrtSessionOp(ctx, auth, "login", strings.Repeat("0", 32), struct{ Username, Password string }{user, password})
+	raw, e := auth.openWrtOp(ctx, "login", "", &openWrtLogin{user, password})
 	if e != nil {
 		return nil, e
 	}
@@ -65,28 +66,36 @@ func (g *nativeOpenWrtGrant) logout(ctx context.Context) {
 	g.sid = ""
 	g.reader.Close()
 	if sid != "" {
-		_, _ = openWrtSessionOp(ctx, g.reader.nativeStatusSession, "destroy", sid, struct{}{})
+		_, _ = g.reader.openWrtOp(ctx, "destroy", sid, nil)
 		g.reader.ep.http.CloseIdleConnections()
 	}
 }
-func openWrtSessionOp(ctx context.Context, s *nativeStatusSession, op, sid string, opt any) (json.RawMessage, error) {
+
+type openWrtLogin struct {
+	User     string `json:"username"`
+	Password string `json:"password"`
+}
+
+// Only the three fixed calls below are available. The status reader holds
+// the session lock and always supplies its own validated credential.
+func (s *nativeStatusSession) openWrtOp(ctx context.Context, op, sid string, login *openWrtLogin) (json.RawMessage, error) {
+	object := "session"
+	var opt any = struct{}{}
 	switch op {
-	case "login":
-		fields, ok := opt.(struct{ Username, Password string })
-		if !ok {
-			return nil, errNativeAuthInput
-		}
-		opt = struct {
-			U string `json:"username"`
-			P string `json:"password"`
-		}{fields.Username, fields.Password}
-	case "destroy":
-		if sid == strings.Repeat("0", 32) {
+	case "info":
+		if s.credential == "" {
 			return nil, errNativeStatusAuth
 		}
-		// uhttpd adds its verified selector to the fourth argument. A caller
-		// must never inject a second session ID in those arguments.
-		opt = struct{}{}
+		object, sid = "system", s.credential
+	case "login":
+		if login == nil {
+			return nil, errNativeAuthInput
+		}
+		sid, opt = strings.Repeat("0", 32), login
+	case "destroy":
+		if sid == "" || sid == strings.Repeat("0", 32) {
+			return nil, errNativeStatusAuth
+		}
 	default:
 		return nil, errNativeAuthInput
 	}
@@ -95,12 +104,17 @@ func openWrtSessionOp(ctx context.Context, s *nativeStatusSession, op, sid strin
 		ID      int    `json:"id"`
 		Method  string `json:"method"`
 		Params  [4]any `json:"params"`
-	}{"2.0", nativeStatusID, "call", [4]any{sid, "session", op, opt}})
+	}{"2.0", nativeStatusID, "call", [4]any{sid, object, op, opt}})
 	if e != nil {
 		return nil, errNativeAuthInput
 	}
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, s.ep.origin+"/ubus", strings.NewReader(string(body)))
-	clear(body)
+	if op != "info" {
+		// Keep the HTTP reader independent of the temporary login buffer.
+		data := bytes.Clone(body)
+		clear(body)
+		body = data
+	}
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, s.ep.origin+"/ubus", bytes.NewReader(body))
 	if e != nil {
 		return nil, errNativeRegistration
 	}
@@ -110,7 +124,7 @@ func openWrtSessionOp(ctx context.Context, s *nativeStatusSession, op, sid strin
 		ID      *int              `json:"id"`
 		Result  []json.RawMessage `json:"result"`
 		Error   *struct {
-			Code int `json:"code"`
+			Code *int `json:"code"`
 		} `json:"error"`
 	}
 	if e = s.readResponse(req, &env); e != nil {
@@ -123,8 +137,19 @@ func openWrtSessionOp(ctx context.Context, s *nativeStatusSession, op, sid strin
 		if env.Result != nil {
 			return nil, errNativeStatusReply
 		}
-		switch env.Error.Code {
-		case -32001, -32002:
+		if env.Error.Code == nil {
+			if op == "info" {
+				return nil, errNativeStatusReply
+			}
+			return nil, errNativeStatusUpstream
+		}
+		switch *env.Error.Code {
+		case -32001:
+			if op == "info" {
+				return nil, errNativeStatusAuth
+			}
+			return nil, errNativeStatusDenied
+		case -32002:
 			return nil, errNativeStatusDenied
 		case -32000, -32601:
 			return nil, errNativeStatusMissing
