@@ -68,6 +68,49 @@ class Retention(unittest.TestCase):
             git.assert_called_with("push", "--atomic", "--force-with-lease=refs/tags/v0.1.5:" + SHA,
                                    "origin", ":refs/tags/v0.1.5")
 
+    def test_lost_release_response(self):
+        old = release("v0.1.267", id=4)
+        failure = p.subprocess.CalledProcessError(1, ["gh", "api"])
+        for present in (False, True):
+            rows = [release()] + ([old] if present else [])
+            with self.subTest(present=present), patch.object(p.time, "sleep"), \
+                    patch.object(p, "api", return_value=old), patch.object(p, "pages", return_value=rows), \
+                    patch.object(p, "check") as check, patch.object(p, "delete", side_effect=[failure, None]) as delete:
+                p.delete_release(TAG, old)
+                check.assert_called_once_with(TAG)
+                self.assertEqual([c.args[0] for c in delete.call_args_list],
+                                 [p.API + "/releases/4"] * (2 if present else 1))
+
+    def test_release_retry_stops_on_change_or_second_failure(self):
+        old = release("v0.1.267", id=4)
+        failure = p.subprocess.CalledProcessError(1, ["gh", "api"])
+        with patch.object(p.time, "sleep"), patch.object(p, "check") as check, \
+                patch.object(p, "api", return_value=old), patch.object(p, "pages") as pages, \
+                patch.object(p, "delete", side_effect=failure) as delete:
+            for change in (dict(id=6), dict(immutable=True), dict(updated_at="later"),
+                           dict(tag_name="manual"), dict(target_commitish="moved"), dict(assets=[])):
+                pages.return_value = [release(), dict(old, **change)]
+                delete.reset_mock()
+                with self.assertRaises(SystemExit):
+                    p.delete_release(TAG, old)
+                self.assertEqual(delete.call_count, 1)
+            for incomplete in ([old], [release(), old, dict(old, id=6)]):
+                pages.return_value = incomplete
+                delete.reset_mock()
+                with self.assertRaises(SystemExit):
+                    p.delete_release(TAG, old)
+                self.assertEqual(delete.call_count, 1)
+            pages.return_value = [release(), old]
+            delete.reset_mock()
+            with self.assertRaises(p.subprocess.CalledProcessError):
+                p.delete_release(TAG, old)
+            self.assertEqual(delete.call_count, 2)
+            check.side_effect = SystemExit("main moved")
+            delete.reset_mock()
+            with self.assertRaises(SystemExit):
+                p.delete_release(TAG, old)
+            self.assertEqual(delete.call_count, 1)
+
     def test_merged_heads(self):
         pulls, branches = [], []
         for name in ("done", "protected", "main", "new-tip", "busy", "base", "fork", "unmerged", "preview"):
