@@ -5,6 +5,13 @@
 <style>
 /*ui/hub.css*/
 </style>
+<style id="searchStyle">
+#deviceChoices{max-height:min(400px,56dvh);overflow:auto;overscroll-behavior:contain;padding:6px}
+#deviceChoices :is(button,a){display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;width:100%;padding:10px;border:0;border-radius:7px;font-size:14px;color:inherit;text-decoration:none}
+#deviceChoices :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deviceChoices small{color:var(--muted);max-width:46%;flex:none}
+#deviceChoices :is(.current,:hover,:focus-visible){background:var(--soft);color:var(--accent)}
+</style>
 <style id="accessStyle">
 #devicePinDialog{width:min(490px,94vw)}
 #devicePinDialog input:not([type=checkbox]){display:block;margin:5px 0 12px;width:100%;padding:9px}

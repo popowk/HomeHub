@@ -4,9 +4,6 @@ let nativePanel=null;
 /*native-panel*/
 function localIPv4(host){const p=host.split('.');if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))return false;const [a,b]=p.map(Number);return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)}
 function localAddress(host){return localIPv4(host)||/^\[(?:fc|fd)[0-9a-f]{2}:/i.test(host)}
-const accessModes=[['auto','自动'],['direct','局域网'],['adapt','代理']];
-function editorMode(mode){return ['strip','prefix','browser'].includes(mode)?'adapt':mode}
-function modeName(mode){return accessModes.find(([id])=>id===editorMode(mode))?.[1]||'未知'}
 function legacyFrame(s){return ['strip','prefix','browser'].includes(s.mode)}
 function directAvailable(s){
  // This only adds a user-clicked browser navigation, never a proxy grant.

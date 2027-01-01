@@ -95,8 +95,9 @@ exports.hub=async (page,name)=>{
  const js=await page.request.get(new URL(path,page.url()).href);
  assert.equal(js.status(),200);
  const early=await js.body();
- for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage','addAccount','addTopNavSetting','showProbeReport','lanSetupAdvice','listDevices','arithmetic','expenseSummary','drawMonth'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
+ for(const fn of ['refreshLogs','initLayouts','submitNotify','adminPage','addAccount','addTopNavSetting','editorMode','modeName','showProbeReport','lanSetupAdvice','listDevices','arithmetic','expenseSummary','drawMonth'])assert.ok(!early.includes('function '+fn+'('),fn+' loaded early');
  console.log('Initial hub (HTML + script): '+(Buffer.byteLength(html)+early.length)+' B, '+(gzipSync(html).length+gzipSync(early).length)+' B gzipped');
+ assert.ok(!html.includes('#deviceChoices :is('),'search result styles must be deferred');
  const total=Buffer.byteLength(html)+early.length,compressed=gzipSync(html).length+gzipSync(early).length;
  const inlineScripts=[...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
  const inline=Buffer.byteLength(inlineScripts.join(''));

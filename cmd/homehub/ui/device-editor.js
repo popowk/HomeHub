@@ -1,3 +1,6 @@
+const accessModes=[['auto','自动'],['direct','局域网'],['adapt','代理']];
+function editorMode(mode){return ['strip','prefix','browser'].includes(mode)?'adapt':mode}
+function modeName(mode){return accessModes.find(([id])=>id===editorMode(mode))?.[1]||'未知'}
 let draft=[],draftRevision="",draftBase=new Map();
 const labels={id:'设备 ID',name:'名称',url:'地址',mode:'访问模式',group:'分组'};
 function addTopNavSetting(card,s){
@@ -89,6 +92,11 @@ function guardDevices(next){
  leaveDeviceEditor=next;$('deviceGuard').hidden=false;$('keepDraft').focus();
  $('deviceGuard').scrollIntoView({block:'nearest'});return true
 }
+// Escape can target the nested editor or its containing settings dialog.
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.isComposing&&$('editor').open&&!document.querySelector('dialog:modal:not(#settingsMenu)')&&guardDevices($('closeSettings')))e.preventDefault()
+},true);
+$('editor').oncancel=e=>{if(guardDevices($('cancel')))e.preventDefault()};
 $('settingsMenu').addEventListener('click',e=>{
  const target=e.target.closest('.admin-rail button,#closeSettings,#cancel');
  if(target&&target.id!=='menuServices'&&guardDevices(target)){e.preventDefault();e.stopImmediatePropagation()}
