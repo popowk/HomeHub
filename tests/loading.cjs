@@ -102,7 +102,7 @@ exports.hub=async (page,name)=>{
  const inline=Buffer.byteLength(inlineScripts.join(''));
  console.log('Hub core asset '+early.length+' B, inline scripts '+inline+' B; enabled widget and card modules measured separately');
  assert.ok(early.length<=115088/2,'core script must fit half the v0.1.261 size');
- assert.ok(total<171401&&compressed<56735,'default first load must shrink, raw and gzip');
+ assert.ok(total<96284&&compressed<33047,'default first load must stay below v0.1.268, raw and gzip');
  const sizes=await Promise.all(['widget','cards'].map(async name=>{
   const asset=await page.request.get(new URL(await page.locator('#hubUI').getAttribute('data-'+name),page.url()).href);
   assert.equal(asset.status(),200);
@@ -111,7 +111,11 @@ exports.hub=async (page,name)=>{
  }));
  const extended=total+sizes[0][0]+sizes[1][0],extendedGzip=compressed+sizes[0][1]+sizes[1][1];
  console.log('Hub plus widget and API card scripts: '+extended+' B, '+extendedGzip+' B gzipped');
- assert.ok(extended<171401&&extendedGzip<56735);
+ assert.ok(extended<119837&&extendedGzip<42140);
+ const sky=full.match(/<style id="skyStyle">[\s\S]*?<\/style>/)[0];
+ const weather=html.replace('<style id="skyStyle"></style>',()=>sky);
+ assert.ok(weather.length>html.length);
+ console.log('Hub with weather scene, widgets and API cards: '+(extended+Buffer.byteLength(weather)-Buffer.byteLength(html))+' B, '+(extendedGzip+gzipSync(weather).length-gzipSync(html).length)+' B gzipped');
  const measure=s=>Buffer.byteLength(s)+' B ('+gzipSync(s).length+' B gzipped)';
  console.log('Hub HTML, same UI inline vs split: '+measure(full)+' vs '+measure(html));
  assert.ok(Buffer.byteLength(html)<Buffer.byteLength(full)*.70);
@@ -145,8 +149,12 @@ exports.checkModules=async page=>{
  assert.ok(await page.locator('#toolsStyle').evaluate(e=>e.sheet.cssRules.length>0));
  assert.equal(await page.locator('#adminStyle').textContent(),'');
  await page.locator('#toolClose').click();
- await page.evaluate(()=>paintSky(document.body,'rain'));
- await page.waitForFunction(()=>$('skyStyle').textContent.includes('@keyframes sky-rain'));
+ await page.evaluate(async()=>{
+  paintSky(document.body,'rain');
+  await uiBundles.get('sky')
+ });
+ assert.match(await page.locator('#skyStyle').textContent(),/@keyframes sky-rain/);
+ assert.notEqual(await page.locator('body > .weather-sky').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
  await page.evaluate(()=>paintSky(document.body,''));
  await page.evaluate(()=>{applySite({...siteInfo,widgets:{}});showCards([])});
  await page.locator('#dayStrip').waitFor({state:'hidden'});
