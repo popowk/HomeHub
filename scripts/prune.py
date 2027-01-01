@@ -126,6 +126,39 @@ def prune_branches(apply):
             git("push", "--force-with-lease=" + ref + ":" + tip, "origin", ":" + ref)
 
 
+def releases_for(tag):
+    rows = pages(API + "/releases")
+    if not any(r["tag_name"] == tag for r in rows):
+        raise SystemExit("Incomplete release list")
+    return rows
+
+
+def delete_release(tag, old):
+    path = API + "/releases/" + str(old["id"])
+
+    def remove(current):
+        keys = ("id", "tag_name", "target_commitish", "updated_at")
+        if (any(current[k] != old[k] for k in keys) or current.get("immutable")
+                or not complete(current)):
+            raise SystemExit("Release changed; retry on next publication")
+        delete(path)
+
+    try:
+        remove(api(path))
+    except (subprocess.CalledProcessError, json.JSONDecodeError):
+        # A lost reply can mean the delete already succeeded. Reconcile by ID
+        # and tag before allowing a single retry on the same verified main.
+        print("Rechecking release after GitHub API failure:", old["tag_name"], flush=True)
+        time.sleep(5)
+        check(tag)
+        rows = releases_for(tag)
+        matches = [r for r in rows if r["id"] == old["id"] or r["tag_name"] == old["tag_name"]]
+        if len(matches) > 1:
+            raise SystemExit("Ambiguous release; cleanup stopped")
+        if matches:
+            remove(matches[0])
+
+
 def github(tag, releases, apply):
     refs = git("for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2) %(objecttype) %(objectname)", "refs/tags")
     tags = old_tags(tag, [row.split() for row in refs.splitlines()], releases)
@@ -137,12 +170,7 @@ def github(tag, releases, apply):
     print(f"Keep {tag}. Old releases: {len(stale)}, tags: {len(tags)}, artifacts: {len(artifacts)}", flush=True)
     if apply:
         for r in stale:
-            path = API + "/releases/" + str(r["id"])
-            current = api(path)
-            if (current["tag_name"] != r["tag_name"] or current["updated_at"] != r["updated_at"]
-                    or not complete(current)):
-                raise SystemExit("Release changed; retry on next publication")
-            delete(path)
+            delete_release(tag, r)
         if tags:
             check(tag)
             lease = ["--force-with-lease=refs/tags/" + k + ":" + v for k, v in tags.items()]
@@ -233,9 +261,7 @@ def main():
     args = parser.parse_args()
     tag = "v0.1." + ENV["GITHUB_RUN_NUMBER"]
     check(tag)
-    releases = pages(API + "/releases")
-    if tag not in {r["tag_name"] for r in releases}:
-        raise SystemExit("Incomplete release list")
+    releases = releases_for(tag)
     if args.target == "github":
         github(tag, releases, args.apply)
     else:
