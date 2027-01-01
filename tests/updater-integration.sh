@@ -87,9 +87,28 @@ if [ "${1:-}" = native ];then
  mkdir -p "$ROOT/data/update"
  mv "$ROOT/bundled" "$ROOT/data/update/homehub"
 fi
+state="$ROOT/data/update"
+mkdir -p "$state/download.A1B2c3" "$state/download.personal" "$ROOT/safe"
+touch "$state/download.A1B2c3/b0" "$state/download.A1B2c3/h524288" "$state/previous.new"
+touch "$state/download.personal/notes" "$ROOT/safe/SHA256SUMS"
+ln -s "$ROOT/safe" "$state/download.Lk9t88"
+# Advance only the mock clock, keeping the full watchdog window in production.
+cat >"$ROOT/bin/date" <<'EOF'
+#!/bin/sh
+if [ "$1" = +%s ] && [ -f "$MOCK_ROOT/advance" ]; then
+ echo $(( $(/bin/date +%s) + 125 ))
+else
+ exec /bin/date "$@"
+fi
+EOF
+chmod 700 "$ROOT/bin/date"
 sh updater.sh >"$ROOT/log" 2>&1 & PID=$!
 i=0;while [ ! -f "$ROOT/running" ];do i=$((i+1));[ "$i" -lt 20 ]||{ cat "$ROOT/log";exit 1; };sleep 1;done
 [ "$(cat "$ROOT/running")" = v0.1.8 ]
+test ! -e "$state/download.A1B2c3"
+test ! -e "$state/previous.new"
+test -f "$state/download.personal/notes"
+test -f "$ROOT/safe/SHA256SUMS"
 release v0.1.9 yes good
 touch "$ROOT/offline"
 touch "$ROOT/data/update/request"
@@ -101,6 +120,12 @@ printf '{"tag_name":"v0.1.9","draft":false,"prerelease":false,"assets":[{"id":12
 rm "$ROOT/release/SHA256SUMS"
 touch "$ROOT/data/update/request"
 wait_state updated v0.1.9
+test "$("$state/previous" --version)" = v0.1.8
+touch "$ROOT/advance"
+i=0
+while [ -e "$state/previous" ];do
+ i=$((i+1));[ "$i" -lt 22 ]||{ cat "$ROOT/log";exit 1; };sleep 1
+done
 test -f "$ROOT/cdn"
 rm "$ROOT/blocked"
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]
@@ -118,6 +143,7 @@ i=0;while [ "$(cat "$ROOT/running" 2>/dev/null||true)" != v0.1.9 ];do i=$((i+1))
 release v0.1.12 yes good
 touch "$ROOT/data/update/request"
 wait_state updated v0.1.12
+test "$("$state/previous" --version)" = v0.1.9
 touch "$ROOT/crash-v0.1.12"
 wait_state watchdog_rollback v0.1.12
 [ "$("$ROOT/data/update/homehub" --version)" = v0.1.9 ]

@@ -180,8 +180,21 @@ printf '1\n' > "$STATE/manual-capable"
 printf '1\n' > "$STATE/network-capable"
 printf '1\n' > "$STATE/password-capable"
 printf '1\n' > "$STATE/session-capable"
-# Discard interrupted temporary downloads; retain current and rollback binaries.
-for p in "$STATE"/download.*; do [ ! -d "$p" ] || rm -rf "$p"; done
+# Clean only this updater's interrupted staging files. Keep resumable parts.
+for p in "$STATE"/download.??????; do
+ [ -d "$p" ] && [ ! -L "$p" ] || continue
+ for f in "$p"/homehub-linux-amd64 "$p"/homehub-linux-arm64 "$p"/SHA256SUMS "$p"/[bh][0-9]*; do
+  name=${f##*/}
+  case "$name" in
+   [bh][0-9]*) case "${name#?}" in *[!0-9]*) continue;; esac;;
+  esac
+  [ ! -f "$f" ] || rm -f "$f"
+ done
+ rmdir "$p" 2>/dev/null || true
+done
+for f in "$previous.new" "$current.new" "$current.restore" "$STATE/pending.tmp"; do
+ [ ! -f "$f" ] || rm -f "$f"
+done
 compatible(){
  [ -x "$1" ] && loopback_compatible "$1" || return 1
  if [ -f "$DATA/password.json" ];then [ "$("$1" --supports-web-password 2>/dev/null || true)" = 1 ] || return 1;fi
@@ -218,9 +231,13 @@ if ! healthy; then
  if [ -f "$STATE/pending" ];then tag=$(cat "$STATE/pending");if [ -n "$(version_number "$tag")" ];then printf '%s\n' "$tag" > "$bad";status rolled_back "$tag";fi;fi
  start "$current";healthy || { stop_child;exit 1; }
 fi
-if [ "${fresh_bundle:-0}" = 1 ] && [ -f "$STATE/pending" ];then
- probation_tag=$(cat "$STATE/pending")
- if [ "$("$current" --version 2>/dev/null || true)" = "$probation_tag" ];then probation_until=$(($(date +%s)+120));fi
+# Also protect a rollback copy across a restart during the health window.
+if [ -f "$previous" ];then
+ probation_until=$(($(date +%s)+120))
+ if [ "${fresh_bundle:-0}" = 1 ] && [ -f "$STATE/pending" ];then
+  probation_tag=$(cat "$STATE/pending")
+  [ "$("$current" --version 2>/dev/null || true)" = "$probation_tag" ] || probation_tag=""
+ fi
 fi
 rm -f "$STATE/pending"
 network_status(){
@@ -406,7 +423,7 @@ while :; do
  fi
  if [ "$now" -ge "$probation_until" ] && [ "$health_failures" = 0 ];then
   probation_until=0;probation_tag=""
-  if [ "$native" = 1 ] && [ -f "$previous" ];then rm -f "$previous";fi
+  if [ -f "$previous" ];then rm -f "$previous" || echo "Deferred old binary cleanup" >&2;fi
  fi
  elapsed=$((elapsed+10))
  run_check=0
